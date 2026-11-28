@@ -2127,6 +2127,48 @@ BANZAI product (mostly 2018-19). Counts are lower bounds.
 The archive rate-limited anonymous access mid-download; the full E0-E2
 run on all three stars and sites is scripted to resume.
 
+## 2026-11-28: NRES rescue, full run (3 stars, 4 sites)
+
+Same chain as the first pass, now on tau Cet, sigma Dra and HD 26965 at
+all four sites. Paired set: 60 E0-clean exposures on 31 star-nights
+present in every method. Zero-points per (site, science fibre), one mean
+per star (no era breaks), 7-day night-block bootstrap.
+
+| night-to-night rms, m/s | all | CPT | ELP | LSC | TLV |
+|---|---|---|---|---|---|
+| archive (BANZAI CCF), E0 | 32.3 | 8.3 | 36.6 | 22.6 | 37.4 |
+| specfast, BANZAI wavelengths | 19.9 | 12.3 | 32.5 | 9.5 | 16.3 |
+| E1 | 60.8 | 15.8 | 24.7 | 132.9 | 15.8 |
+| E1 + E2 | 22.5 | 12.1 | 13.0 | 11.4 | 30.6 |
+| nights / exposures | 31 / 60 | 4 / 6 | 7 / 13 | 6 / 12 | 14 / 29 |
+
+- **The pilot's 4.9 m/s does not generalise.** Network-wide, specfast
+  template matching on BANZAI's own wavelengths beats the archive (-12.4
+  [-21.1, -3.0] m/s paired); E1 + E2 does no better than that (-9.8
+  [-23.9, +4.7] vs the archive). No site reaches the 10 m/s go
+  criterion with confidence; per-site CIs are wide (4-14 nights).
+- **Within-night, E1 + E2 is good:** 0.9 m/s at CPT, 3.8 at LSC, 4.3 at
+  ELP (archive 3.3 / 8.8 / 4.7). The limit is night-to-night, i.e. the
+  wavelength solution from one night to the next, not photon noise or
+  the per-exposure drift.
+- **E1 alone is unstable** (LSC 133 m/s): the one-scale ThAr solution
+  fails on some nights without the simultaneous fibre.
+- **The fibre offset is real and stable, not an era artefact:** fibre 0 -
+  fibre 2 = -382 [-405, -370] m/s at LSC and +241 [+224, +253] at ELP
+  with E1 + E2, opposite signs at the two two-fibre sites, tighter than
+  with BANZAI wavelengths (-182, +170). It is a per-(site, fibre)
+  constant that a zero-point absorbs; it does not limit precision.
+- Era breaks were not fitted; the first pass found BANZAI's arc bias
+  changes by era, so a per-era zero-point is the next thing to try, as is
+  more stars (the TESS inventory gives 317 targets with >= 5 nights).
+
+TESS inventory, now complete (2016-01..2026-11, token-authenticated
+listing): 55,979 public NRES science exposures, 10,557 on 828 TESS
+targets (698 TOIs); 317 targets with >= 5 nights, 108 with >= 10, 31
+with >= 20. 5,380 matched exposures (mostly 2018-19) have raw frames but
+no BANZAI product. 149 targets are matched only by position (<= 5'),
+because the 2018-20 archive coordinates are often arcminutes off.
+
 ## 2026-11-28: NEID-built template for tau Cet (testbed branch neidtemplate, 99cf2b9)
 
 Template: 48 public NEID L2 HR spectra of tau Cet (extsnr >= 280, one per
