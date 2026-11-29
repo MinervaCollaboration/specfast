@@ -332,6 +332,12 @@ def main(argv=None):
     p.add_argument("--check", type=int, default=0, help="non-linear checks per order")
     p.add_argument("--only-orders", type=int, nargs="*", default=None)
     p.add_argument(
+        "--signed-dry",
+        action="store_true",
+        help="keep negative values of the dry basis (an arbitrary signed observer-frame optical depth, e.g. an "
+        "iodine-atlas difference; combo study)",
+    )
+    p.add_argument(
         "--tmpl-tell",
         type=float,
         nargs="+",
@@ -402,7 +408,7 @@ def main(argv=None):
             mask,
             (np.log(sl), sf),
             iodine,
-            (np.log(bl), np.clip(bw, 0, None), np.clip(bd, 0, None)),
+            (np.log(bl), np.clip(bw, 0, None), bd if a.signed_dry else np.clip(bd, 0, None)),
             a.vsys,
             tmpl_tell,
         )
