@@ -19,7 +19,10 @@ wavelengths are lambda_obs (1 + z_B) / (1 + vstar / c).
   any template (another era, another star) of a similar spectrum.
 - ``measure``: per frame and order, per-line velocities against the template
   (specfast.doppler.lbl.line_velocities), plus each line's NEID telluric-model
-  absorption (max over the frames) and the frame metadata.
+  absorption (max over the frames) and the frame metadata. ``--depth`` also
+  stores each line's per-frame fractional depth change and the joint
+  (velocity, depth) velocity, and per line the median depth-to-velocity
+  leakage kappa and rho2 (see line_velocities).
 """
 
 from __future__ import annotations
@@ -205,11 +208,19 @@ def _measure_order(oi):
     vord = np.full(n, np.nan)
     tmax = np.zeros(sel.size)
     tmed = []
+    dkeys = ("dep", "dep_sig", "vel2", "sig2", "kappa", "rho2")
+    ext = {key: np.full((n, sel.size), np.nan, dtype=np.float32) for key in dkeys} if G.get(
+        "depth"
+    ) else None
     for k in range(n):
         if sel.size == 0:
             break
-        a, b, vf, _ = line_velocities(w[k], f[k], v[k], ts, lo, hi, deriv=dts)
+        out = line_velocities(w[k], f[k], v[k], ts, lo, hi, deriv=dts, depth=ext is not None)
+        a, b, vf = out[:3]
         vel[k], sig[k], vord[k] = a, b, vf
+        if ext is not None:
+            for key in dkeys:
+                ext[key][k] = out[4][key]
         if "tell" in frames[k]:
             dep = frames[k]["tell"][oi] / 65535.0
             j0 = np.searchsorted(w[k], lo)
@@ -218,7 +229,11 @@ def _measure_order(oi):
             tmax = np.maximum(tmax, tt)
             tmed.append(tt)
     tmed = np.median(np.array(tmed), axis=0) if tmed else np.zeros(sel.size)
-    return sel, vel, sig, vord, tmax, tmed
+    if ext is not None:
+        with np.errstate(all="ignore"):
+            ext["kappa"] = np.nanmedian(ext["kappa"], axis=0)
+            ext["rho2"] = np.nanmedian(ext["rho2"], axis=0)
+    return sel, vel, sig, vord, tmax, tmed, ext
 
 
 def cmd_measure(a):
@@ -226,6 +241,7 @@ def cmd_measure(a):
     t = np.load(a.template)
     ll = np.load(a.lines)
     G.update(grid=t["grid"], tmpl=t["tmpl"], lorder=ll["order_m"], llo=ll["lo"], lhi=ll["hi"])
+    G["depth"] = a.depth
     n, nl = len(G["frames"]), ll["center"].size
     print(f"measuring {n} frames x {nl} lines", flush=True)
     vel = np.full((n, nl), np.nan, dtype=np.float32)
@@ -233,12 +249,23 @@ def cmd_measure(a):
     vord = np.full((n, len(G["orders_m"])), np.nan)
     tmax = np.zeros(nl)
     tmed = np.zeros(nl)
+    extra = {}
+    if a.depth:
+        for key in ("dep", "dep_sig", "vel2", "sig2"):
+            extra[key] = np.full((n, nl), np.nan, dtype=np.float32)
+        extra["kappa"] = np.full(nl, np.nan)
+        extra["rho2"] = np.full(nl, np.nan)
     with Pool(a.workers) as p:
-        for oi, (sel, v_, s_, vo, tx, tm) in enumerate(
+        for oi, (sel, v_, s_, vo, tx, tm, ex) in enumerate(
             p.imap(_measure_order, range(len(G["orders_m"])))
         ):
             vel[:, sel], sig[:, sel], vord[:, oi] = v_, s_, vo
             tmax[sel], tmed[sel] = tx, tm
+            if ex is not None:
+                for key in ("dep", "dep_sig", "vel2", "sig2"):
+                    extra[key][:, sel] = ex[key]
+                extra["kappa"][sel] = ex["kappa"]
+                extra["rho2"][sel] = ex["rho2"]
     meta = {}
     for k in G["frames"][0]["meta"]:
         meta["meta_" + k] = np.array([fr["meta"][k] for fr in G["frames"]])
@@ -252,6 +279,7 @@ def cmd_measure(a):
         tell_med=tmed,
         cache=np.array([fr["cache"] for fr in G["frames"]]),
         vstar=a.vstar,
+        **extra,
         **meta,
     )
 
@@ -276,6 +304,7 @@ def main(argv=None):
     s.add_argument("--out", required=True)
     s.add_argument("--vstar", type=float, default=0.0)
     s.add_argument("--workers", type=int, default=6)
+    s.add_argument("--depth", action="store_true")
     a = p.parse_args(argv)
     {"template": cmd_template, "lines": cmd_lines, "measure": cmd_measure}[a.cmd](a)
 

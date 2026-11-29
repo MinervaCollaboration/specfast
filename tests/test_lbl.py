@@ -98,3 +98,38 @@ def test_line_errors_calibrated_and_single_line_shift():
     z = (vl[:, others] - np.nanmean(vl[:, others], axis=0)) / sl[:, others]
     rz = np.nanstd(z)
     assert 0.7 < rz < 1.4
+
+
+def test_depth_change_and_leakage():
+    """A window that deepens by a factor 1 + delta (no Doppler motion): the
+    depth fit recovers delta, the one-parameter velocity moves by kappa *
+    delta, the joint velocity does not. For a uniform scaling kappa depends
+    only on the heights of the window edges (sum h dT is a boundary term), so
+    the test line has a close neighbour on one side only."""
+    lam = LAM0 * np.exp(np.arange(2000) * DLNL)
+    c1 = lam[1000]
+    c2 = c1 * (1 + 11e3 / C_MPS)  # resolved neighbour 11 km/s to the red
+    c0, c3 = c1 * (1 - 40e3 / C_MPS), c1 * (1 + 50e3 / C_MPS)  # bound the windows
+
+    def prof(c, d):
+        s = c * SIG_KMS * 1e3 / C_MPS
+        return d * np.exp(-0.5 * ((lam - c) / s) ** 2)
+
+    tmpl = 1 - prof(c1, 0.5) - prof(c2, 0.4) - prof(c0, 0.3) - prof(c3, 0.3)
+    ts = template_spline(lam, tmpl)
+    ll = find_lines(lam, tmpl, min_depth=0.05)
+    delta = 0.02
+    top = np.array([tmpl[(lam >= a) & (lam < b)].max() for a, b in zip(ll.lo, ll.hi, strict=True)])
+    lab = np.searchsorted(ll.hi, lam)
+    lab = np.clip(lab, 0, len(ll) - 1)
+    inside = (lam >= ll.lo[lab]) & (lam < ll.hi[lab])
+    data = np.where(inside, top[lab] + (1 + delta) * (tmpl - top[lab]), tmpl)
+    var = np.full(lam.size, 1e-8)
+    vl, _, _, _, ext = line_velocities(
+        lam, data, var, ts, ll.lo, ll.hi, continuum=np.ones(lam.size), n_iter=0, depth=True
+    )
+    j = int(np.argmin(np.abs(ll.center - c1)))
+    assert abs(ext["dep"][j] - delta) < 1e-3
+    assert abs(ext["kappa"][j]) > 10.0  # m/s per unit depth change: the blend leaks
+    assert abs(vl[j] - ext["kappa"][j] * delta) < 0.05 * abs(ext["kappa"][j] * delta) + 0.05
+    assert abs(ext["vel2"][j]) < 0.05 * abs(vl[j]) + 0.05

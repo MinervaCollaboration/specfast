@@ -255,6 +255,7 @@ def line_velocities(
     n_iter=1,
     clip=5.0,
     deriv=None,
+    depth=False,
 ):
     """Per-line velocities (m/s) of one spectrum (one order) against a template.
 
@@ -265,6 +266,20 @@ def line_velocities(
     mean of the lines; the continuum is re-solved against the shifted template
     unless given. Returns (v_line, sigma_line, v_frame, continuum); lines with
     no usable pixels get NaN.
+
+    ``depth=True`` appends a dict of per-line depth quantities at the final
+    frame velocity, with h = T - max(T in the window) (the line's absorption
+    below its window top):
+
+    - ``dep``, ``dep_sig``: fractional change of the absorption,
+      delta = sum(w r h) / sum(w h^2), and its error (r = D - T ~ delta h for
+      a line that deepens by a factor 1 + delta);
+    - ``kappa`` = sum(w h g) / sum(w g^2): the velocity (m/s) a pure depth
+      change delta = 1 of the window leaks into the one-parameter velocity
+      (zero for a symmetric window; set by the blend / asymmetry);
+    - ``rho2`` = sum(w h g)^2 / (sum(w g^2) sum(w h^2));
+    - ``vel2``, ``sig2``: the velocity from the joint (velocity, depth) fit
+      of the window, (dv - kappa delta) / (1 - rho2), and its error.
     """
     wave_rest = np.asarray(wave_rest, dtype=float)
     flux = np.asarray(flux, dtype=float)
@@ -304,6 +319,33 @@ def line_velocities(
         vel[use] = v + dv[use]
         sig[use] = s[use]
         if it == n_iter:
+            if depth:
+                tmax = np.full(nl, -np.inf)
+                np.maximum.at(tmax, lab[m & g_ok], t[m & g_ok])
+                h = np.where(m & g_ok, t - tmax[np.clip(lab, 0, None)], 0.0)
+                bh = np.bincount(lab[m], weights=(w * r * h)[m], minlength=nl)
+                hh = np.bincount(lab[m], weights=(w * h * h)[m], minlength=nl)
+                gh = np.bincount(lab[m], weights=(w * g * h)[m], minlength=nl)
+                with np.errstate(all="ignore"):
+                    dep = bh / hh
+                    kap = gh / den
+                    rho2 = gh**2 / (den * hh)
+                    v2 = v + (dv - kap * dep) / (1 - rho2)
+                    s2 = s / np.sqrt(1 - rho2)
+                    dsig = 1.0 / np.sqrt(hh)
+                ok2 = use & (hh > 0)
+                ext = {}
+                for key, val in (
+                    ("dep", dep),
+                    ("dep_sig", dsig),
+                    ("kappa", kap),
+                    ("rho2", rho2),
+                    ("vel2", v2),
+                    ("sig2", s2),
+                ):
+                    arr = np.full(nl, np.nan)
+                    arr[ok2] = val[ok2]
+                    ext[key] = arr
             break
         # clipped weighted mean -> new frame velocity
         x, e = vel[use], sig[use]
@@ -319,4 +361,6 @@ def line_velocities(
         if keep.sum() >= 3:
             ww = 1.0 / e[keep] ** 2
             v = float(np.sum(ww * x[keep]) / np.sum(ww))
+    if depth:
+        return vel, sig, v, cont, ext
     return vel, sig, v, cont
