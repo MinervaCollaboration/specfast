@@ -356,3 +356,24 @@ fixed script fits ln S - ln D = k tau, so absorption gives k > 0.
 - **Template frame in the sims:** for the DSST-truth simulations, the
   template's telluric shift in the truth's rest frame is u + V0
   (production's V0).
+
+### Outcome of addendum 2 (added after the run; see FINDINGS 2026-11-29)
+
+- **T1:** the template's telluric imprint is measured. For tau Cet: water
+  0.84 slant mm, O2 1.27 airmasses, effective BERV -28.4 km/s. A on p_net
+  is 3.32 [1.97, 4.39] (from 3.67). The -16..-12 km/s bin is not
+  explained. A on the telluric-free NEID-template series is 3.13 (point)
+  and 2.83 (cell-averaged).
+- **T2:**
+  - SkyCalc basis: A 3.30 (p_obs), 2.92 (p_net). NEID does not lack weak
+    lines in 5150-6300 A.
+  - Water scaling: KITT confirms the 2 km scale height. Even unscaled
+    station water gives A 1.83.
+  - Photon weights: A 3.40.
+- **T3:** A on p_net is 4.52 [3.19, 6.51] for sigma Dra and 3.03 [0.17,
+  6.49] for HD 122064. Pairwise differences include 0; combined 3.7 +-
+  0.5. sigma Dra's response cannot be told apart from an
+  airmass-correlated error.
+- **T4:** cross-fitted, tau Cet's ML excess goes from 1.82 to 1.58
+  (d = -0.24 [-0.45, +0.06]). A production model needs the mask kept, or
+  per-exposure water better than 20%.

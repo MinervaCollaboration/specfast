@@ -2981,6 +2981,145 @@ mostly achromatic and slow in BERV.
 Results: `work/results/tellmf/` (`tellmf.out`, `diag.out`). Ledger rows
 `tm_*` (the `tm_diag_*` rows are post hoc).
 
+## 2026-11-29: Telluric matched filter, follow-up: the template's tellurics, line strength, replication, payoff (specfast and test-bed branches tellmf2)
+
+Question: why does the predicted telluric signature fit tau Cet's
+residuals at A = 3.7 instead of 1? Does the effect replicate on sigma Dra
+and HD 122064? What does correcting it buy? Pre-registered in
+`studies/tellmf/README.md`, addendum 2 (49c4854), with two amendments made
+before the affected numbers were computed (2a, 9796643: PHOENIX replaces a
+C3K grid that is not on the host; 2b, 04e6d01: PHOENIX narrowly fails its
+acceptance test and the HD 122064 two-template fallback is degenerate).
+Each A below has a 7-day block 95% CI. Primary water and the frozen v5
+chain are used throughout.
+
+**The template's own tellurics are measured, but small.**
+- **Measurement:** each DSST comes from five iodine-free exposures on one
+  night. `scripts/tellmf_tmplfit.py` fits the template against a
+  telluric-free reference with the NEID water/dry basis. Against the
+  telluric-divided NEID template of tau Cet:
+  - the tellurics sit at u = +0.18 km/s in the DSST's frame (the DSST frame
+    is the observed frame);
+  - water k_w = 0.84 slant mm (95% CI [0.84, 1.06]), a dry Keck night;
+  - O2 k_d = 1.27 airmasses (individual O2 lines are 30% deep in the
+    DSST);
+  - the template epoch's effective BERV is -28.4 km/s, at the crowded end
+    of tau Cet's MINERVA BERV range.
+- **Through the chain:** the template term is 0.07 m/s rms nightly
+  (observation term 0.29), and is almost uncorrelated with it (r = -0.09).
+- **Primary T1:** with the template term (p_net = p_obs - p_tmpl),
+  **A = 3.32 [1.97, 4.39]** (from 3.67), 0.87 [0.43, 1.24] m/s, 23% of the
+  excess variance. In the joint fit the template amplitude is
+  unconstrained (A_K = -1.1 [-9.0, +7.0]).
+- **BERV bins:** the -16..-12 km/s bin is not explained. Its residual is
+  -3.27 [-4.66, -2.01] m/s, against +0.21 predicted (A p_net).
+- **Empirical check:** the neidtemplate study's production fits with a
+  telluric-free NEID template still show the effect. A on p_obs is 3.13
+  [1.58, 4.74] (point sampling), 2.83 [1.29, 4.38] (cell-averaged),
+  consistent with the DSST runs with p_net (3.32 and 3.04). The amplitude
+  is not a template artefact.
+
+**Water-line strength: not the line list, not the water scale, not the weights.**
+
+| model change (tau Cet) | A (p_obs) | A (p_net) |
+|---|---|---|
+| tellmf as published (NEID basis, H = 2 km) | 3.67 [2.36, 5.06] | 3.32 [1.97, 4.39] |
+| ESO SkyCalc basis (LBLRTM/HITRAN), template remeasured | 3.30 [2.20, 4.32] | 2.92 [1.66, 4.02] |
+| water scale height 1.0 / 1.5 / 3.0 km | 6.80 / 4.46 / 2.91 | 5.01 / 3.83 / 2.70 |
+| no altitude scaling (station water at the site; impossible upper bound) | | 1.83 [1.18, 2.46] |
+| KITT-calibrated site water (99 of 114 exposures pass QC) | | 3.24 [1.95, 4.34] |
+| photon-weighted order combination, no chain | 3.40 [1.34, 5.35] | 2.70 [0.54, 4.62] |
+
+- **Line list:** NEID's model does not lack weak water lines relative to
+  SkyCalc. Over 5150-6300 A SkyCalc has 8% less integrated water depth,
+  and 6% less in lines weaker than 0.5% at 5 mm.
+  - SkyCalc does have weak water absorption at 4990-5160 A, where NEID's
+    model is identically zero (MINERVA orders 1-4).
+  - With SkyCalc, the chain signature is 7% larger and A drops by 10%.
+- **Water scale:**
+  - QC-passed KITT (2.07 km) agrees with the altitude-scaled AZAM/P014
+    composite to 1% (median ratio 1.00), confirming the 2 km scale height.
+  - A falls to 1 only if the site had about 3.5x the scaled water, which
+    is more than the stations 1.3 km below report.
+- **Weights:** the chain's per-trace weights and offsets already carry the
+  signature, and photon weights give the same A.
+- **Decomposition check:** p_w + p_d reproduces p (r = 0.998).
+
+**Replication (DSST as truth and template, each star's own imprint).**
+The imprints use the pre-registered fallback, PHOENIX times tau Cet's
+NEID/PHOENIX ratio:
+- sigma Dra (template BERV -5.2 km/s): k_w 1.5, poorly constrained (CI of
+  the unscaled fit [-2.0, 2.2]).
+- HD 122064 (template BERV -12.4 km/s): k_w 8.0, a wet night (CI [5.2,
+  9.9] unscaled).
+
+| star | exp / nights | excess | A (p_obs) | A (p_net) | contribution (p_net) | variance explained |
+|---|---|---|---|---|---|---|
+| tau Cet (DSST truth) | 332 / 207 | 1.82 | 3.09 [1.44, 4.75] | 3.30 [1.94, 4.83] | | 0.28 |
+| sigma Dra | 396 / 234 | 2.99 | 2.57 [1.33, 4.28] | 4.52 [3.19, 6.51] | 1.68 [1.23, 2.13] m/s | 0.34 [0.21, 0.51] |
+| HD 122064 (GPS only) | 193 / 100 | 3.56 | 7.34 [2.10, 12.70] | 3.03 [0.17, 6.49] | 1.01 [0.04, 1.98] m/s | 0.06 [-0.01, 0.25] |
+
+- **Agreement:** all pairwise differences of the p_net A's include 0
+  (tau Cet - sigma Dra -1.25 [-3.53, +0.82]; tau Cet - HD 122064 +0.30
+  [-3.77, +3.38]). The inverse-variance combined A is **3.7 +- 0.5**.
+- **The template term matters for these stars.** Their template epochs sit
+  inside their BERV ranges, so template and observed lines overlap. It
+  moves sigma Dra's A from 2.6 to 4.5 (variance explained 0.10 to 0.34),
+  and HD 122064's (wet template) from 7.3 to 3.0.
+- **Caveat on sigma Dra:**
+  - Its BERV spans only +-4.7 km/s, so its signature is driven by airmass
+    and water.
+  - With every exposure at the median water it fits better (A 13.6, 51% of
+    the variance) than with the measured water.
+  - So sigma Dra's response cannot be told apart from another
+    airmass-correlated error, and it rests on a poorly measured template
+    water. HD 122064 is detected only marginally.
+
+**Correction payoff (tau Cet).**
+- **Cross-fitted:** A is fitted on half the 7-day blocks and A p_obs
+  subtracted from the other half (200 splits). The ML excess goes from
+  1.82 to **1.58 m/s, d = -0.24 [-0.45, +0.06]**, i.e. 0.9 m/s removed in
+  quadrature (95% range 0-1.2).
+  - With p_net: -0.20 [-0.41, +0.17]. At A = 1 with no fit: -0.12.
+  - The held-out gain is the in-sample gain (1.82 to 1.55-1.60), so the
+    fit does not overfit, but its CI touches 0.
+- **Production telluric model (sim, photon weights):**
+  - Dropping the mask buys no photon precision (sigma ratio 0.997).
+  - A scaled NEID model fitted unmasked, with per-exposure water good to
+    33% (the spectral-vs-GPS scatter), leaves 0.34 m/s rms at A = 1, more
+    than the 0.20 it removes. It breaks even only at a 20% water error.
+  - Keeping the mask and modelling the weak lines leaves 0.07 m/s at
+    A = 1 (0.25 at A = 3.7).
+  - The useful production change is "mask plus scaled weak-line model",
+    and only if the 3.7x amplitude is understood or fitted.
+
+**Verdict.** The telluric signature is real and replicates in shape on two
+more stars with a consistent amplitude (combined A 3.7 +- 0.5). None of
+the candidates tested explains the 3-4x amplitude:
+- the template's own tellurics: 3.7 to 3.3, and the -16..-12 bin
+  unexplained;
+- an independent HITRAN-based line list: 3.3 to 2.9;
+- the water altitude scaling, confirmed by KITT;
+- production's order weighting.
+
+For tau Cet, tellurics explain ~0.9 m/s of the 1.5 m/s unexplained (in
+quadrature; 23-27% of the excess variance in-sample). Held out, they
+remove 0.24 [-0.06, 0.45] m/s of the 1.82 m/s excess (0.9 m/s in
+quadrature, CI down to 0). The rest of the 1.5 m/s is not telluric by this
+test.
+
+Remaining candidates for the amplitude, untested here:
+- the response of the real production fit to weak lines being larger than
+  the linearised specfast model's: production's iodine/LSF/continuum
+  degeneracies, template mismatch, the per-chunk wavelength freedom;
+- telluric line shapes broader than NEID's (pressure broadening at the
+  site);
+- an airmass-correlated non-telluric error that shares the signature's
+  shape. sigma Dra's median-water fit points this way.
+
+Results: `work/results/tellmf2/` (`tellmf2.out`, `tellmf2.json`, `tmpl/`,
+`sim/`). Ledger rows `tm2_*`.
+
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
