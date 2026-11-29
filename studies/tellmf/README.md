@@ -551,3 +551,11 @@ APERO pipeline and the LBL method (Cook et al. 2022; Artigau et al.
 learned from hot stars, and per-line weighting).
 
 Ledger rows prefixed `tm3_`. Results in `work/results/tellmf3/`.
+
+### Amendment 3a (2026-11-29, before any injection or fit)
+
+The frame rule in I, read literally (every 3rd of the 332 BERV-sorted
+frames, stopped at 96), covers only BERV -27.8 to -3.7 km/s. The intent
+was to span the whole BERV range, so all 111 frames of the every-3rd rule
+are used (BERV -27.8 to +26.8 km/s). The atlas (T) uses the other 221 frames plus
+these 111 (s = 0 fits).
