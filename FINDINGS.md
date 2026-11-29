@@ -5291,3 +5291,124 @@ Verdict:
 
 Results: `work/results/combo/` (README.md, fourway, patlas, wave, atlas, bstar, frozen, sigma_split, interp).
 Ledger rows `cb_*`.
+
+## 2026-11-29: NRES chromatic hour-angle term: per-order slopes and a pre-registered red-order test (branch nres5)
+
+The nres4 entry found an hour-angle (HA) term in the chromatic index at CPT and ELP. This entry
+resolves it per echelle order and tests one physical explanation with a prediction written down
+before the data existed. Sample q throughout (442 exposures, 19 quiet stars, E1+E2+E3, era `all`
+zero-points). CIs are night-block bootstrap percentiles (blocks = site-nights).
+
+**Hypothesis under test (H_disp).** Telescope-feed flexure plus atmospheric dispersion plus
+incomplete far-field scrambling of the octagonal fibre, coupled through chromatic defocus of the
+camera. The unfiltered
+guider centres the light at an effective wavelength lambda_g, and dispersion displaces light of
+wavelength lambda by 206265 [n(lambda) - n(lambda_g)] tan z arcsec along the parallactic angle. So
+the HA slope of the RV should follow s(lambda) = A D(lambda), with
+D = 206265 [n(lambda) - n(lambda_g)] <tan z>, and change sign at lambda_g.
+
+**chromS: per-order slopes after removing each exposure's mean RV.** This is not a valid sign test.
+Removing the exposure mean over orders forces the per-order slopes to average ~0, so a sign change
+across wavelength appears by construction. In m/s per hour at 422/453/~505/555/591 nm:
+CPT +5.6/+4.0/-1.1/-3.0/-3.0, TLV +8.2/+2.7/-1.6/-1.9/-0.5. Only the chromatic shape can be read
+from it.
+
+**chromA: absolute per-order slopes.** No exposure-mean removal. The per-order residual is the
+block RV minus its (star, order, segment) mean, plus E3, minus the achromatic era-cell zero point.
+It is then two-way centred per (star, order) and (era cell, order). Orders 78-112 (416-598 nm), in
+m/s per hour at 422/453/501/555/591 nm, with 1-sigma errors from 300 resamples:
+
+| site | 422 | 453 | 501 | 555 | 591 | exposure mean |
+|---|---|---|---|---|---|---|
+| CPT | +8.4 +- 1.4 | +6.7 +- 1.4 | +2.4 +- 0.9 | +0.1 +- 0.6 | +0.6 +- 0.8 | +3.3 +- 0.8 |
+| ELP | +10.1 +- 3.7 | +9.6 +- 2.7 | +6.0 +- 1.9 | +4.5 +- 1.5 | +4.3 +- 1.7 | +7.1 +- 1.9 |
+| LSC | +0.2 +- 1.3 | +0.0 +- 1.2 | -0.3 +- 0.7 | -0.7 +- 0.7 | +0.3 +- 0.9 | -0.3 +- 0.7 |
+| TLV | +9.1 +- 2.9 | +4.5 +- 1.4 | +0.9 +- 0.6 | -0.0 +- 0.5 | +1.5 +- 0.7 | +2.3 +- 0.7 |
+
+H_disp fits these blue slopes well:
+- CPT: lambda_g 572 nm [560, 588], A +9.7 m/s/h per arcsec, chi2 3.5/3 against 45.5/4 for a
+  constant.
+- TLV: lambda_g 595 nm, chi2 11.5/3.
+- ELP: mostly achromatic.
+
+Within 416-598 nm, however, lambda_g is degenerate with an achromatic constant.
+
+**Pre-registration.** `studies/nres5/README.md` was committed before any red-order RV existed:
+prediction, decision rule and falsification condition. A deviation, decided before any red slope,
+was committed separately (see below).
+- Prediction: the CPT and TLV slopes cross zero near 570-600 nm and turn negative redward. At
+  ~780 nm the expected values are -4.3 (CPT, <tan z> 1.15) and -1.7 m/s/h (TLV, <tan z> 0.94).
+- The alternative (achromatic or blue-only) predicts ~0 at CPT and TLV, and ~+4 at ELP.
+
+**Red-order data (orders 52-77, ~600-890 nm).**
+- *Frames.* The 346 archive frames not already held at full order coverage were re-fetched and
+  cached with all orders. They are bit-identical to the earlier cache in orders 78-112.
+- *Wavelengths.* E1+E2 wavelengths come from the same stable models; the master-arc line lists
+  already covered orders 52-119. Recomputed 78-112 wavelengths agree with the earlier ones to 0 m/s.
+  - Per-line wavelength precision in orders 54-77 is 53-96 m/s (0.04-0.07 px), as good as or better
+    than 78-112 (73-129 m/s). Orders 52-53 have fewer lines (151 and 118 m/s).
+- *RVs.* Template-matching RVs with the rv.py configuration (templates inferred per star, BANZAI-NRES
+  telluric mask).
+  - Segments with a bad-pixel fraction > 0.6 are dropped: 16-19 per star. The heaviest losses are
+    the 720 and 820 nm water bands and the O2 A band (orders 57, 64, 65, 61; telluric fraction
+    0.59-0.66).
+- *Deviation: ThAr leakage.* Strong Ar lines of the simultaneous ThAr fibre leak into the science
+  fibre in the red orders. They appear as 4-px spikes at fixed detector pixels, 40-200x the stellar
+  continuum. Unmasked, they made the first red solve diverge (exposure velocities jumping by km/s).
+  - The fix is a spike mask: flux > 1.25x the local envelope, dilated; pixels flagged in >= 20% of a
+    star's exposures are masked in all of them. It is applied to the red orders only.
+  - The blue RVs were not recomputed. Whether weaker leakage affects them is untested.
+
+**Result: absolute HA slopes, m/s per hour, with 95% CIs from 1000 resamples.**
+
+| site | 555 | 598 | 657 | 709 | 753 | 805 | 849 |
+|---|---|---|---|---|---|---|---|
+| CPT | +0.1 | +0.1 | +0.1 [-0.8, +1.1] | +1.1 [-0.7, +2.5] | +1.3 [-2.2, +4.0] | +0.8 [-5.0, +3.9] | +7.0 [+1.2, +15.6] |
+| ELP | +4.5 | +4.1 | +2.9 [+0.6, +5.6] | +2.6 [-1.3, +7.6] | +1.6 [-2.2, +5.6] | -0.4 [-7.1, +6.5] | -5.5 [-16.8, +4.2] |
+| LSC | -0.7 | +0.4 | +0.1 [-1.4, +2.1] | -0.6 [-4.4, +3.5] | +5.5 [+2.4, +9.7] | -1.8 [-8.3, +5.8] | +3.4 [-3.0, +8.3] |
+| TLV | -0.0 | +0.9 | +0.3 [-0.7, +1.4] | -1.0 [-2.9, +1.9] | -1.1 [-3.9, +1.7] | +4.8 [+1.5, +8.4] | +2.7 [+0.2, +5.6] |
+
+**Primary statistic: the red band, 700-870 nm.**
+
+| site | slope [95% CI] | H_disp prediction | water-band orders excluded |
+|---|---|---|---|
+| CPT | +2.38 [+0.84, +3.77] | -4.32 | +1.55 [-0.63, +3.75] |
+| TLV | +0.69 [-0.97, +2.04] | -1.70 | +1.45 [-1.07, +3.68] |
+
+**Verdict under the pre-registered rule: FALSIFIED.**
+- With all red-band orders, the CPT CI lies entirely above zero (falsification condition 2).
+- With the water-band orders excluded, the CPT and TLV CIs both contain zero and exclude the
+  prediction (condition 1).
+- No variant gives a negative CPT slope.
+- In the telluric-clean 600-690 nm orders (exploratory, not pre-registered):
+  - CPT -0.12 [-0.71, +0.58] against a predicted -1.80;
+  - TLV +0.15 [-0.61, +1.14] against -0.46;
+  - ELP +3.72 [+1.26, +6.41], the achromatic level.
+- Fits to all bins: the dispersion shape no longer fits CPT or TLV. The best lambda_g moves to
+  ~460 nm or becomes unconstrained, and the 570-600 nm solution is excluded.
+- Held out (2-fold over stars x 50), scored on all orders, chi2 reduction against no HA term: smooth
+  chromatic +2734, dispersion +2476, dispersion + constant +2378, achromatic +1408; placebos -350
+  to -560.
+- Scored on the red orders alone, every model does worse than no term (dispersion -136, smooth -37).
+- Telluric water: the red-band residual does not track ground humidity at CPT, ELP or LSC. At TLV
+  (median 63%) it does weakly (Spearman +0.19, p 0.02). Humidity does not track HA. The archive
+  headers have no PWV.
+
+**What this means.**
+- At CPT and TLV the HA term is blue-only: large at 420-450 nm, zero from 555 nm to at least 690 nm,
+  and not negative redward.
+- At ELP it is an achromatic +3-4 m/s/h plus extra in the blue.
+- Dispersion coupling with a guider wavelength of 570-600 nm is falsified as the cause.
+- Still open: a mechanism whose chromatic coupling acts only in the blue, for example a chromatic
+  defocus response that is strong only shortward of ~500 nm.
+- The empirical correction from nres4 (down-weighting the blue orders) remains the practical remedy.
+
+**Caveats.**
+- The spike mask was added after pre-registration.
+- Red block RVs scatter 2x (600-700 nm) to 4-5x (> 800 nm) above their formal errors, probably from
+  unmasked weak water lines. The bootstrap CIs include this scatter.
+- 14 of 19 red solves stopped at 6 sweeps with a residual exposure change of 0.02-3.4 m/s (the
+  original blue solves ended with up to 246 m/s).
+
+Ledger rows have the prefix `nr6_`. The results README (with the per-order tables) is mirrored in
+`studies/nres5/README.md`.
