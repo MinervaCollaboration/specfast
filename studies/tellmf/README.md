@@ -170,3 +170,153 @@ Primary: A = 3.67 [2.37, 4.95] (7-day blocks), 207 nights; implied 0.92
 is ~3.7x too small; material by the rule above. Post-hoc checks (placebo
 shifts, water vs BERV parts, BERV leverage, eras, order groups) are listed
 in FINDINGS and are not part of this pre-registration.
+
+## Addendum 2 (2026-11-28, specfast and test-bed branches tellmf2): template tellurics, water-line strength, replication, correction payoff
+
+Written before any of the quantities below were computed: no template
+telluric measurement, no new signature, no A on any new signature or series,
+nothing simulated for sigma Dra or HD 122064. Looked at so far: the template
+metadata (each DSST comes from 5 consecutive iodine-free HIRES exposures on
+one night, with no date in the file; tau Cet and sigma Dra come from the same
+run), exposure counts and GPS coverage for sigma Dra (399 exposures, 236
+nights, 302 with GPS, 2016-2020) and HD 122064 (236, 131, 193; no spectral
+water column), the fact that the neidtemplate study's chain series exist
+(production fits with the DSST and with a telluric-divided NEID template,
+each with point and cell-averaged sampling), and that a public line-by-line
+telluric model (ESO SkyCalc, LBLRTM with HITRAN) and the HITRAN line API can
+be reached. The response, statistics, CIs (7-day blocks headline) and
+decision quantities are those of the main pre-registration unless stated.
+
+### T1. The template's own tellurics
+
+Production's template (Keck DSST) was observed through the atmosphere, so
+it carries tellurics at its epoch's BERV, water and airmass. In the fit they
+move with the star. To first order, the error per exposure and order is
+
+  b_net = b[tau_obs, observed frame] - b[tau_K, star frame],
+
+with tau_K = k_w tau_w + k_d tau_d placed at the template epoch's telluric
+position, carried into the star's rest frame and shifted by each exposure's
+BERV. The two cancel where the exposure's BERV is close to the template's
+and the water amounts match.
+
+- **Measurement, in the DSST's own wavelength frame (5010-6300 A):**
+  ln D = q_c(lambda) + ln S(lambda e^{-v_s/c}) - k_w tau_w(lambda e^{-u/c}) - k_d tau_d(lambda e^{-u/c}).
+  - q_c is a quadratic per 4 A chunk.
+  - S is a telluric-free reference of the star. Both sides are convolved
+    to NEID's resolution, the basis's own (DSST plus 0.896 km/s Gaussian,
+    the width the neidtemplate study fitted).
+  - tau_w and tau_d are the slant-form NEID basis.
+  - v_s is fixed by cross-correlation. u is scanned in 0.25 km/s steps
+    over +-60 km/s around v_s. At each u, (q_c, k_w, k_d) is linear least
+    squares with 4-sigma clipping, and u is chosen by minimum chi^2.
+  - CIs: 500 bootstrap resamples of 50 A blocks.
+  - The template's telluric shift in the star's rest frame is
+    dv_K = u - v_s. The template epoch's effective BERV is
+    BERV_K = vsys + u - v_s.
+- **Reference S:**
+  - tau Cet: the neidtemplate study's NEID template, which has the
+    tellurics divided out and is aligned to the DSST frame.
+  - sigma Dra and HD 122064 have no NEID template, so S is a C3K model at
+    the star's Teff, broadened by a Gaussian fitted to the DSST. This is
+    accepted only if the same C3K procedure, applied to tau Cet, reproduces
+    the NEID-referenced k_w within its 95% CI.
+  - If it fails: for HD 122064, the joint fit of its two DSSTs (rj08 and
+    rj122, different epochs) against each other. For sigma Dra, the C3K
+    k_w scaled by tau Cet's NEID/C3K ratio, with u taken from the C3K
+    scan.
+- **Signature:** `tellmf_sim.py` gains a template-telluric term (`b_tmpl`;
+  star-frame factor exp(-tau_K) on the rest-frame grid; linear bias as for
+  b_full). p_net = chain(v + b_full - b_tmpl) - chain(v). Each template is
+  one epoch (one night, five exposures). Template water uses the same NEID
+  basis units as the exposures (slant mm, NEID-calibrated).
+- **Fits (tau Cet, primary water, production series):**
+  - **Primary T1:** A on p_net.
+  - Secondary: the joint fit x = c + A_obs p_obs + A_K (-p_tmpl), where
+    the model predicts A_obs = A_K; the BERV bins, in particular
+    -16..-12 km/s (explained if its binned residual's 95% CI contains the
+    binned A p_net).
+- **Empirical check (neidtemplate series):** fit A on the NEID-template
+  chain series (neid_pt, telluric-free template) with p_obs, against the
+  DSST series (dsst_pt) with p_net. If the imprint is real and modelled
+  right, the two agree. The same pair is fitted with the cell-averaged runs
+  (neid_cs, dsst_cs). The p's from the production (dsst_pt) chain are used
+  for all four series.
+- **Reading:** A moving toward 1 means the template term accounts for
+  that part of the amplitude.
+
+### T2. Water-line strength
+
+- **(a) Independent telluric model.** ESO SkyCalc transmission (Paranal
+  profile, vacuum, airmass 1, PWV 0.5, 1, 2.5, 5 and 10 mm, R = 10^6
+  sampling). The SkyCalc basis comes from a per-pixel linear fit of
+  tau = W tau_w + tau_d over those PWV values, convolved to NEID's
+  resolution (Gaussian, R = 110,000) and put on the NEID basis grid.
+  - Comparison: per order, the integrated water optical depth, and
+    separately the part in pixels with tau_w x 5 mm < 0.005 (lines weaker
+    than 0.5% at 5 mm), NEID vs SkyCalc.
+  - Then the signature is recomputed with the SkyCalc basis (b_full and
+    b_tmpl, same water, template parameters remeasured with that basis)
+    and A refitted.
+  - Prediction under "NEID misses weak water lines": A_SkyCalc < A_NEID,
+    in proportion to the missing response.
+- **(b) Water scaling.** To first order the signature is linear in water:
+  p(s) ~ s p_w + p_d.
+  - A is refitted with the chain-processed p_w and p_d for site factors
+    from scale heights H = 1.0, 1.5, 2.0 (primary), 3.0 km, and for no
+    altitude scaling (factor 1, an upper bound on the site's water).
+  - Altitude-near check: KITT (2.07 km) on exposures where it passes QC
+    (within 0.3-3x the altitude-scaled AZAM/P014 composite). Its median
+    ratio to that composite, times exp(-0.25 km / H), gives an empirical
+    site factor and its A.
+- **(c) Order weighting.** The chain injection already uses production's
+  per-trace weights and offsets. To size this candidate, A is refitted on
+  the photon-weighted combination of the per-order biases (no chain;
+  weights 1/sigma_v^2 from the sim). The difference from the chain A is
+  how much the weighting matters.
+
+### T3. Replication: sigma Dra and HD 122064
+
+Same pipeline, same metric:
+- frozen v5 x2-0.4 nightly residuals and the allstars series;
+- BERV and airmass from each star's coordinates;
+- water as amendment 1: AZAM/P014 scaled with H = 2 km, else the spectral
+  column calibrated to GPS (sigma Dra only), else the exposure is left out;
+- orders.npz from the star's own highest-S/N exposure in the 2018 nights
+  used for tau Cet's, with production's static mask;
+- truth and template: the star's own DSST, shifted to the rest frame with
+  production's V0 (there are no NEID coadds for these stars);
+- template imprint from T1;
+- chain: sigma Dra injected with tau Cet's traces in the joint era zero
+  points; HD 122064 on its own, as allstars does.
+
+Primary: A on p_net per star (7-day block CI). Secondary: A on p_obs. For
+comparability tau Cet is also run with its own DSST as truth. Consistency
+means the CI of each pairwise difference (independent bootstraps) contains
+0. An inverse-variance combined A is quoted. sigma Dra's BERV range is only
+about +-5 km/s, so its signature is driven by water and airmass, and its
+template lines sit near the observed ones at every epoch.
+
+### T4. Correction payoff
+
+- **Cross-fitting (tau Cet; signature p_net if T1 changes A by more than
+  its CI half-width, else p):**
+  - Split the 7-day blocks at random into two halves. Fit A on one half
+    (nightly ML fit), subtract A p from the other half's nights, and vice
+    versa.
+  - Report the ML excess of the full series before and after this
+    held-out correction, averaged over 200 random splits.
+  - CI: 1000 7-day block bootstrap resamples of the whole procedure (one
+    random split per resample).
+  - Also with p at A = 1 (no fit).
+- **Production telluric model (model-based estimate, from the sim):** a
+  scaled NEID telluric model in the fit instead of the mask. Reported:
+  - the photon gain from unmasking (sigma_v with vs without the mask,
+    orders combined);
+  - the residual telluric error if the in-fit water is wrong by the
+    spectral-vs-GPS scatter (unmasked unit-water response times that
+    error, times the fitted A);
+  - the payoff above as what correcting the signature at the data's
+    amplitude buys.
+
+Ledger rows prefixed `tm2_`. Results in `work/results/tellmf2/`.
