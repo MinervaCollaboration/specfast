@@ -3254,6 +3254,7 @@ Frozen v5 chain, x2-0.4, DSST, 352 exposures / 214 nights, ML excess 1.80. Pre-r
 
   Next: better per-night B-star wavelength maps (more B-star frames per night, or the tau
   Cet frames' own iodine), and per-telescope noise terms in the excess model.
+
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
