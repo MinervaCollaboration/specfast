@@ -3120,6 +3120,52 @@ Remaining candidates for the amplitude, untested here:
 Results: `work/results/tellmf2/` (`tellmf2.out`, `tellmf2.json`, `tmpl/`,
 `sim/`). Ledger rows `tm2_*`.
 
+## 2026-11-29: Iodine atlas swap and a learned observer-frame correction (testbed branch iodine2)
+
+Chain: frozen v5, x2-0.4, NEID template (tau Cet), DSST (sigma Dra).
+Baselines reproduce the existing tables bit for bit. Pre-registered:
+tau Cet ML nightly excess, paired, 7-day night-block 95% CI; a change
+counts if |change| >= 0.3 m/s and the CI excludes 0. tau Cet baseline
+352 exp / 214 nights, excess 1.77 [1.28, 2.24] m/s.
+
+**Atlas swap** (full refits, each atlas with its matched B-star LSF
+width; default is the NIST 2018-08 scan):
+
+| atlas | tau Cet change | sigma Dra change (baseline 2.82) |
+|---|---|---|
+| I2_0.1 | -0.26 [-0.63, +0.02] | -0.28 [-0.39, -0.16] |
+| I2_0.1, dispersion-corrected | **-0.32 [-0.68, -0.02]** | -0.16 [-0.27, -0.04] |
+
+- NIST fits 0.5-0.8% better in chi2 yet gives the higher excess for both
+  stars, as on the old chain (11-22: 3.00 vs 2.61).
+- The change is spread over eras and telescopes; none is significant
+  alone. It passes the threshold only just, and two atlases were
+  compared. Face value: 1.77 -> 1.45 m/s, ~1.0 m/s in quadrature
+  (0.3-1.4).
+
+**Learned observer-frame correction** (a static per-order pattern in
+observed wavelength, learned cross-season on five other stars with
+each star's rest-frame residual removed): the pattern is real (0.7-3.4%
+rms per order, r 0.93-0.99 between season halves) and halves chi2. But
+the pre-registered full production refit makes tau Cet worse, +0.94
+[+0.26, +1.66] (sigma Dra +0.56 [-0.07, +1.31]). Its line-scale
+features act as a second, wrong wavelength reference next to the
+iodine (7.7 m/s rms per trace when the pattern follows the fitted
+wavelength solution). The linear, fixed-wavelength form gives -0.28
+[-0.72, +0.20] (tau Cet) and -0.52 [-0.74, -0.26] (sigma Dra). It
+absorbs < 1% of an injected 1-yr or 50-d signal.
+
+Excluded for tau Cet (95%, in quadrature): the learned static
+correction as a production fix; a smooth continuum/blaze observer-frame
+term > 0.92 m/s; a star-transferable static line-depth term > 1.43 m/s
+(weak). Nothing water-linked beyond the static pattern. The atlas is
+the only iodine-side candidate left; check the wavelength-solution side
+(per-telescope/per-order offsets and era zero-points) before switching
+back to I2_0.1.
+
+Results: `work/results/iodine2/` (README.md, eval.out/json,
+learn.out/json). Ledger rows `i2_tc_*`, `i2_sd_*`.
+
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
