@@ -5,13 +5,14 @@ bed). Each entry: what was tested, the result, what it means for the
 design, and where the code and data live. DESIGN.md holds the current
 architecture; this file holds the evidence behind it. Newest last.
 
-Paths: test-bed repo `/pool/radish1/minerva-rv/charlie` (branches named
-below, local only); results `/pool/radish1/minerva-rv/work/results/`.
+Paths below are relative to the project's private local workspace
+(`minerva-rv/`): test-bed repo `charlie/` (branches named below, local
+only); results `work/results/`.
 
 ## 2026-11-20 Reproduction and review of Charlie's code
 
 - Reproduced 51 Peg: K = 54.0 +/- 1.9 m/s (DSST), against Charlie's 52.6 +/- 3.6.
-- Review: `/pool/radish1/minerva-rv/review/review.md`. Verdict: (c),
+- Review: `minerva-rv/review/review.md`. Verdict: (c),
   inspiration only. JDE: keep the code as the test bed; specfast is the
   replacement.
 - Per-exposure errors are formal weighted-mean errors (1/sqrt(sum w)),
@@ -51,7 +52,7 @@ below, local only); results `/pool/radish1/minerva-rv/work/results/`.
 ## 2026-11-20 Era breaks and global zero-points (branch standards)
 
 - Era starts from the vacuum and thermometer logs: listed in DESIGN.md.
-  Work in `/pool/radish1/minerva-rv/work/eras/`.
+  Work in `minerva-rv/work/eras/`.
 - Multi-star zero-points (y_s = gamma_s + Z[era]):
   - The realignment step is +9.4 +/- 1.0 m/s (delta chi^2 88).
   - 2019-09-18: +2.3 +/- 0.9 m/s, marginal.
@@ -462,7 +463,7 @@ for the two stars; wait for specfast's extraction (see DESIGN "Extraction").
 
 Originals verified unchanged (sha256 of 1,423 local files; size, mtime and
 inode of 741 archive files). Products and README:
-`/pool/radish1/minerva-rv/data/reextract_v1/`; RV results:
+`minerva-rv/data/reextract_v1/`; RV results:
 `work/results/reextract/`; Charlie branch `reextract` (f35bb48, 8595a84).
 
 ## 2026-11-22: Iodine atlas and learned observer-frame correction (branch iodine)
@@ -683,7 +684,7 @@ streamed from the archive (~18 h); ~73 GB of products; ~1 day of wall time
 at 8 processes.
 
 Code: Charlie branch `extract2` (ee8441b..4e256fd, local). Data:
-`/pool/radish1/minerva-rv/data/extract2/` (README); results:
+`minerva-rv/data/extract2/` (README); results:
 `work/results/extract2/` (README has every table). Originals verified by
 sha256.
 
@@ -707,7 +708,7 @@ sha256.
 
 Frozen as tag x2-0.2 (Charlie branch extract2, 0d548b9). The full
 pre-mid-2018 run started 2026-11-22: 10,435 frames over 501 nights, to
-`/pool/radish1/minerva-rv/data/extract2/full/`, with a manifest and failure
+`minerva-rv/data/extract2/full/`, with a manifest and failure
 log.
 
 ### Full run result (2026-11-23)
@@ -743,7 +744,7 @@ log.
   the full products (x2-0.3 would be another ~17 h).
 - Coverage note: only pre-2018-07 frames were re-extracted; later data are
   still the original v1.0.0 products.
-- Products: `/pool/radish1/minerva-rv/data/extract2/full/` (manifest,
+- Products: `minerva-rv/data/extract2/full/` (manifest,
   failures, run log); results `work/results/extract2/`; code Charlie branch
   `extract2` (e69a5cd, local). `reextract_v1/raw/` deleted; originals'
   checksums re-verified.
