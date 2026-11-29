@@ -13,6 +13,7 @@ from specfast.wavecal import (
     LineMeasurements,
     Scaling,
     basis,
+    fibre_offset_series,
     fit_drift,
     fit_lines,
     fit_stable_model,
@@ -56,7 +57,7 @@ def make_catalogue(rng, n_per_order=40):
     return np.sort(np.concatenate(lam))
 
 
-def synth_measurements(rng, cat, drifts, lit, noise=0.01):
+def synth_measurements(rng, cat, drifts, lit, noise=0.01, fibre_shift=None):
     rows = []
     for e, (d, fibres) in enumerate(zip(drifts, lit, strict=True)):
         for m in ORDERS:
@@ -66,6 +67,7 @@ def synth_measurements(rng, cat, drifts, lit, noise=0.01):
             x1 = x_of_lambda_ref(cat[idx], m)
             for f in fibres:
                 x = x1 + (true_offset(f, x1, m) if f != 1 else 0.0)
+                x = x + (fibre_shift or {}).get((e, f), 0.0)
                 x = x + basis(((0, 0), (1, 0), (0, 1), (1, 1)), SC.t(x), SC.u(m)) @ d
                 ok = (x > 20) & (x < 4075)
                 xe = np.full(ok.sum(), noise)
@@ -199,3 +201,49 @@ def test_too_few_lines_raises():
     meas = LineMeasurements(*(np.zeros(3) for _ in range(6)))
     with pytest.raises((ValueError, IndexError)):
         fit_stable_model(meas, np.array([5000.0]), SC)
+
+
+def test_fibre_offset_series_recovers_a_moving_science_fibre():
+    rng = np.random.default_rng(11)
+    cat = make_catalogue(rng)
+    nexp = 8
+    drifts = rng.normal(0, [0.3, 0.05, 0.05, 0.02], size=(nexp, 4))
+    lit = [(0, 1)] * 4 + [(1, 2)] * 4
+    shift = {
+        (0, 0): 0.0,
+        (1, 0): 0.02,
+        (2, 0): 0.05,
+        (3, 0): -0.03,
+        (4, 2): 0.0,
+        (5, 2): 0.0,
+        (6, 2): 0.04,
+        (7, 2): 0.04,
+    }
+    meas = synth_measurements(rng, cat, drifts, lit, fibre_shift=shift)
+    model = fit_stable_model(
+        meas,
+        cat,
+        SC,
+        ref_fibre=1,
+        drift="bilinear",
+        disp_deg=(4, 2),
+        offset_deg=(1, 1),
+        offset_order_constants=False,
+    )
+    out = fibre_offset_series(model, meas)
+    assert set(out) == {0, 2}
+    for f, exps in ((0, range(4)), (2, range(4, 8))):
+        ex, d, de, n = out[f]
+        assert list(ex) == list(exps)
+        true = np.array([shift[(e, f)] for e in exps])
+        true -= true.mean()  # the static reference absorbs the mean
+        assert np.all(np.abs(d - true) < 4 * de + 1e-3)
+        assert np.all(n > 300)
+
+
+def test_fibre_offset_series_is_null_for_a_static_fibre(synthetic):
+    cat, drifts, model = synthetic
+    meas = synth_measurements(np.random.default_rng(5), cat, drifts, [(0, 1)] * 4 + [(1, 2)] * 4)
+    out = fibre_offset_series(model, meas)
+    for f in (0, 2):
+        assert np.all(np.abs(out[f][1]) < 5 * out[f][2] + 2e-3)

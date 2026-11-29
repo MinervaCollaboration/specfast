@@ -4593,3 +4593,45 @@ Tracing each GMT mode's fibre row through the 2021-12 design:
   natural-seeing interface, not MagAO-X.
 - The 2021-12 design models only the GMT fibre rows, so the Magellan modes
   carry no per-arm design values yet.
+
+## 2026-11-29: NRES rescue, era zero-points and 27 stars (branch nres2)
+
+The archival chain from the full run, extended. The star set is 21 RV standards and quiet dwarfs
+plus 5 planet hosts with published orbits subtracted (2018-2026, all four sites). The arcs give a
+new per-arc science-fibre offset (`wavecal.fibre_offset_series`): the residual of science-fibre
+lines relative to the ThAr fibre after the shared drift. Calibration eras come from arcs,
+documented interventions and pipeline versions, never from star RVs; a random-break control and
+leave-one-star-out (LOSO) zero-points guard against overfitting. All CIs are from a 7-day night-block
+bootstrap.
+
+**A correction to the previous entry.** Two tau Cet frames have no barycentric correction, and that
+crashed tau Cet's runs silently. The full run's specfast rows are therefore sigma Dra and HD 26965
+only. tau Cet is included here.
+
+**Quiet sample: 515 exposures, 307 star-nights, 21 stars.** Night-to-night rms in m/s; paired
+differences are against the archive.
+
+| | all | CPT | ELP | LSC | TLV |
+|---|---|---|---|---|---|
+| archive, no eras | 63.3 [50.5, 70.1] | 49.6 | 104.3 | 45.2 | 43.6 |
+| archive, eras | 37.2 [28.8, 40.0] | 41.7 | 36.2 | 33.7 | 37.9 |
+| specfast, BANZAI wavelengths, eras | 30.9; -6.2 [-8.9, -3.4] | 42.6 | 30.7 | 27.3 | 24.3 |
+| E1+E2+E3, eras | 30.2; -7.0 [-12.0, -1.9] | 34.3 | 32.1 | 30.4 | 25.0 [17.3, 29.8] |
+| E1+E2+E3, eras, LOSO | 43.6; -0.4 [-9.4, +5.4] | | | | |
+
+- **No site reaches 10 m/s night to night.**
+- **Era zero-points give the largest gain** (archive 63 -> 37). Random breaks do as well, so the
+  gain is generic absorption of offsets, mostly one ~+200 m/s ELP episode in 2023 seen by every
+  method. It is not a validated era model.
+- **The per-arc science-fibre offset is real** (tens of m/s, steps up to ~200 m/s, 2-3 m/s per arc).
+  But it changes the night-to-night scatter by < 1 m/s once eras are fitted.
+- **Within a night**, E1+E2 gives 6.8 [5.7, 7.9] against the archive's 16.9.
+- **Shared nightly term across stars.** With eras it is consistent with zero: -5 [-13, +7] m/s for
+  E1+E2+E3, 15 [-6, 22] for the archive. What remains (~25-30 m/s, star-specific, 5-54 m/s by
+  star) repeats within a visit but not across visits or stars. It is not the wavelength solution.
+  Per-acquisition fibre illumination or star-specific template/telluric errors are the candidates.
+- **Brightness.**
+  - As delivered, robust per-star scatter is 70-90 m/s at V 4-7 and ~150 m/s for V 9-10 TESS
+    hosts (S/N ~23). Catastrophic frames dominate the plain rms at every magnitude.
+  - After cleaning and recalibration: 25-35 m/s at V < 7, ~55-90 m/s at V 9-10. The photon limit
+    is ~356 m/s / (S/N per pixel).
