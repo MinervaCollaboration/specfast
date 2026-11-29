@@ -2631,6 +2631,7 @@ Results: `work/results/weaklines/` (`full1`-`full3`:
 Test 1 by property; `full2`: I, 2, A, B; `sim/`: simulations; `run/`: LBL
 measurements). Ledger rows `wl_*`.
 
+<<<<<<< HEAD
 ## 2026-11-28: Surface-component mixture vs a single temperature shift (specfast branch spotmix)
 
 Question (PI): the Sun is not one temperature. Umbrae are ~3900-4500 K,
@@ -2861,6 +2862,127 @@ solar-disk weighting.
 
 Results: `work/results/daysky2/` (README.md, stats.out, tod.out,
 orders.out, common_*.out, repro/). Ledger rows `ds_*`.
+=======
+## 2026-11-28: Telluric matched filter (specfast branch tellmf, testbed branch tellmf)
+
+Question: do unmodelled weak tellurics account for part of tau Cet's
+~1.5 m/s unexplained night-to-night excess? Instead of another mask ladder,
+predict each exposure's telluric RV error and regress the residuals on it
+with one free amplitude A (A = 1 if the model is right). Pre-registered in
+`studies/tellmf/README.md` (8bd2cae), with one amendment made after a water
+QC and before A was computed (c6debb6).
+
+**Prediction.** Telluric basis from NEID's per-frame telluric models (1,126
+solar frames on 126 days): per pixel, tau = W tau_w + X tau_d. The DRP's
+water column reads as line of sight (the slant form fits with 45% lower
+residual than the zenith form; R^2 0.97). Each of the 23 production orders
+is fitted as one unit with the specfast KiwiSpec model: real pixel
+wavelengths minus production's 2 A trims, R ~ 80,000 fixed LSF, iodine,
+quadratic wavelength, 3-term continuum. Truth and template are tau Ceti's
+NEID coadd, and production's static mask (atlas T < 0.98) is applied. The
+per-order linearised biases agree with full non-linear fits to <= 2% (12%
+for one order-18 case at 10x absorption). They are added to the production
+per-trace velocities and the frozen v5 chain is rerun (level 1 with
+per-order offsets, joint era zero points with sigma Dra; the unperturbed
+rerun reproduces the allstars series exactly). The signature p is the
+chain output minus the unperturbed chain output. Linear: x1 against x0.1
+injections give r = 0.96 with equal rms.
+- Photon-weighted, the prediction is 0.20 m/s rms per exposure (cf.
+  weaklines_sim, 0.23 at 10.7 mm). Through the chain it is 0.26 per
+  exposure and 0.25 m/s nightly. Per order it is large and mostly
+  cancels: rms 11 m/s in order 19, 7-8 in orders 18 and 20, and 2-7 in
+  orders 9-10 and 15-17. The dry component is negligible here (0.006 m/s).
+
+**Water.** SuomiNet GPS (public). The nearest stations are AZAM (19 km,
+0.96 km altitude) and P014 (39 km, 1.10 km); both are scaled to the site
+with a 2 km scale height, and SuomiNet ends in mid-2024. The match
+tolerance is +-30 min (bracketing interpolation; median offset 12 min).
+Exposures without GPS take the spectral column calibrated to GPS (r = 0.92
+on 186 common exposures). Sources: GPS 186 exposures, spectral column 146,
+none 20; median 4.0 mm zenith (5-95%: 1.4-9.8). Amendment: KITT (Kitt
+Peak), the pre-registered first choice, failed QC. In 2018 it jumps
+5 -> 75 mm within hours, has a median of 15 mm, and reads 2-10x above
+P014 on common exposures. It is kept as the "prereg" variant.
+
+**Result: tellurics detected, at ~3.7x the predicted amplitude.** Nightly
+fit, 207 nights / 332 exposures:
+
+| water | A | 7-day block 95% | implied m/s (A x rms p) | fraction of excess variance |
+|---|---|---|---|---|
+| primary (GPS, else spectral) | 3.67 | [2.37, 4.95] (night [2.32, 5.03]) | 0.92 [0.50, 1.29] | 0.27 [0.09, 0.46] |
+| GPS only (186 exp, 120 nights) | 3.64 | [1.68, 5.36] | 0.84 [0.31, 1.34] | 0.23 |
+| spectral column only | 3.52 | [2.28, 4.75] | 0.93 [0.52, 1.31] | 0.27 |
+| median water (BERV + airmass only) | 4.65 | [2.53, 6.66] | 0.78 [0.36, 1.18] | 0.21 |
+| prereg (KITT first) | 2.34 | [1.25, 4.23] | 0.76 [0.41, 1.14] | 0.21 |
+
+- Subtracting the fitted A p lowers the ML excess from 1.82 to 1.55 m/s;
+  subtracting p at A = 1 lowers it to 1.70. The exposure-level fit gives
+  A = 3.83 [2.46, 5.11].
+- The decision rules give: detected (CI excludes 0); the model as built is
+  not consistent (CI excludes 1, too small by ~3.7x); material (0.92 >
+  0.5 m/s). In quadrature 0.92 m/s is ~38% of the 1.5 m/s unexplained
+  variance.
+- Water and dry amplitudes: A_w 3.79 [2.34, 5.14]; A_d unconstrained
+  (dry signature 0.006 m/s).
+- **BERV structure.** The binned residuals follow the binned prediction:
+  r = 0.84 across 10 bins of 4 km/s. The chi^2 against flat is 56.6 and
+  against the unscaled prediction 45.9 (9 dof). The largest predicted
+  bins have the largest residuals: BERV +8..+12 km/s, prediction +1.09,
+  residual +4.9 [3.0, 6.6], 5 nights; BERV -8..-4, prediction -0.26,
+  residual -1.6 [-2.5, -0.8]. One bin, -16..-12 (-3.3 m/s, prediction
+  -0.05), is not predicted.
+
+**Checks (post hoc; not pre-registered, run after A was seen).**
+- Water dependence: fitted jointly, the median-water part (BERV and
+  airmass only) gives A = 3.38 [1.02, 5.50] and the water-variation part
+  (primary minus median water) gives 4.13 [1.64, 7.60]. The residuals
+  follow the water as well as the BERV pattern.
+- Leverage: without the 13 nights at BERV > +4, A = 3.20 [1.53, 5.30];
+  leaving out each BERV bin in turn gives 3.2-4.1. By era, 2016-2019 gives
+  3.59 [1.65, 5.22] and 2020-2026 gives 3.51 [1.34, 6.24].
+- Specificity: a cubic in nightly BERV alone explains 9% of the excess
+  variance and does not absorb p (A = 3.53 [0.71, 4.97] jointly).
+  Placebos built from the same telluric spectrum shifted by -15 km/s give
+  A = 0.05 [-0.80, 1.08]. Shifted by +15 km/s they give -1.14 [-1.84,
+  -0.52], but that placebo is anticorrelated with p (r = -0.61); fitted
+  jointly, A = 2.99 [1.34, 4.71] and A_placebo = -0.47 [-1.25, +0.32].
+- Orders: fitted jointly, the signature from orders 18-20 gives 2.15
+  [-0.16, 4.35] and the one from the other orders 2.89 [1.25, 4.93]. The
+  two parts are anticorrelated (r = -0.55), which is consistent with the
+  earlier finding that dropping orders 18-20 changes nothing (-0.07
+  [-0.21, +0.07]).
+
+**Why 3.7x? Not resolved.** Candidates, none tested here:
+(i) the DSST template was observed through the atmosphere, so it carries
+telluric lines at its own epoch. That adds a second, star-frame telluric
+term the model omits, which can about double the response.
+(ii) NEID's telluric model may lack, or underestimate, the weakest water
+lines.
+(iii) The water scaling to the site (scale height, stations 1.3 km below
+the site) may be off.
+(iv) Production's per-trace weights (excess-dominated) favour the water
+orders more than photon weights do.
+A 3.7x error is larger than (iii) alone plausibly gives.
+
+**Verdict.** Yes: unmodelled weak tellurics are a material part of tau
+Cet's excess. A signature built only from a telluric model, the exposures'
+BERV, water and airmass, and production's mask and chain matches the
+residuals at A = 3.7 [2.4, 5.0] (7-day blocks). It explains ~27% of the
+excess variance, ~0.9 [0.5, 1.3] m/s of the 1.5 m/s unexplained, and
+passes the placebo, water, leverage and era checks. Its size is ~4x the
+first-principles prediction, so the model has the right shape and the
+wrong amplitude. This reverses the masking-based conclusion that
+tellurics are <= 0.4 m/s: masking cannot remove them, because the effect
+comes from many shallow lines spread over many orders whose errors
+largely cancel between orders. Next: test candidate (i) by predicting the
+template's own telluric imprint at its observing epoch; fit a per-exposure
+telluric model with the NEID basis in production (scaled column, no
+mask); then rerun this test on sigma Dra and HD 122064, whose excess is
+mostly achromatic and slow in BERV.
+
+Results: `work/results/tellmf/` (`tellmf.out`, `diag.out`). Ledger rows
+`tm_*` (the `tm_diag_*` rows are post hoc).
+>>>>>>> origin/tellmf
 
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
