@@ -559,3 +559,72 @@ frames, stopped at 96), covers only BERV -27.8 to -3.7 km/s. The intent
 was to span the whole BERV range, so all 111 frames of the every-3rd rule
 are used (BERV -27.8 to +26.8 km/s). The atlas (T) uses the other 221 frames plus
 these 111 (s = 0 fits).
+
+### Amendment 3b (2026-11-29, after an outside review; before any of these quantities, any chunk-level fit or any injection result)
+
+Additions and changes. Already run when this was written: the chunk-table
+builds had been started (no fit to q) and the refits had restarted with
+the new scales (no result read). One frozen-chain level-1 run of tau Cet
+takes ~260 s, which sets what can go through the full chain.
+
+1. **Per-order matched filter (first, cheap).** C's fit with b_full in
+   place of b_net (q_full: the order-relative residuals of the chain's
+   level 1 against the per-order predictions). Reported: A over all
+   orders, and A for orders 18-20 together and for each of them. Order
+   19's prediction is ~11 m/s rms, ~40x the combined signature, so
+   A ~ 3.7 there means ~40 m/s of water-correlated order-relative signal.
+   Reading: A_order(18-20) consistent with the exposure-level A (~3.7)
+   and excluding 1 supports tellurics carrying the amplitude; A_order
+   consistent with 1 and excluding ~3 means the combined A = 3.7 is not
+   telluric.
+2. **Null distribution for the exposure-level A (tau Cet).**
+   - *Spectral placebos* (`scripts/tellmf_placebo.py`): the telluric
+     spectrum moved with the static mask moved too. 140 shifts (70 of
+     -100 to -5 km/s and 70 of +5 to +100 km/s, evenly spaced) and 60
+     line-position shuffles (1 A blocks permuted within each order, mask
+     with them). Each gives a per-order b like b_full.
+   - *Chain for the placebos:* 200 full chain runs would take ~15 h, so
+     the placebos (and, for like-for-like, the real b_full) go through
+     the chain's linear operator. That is level 1 with the unperturbed
+     fit's kept rows and (beta, s) fixed, giving exposure RVs. The
+     zero-point step is either omitted or replaced by subtracting the
+     weighted mean per zero-point era. The choice is the one that better
+     reproduces the full-chain p_obs for the real b_full (correlation),
+     made before any placebo A is computed.
+   - *Fit:* the primary nightly ML fit of A, on the production residual
+     series. Reported: the real A (linear operator), the placebo mean,
+     sd and 95% range, and the rank of the real A. The placebo sd is
+     compared with the 7-day-block bootstrap sd.
+   - *Bootstraps:* season blocks (seasons separated by > 60 d gaps) and
+     BERV blocks (nights grouped in 4 km/s bins of nightly BERV, the
+     bins resampled), 2000 each, for the published primary fit (p_net,
+     full chain).
+   - The earlier +-15 km/s placebos did not move the mask, so they were
+     not like-for-like.
+3. **Non-linearity of the chain.** The full chain with 3 b_net and
+   10 b_net (tau Cet). Reported: r and slope of p(3)/3 and p(10)/10
+   against p(1), the A refitted on each, and the linear-operator p
+   against the full-chain p.
+4. **Injection scales.** I uses s = 0, 1 and 4 (4 replaces 3, close to
+   the data's A). Linearity is R_4 = slope of dv_4 / 4 on dv_1.
+5. **Water-only test (same-BERV night pairs).** Nightly residuals and
+   signatures of tau Cet (primary series, p_net and p_obs). Nights are
+   sorted by BERV and paired greedily with their nearest unpaired
+   neighbour within |dBERV| < 0.5 km/s (disjoint pairs). Fit
+   dx = A dp + e, Var(e) = E_i^2 + E_j^2 + 2 s^2, with s the series' ML
+   excess; CI from 2000 bootstraps of pairs. Static structure (anything
+   fixed in the star or observer frame at a given BERV) cancels in each
+   pair, so A here rests on water and airmass differences only.
+6. **Common error vector.** When A is compared between variants (iodine
+   atlases, b_net vs b_full, linear vs full chain), each fit is repeated
+   with one error vector: the production series' nightly errors on the
+   nights common to the variants (exposure level), and the production
+   chunk table's sig and tau_c, matched by (frame, trace, order) (chunk
+   level). Both versions are reported.
+7. **Iodine atlas variants (C and item 1).** The iodine2 study's tau Cet
+   per-trace refits with the telluric-free NEID template are fitted as
+   well: the NIST atlas (`eval_tc/vtab/base`) and I2_0.1
+   (`eval_tc/vtab/aI201`). Both use the b_full prediction, since the NEID
+   template carries no tellurics. Their exposure-level A (the
+   coordinator reports 3.3 and 2.0) is set beside the chunk-level A of
+   the same series.

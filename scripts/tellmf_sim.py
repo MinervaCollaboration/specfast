@@ -317,38 +317,8 @@ def _work(k):
     return k, res, checks
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--template", required=True)
-    p.add_argument("--iodine", required=True)
-    p.add_argument("--basis", required=True)
-    p.add_argument("--orders", required=True)
-    p.add_argument("--exposures", required=True)
-    p.add_argument("--out", required=True)
-    p.add_argument("--vsys", type=float, default=0.0)
-    p.add_argument("--snr", type=float, default=150.0)
-    p.add_argument("--form", choices=("slant", "zenith"), default="slant")
-    p.add_argument("--nproc", type=int, default=1)
-    p.add_argument("--check", type=int, default=0, help="non-linear checks per order")
-    p.add_argument("--only-orders", type=int, nargs="*", default=None)
-    p.add_argument(
-        "--tmpl-tell",
-        type=float,
-        nargs="+",
-        action="append",
-        default=None,
-        metavar="DV_KMS KW KD [WEIGHT]",
-        help="template telluric epoch (repeatable)",
-    )
-    a = p.parse_args(argv)
-    tmpl_tell = None
-    if a.tmpl_tell:
-        tmpl_tell = []
-        for q in a.tmpl_tell:
-            if len(q) not in (3, 4):
-                p.error("--tmpl-tell takes DV_KMS KW KD [WEIGHT]")
-            tmpl_tell.append((q[0], q[1], q[2], q[3] if len(q) == 4 else 1.0))
-
+def load_inputs(a, tmpl_tell=None):
+    """Orders (``Order`` per production order) and exposures from the parsed arguments."""
     t = np.load(a.template)
     b = np.load(a.basis)
     tw_key, td_key = ("tau_w_slant", "tau_d_slant") if a.form == "slant" else ("tau_w", "tau_d")
@@ -406,6 +376,42 @@ def main(argv=None):
             a.vsys,
             tmpl_tell,
         )
+    return orders, E, orders_in
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--template", required=True)
+    p.add_argument("--iodine", required=True)
+    p.add_argument("--basis", required=True)
+    p.add_argument("--orders", required=True)
+    p.add_argument("--exposures", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--vsys", type=float, default=0.0)
+    p.add_argument("--snr", type=float, default=150.0)
+    p.add_argument("--form", choices=("slant", "zenith"), default="slant")
+    p.add_argument("--nproc", type=int, default=1)
+    p.add_argument("--check", type=int, default=0, help="non-linear checks per order")
+    p.add_argument("--only-orders", type=int, nargs="*", default=None)
+    p.add_argument(
+        "--tmpl-tell",
+        type=float,
+        nargs="+",
+        action="append",
+        default=None,
+        metavar="DV_KMS KW KD [WEIGHT]",
+        help="template telluric epoch (repeatable)",
+    )
+    a = p.parse_args(argv)
+    tmpl_tell = None
+    if a.tmpl_tell:
+        tmpl_tell = []
+        for q in a.tmpl_tell:
+            if len(q) not in (3, 4):
+                p.error("--tmpl-tell takes DV_KMS KW KD [WEIGHT]")
+            tmpl_tell.append((q[0], q[1], q[2], q[3] if len(q) == 4 else 1.0))
+
+    orders, E, orders_in = load_inputs(a, tmpl_tell)
     _G.update(orders=orders, exp=E, check=a.check)
     keys = sorted(orders)
     if a.nproc > 1:
