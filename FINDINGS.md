@@ -3176,6 +3176,84 @@ back to I2_0.1.
 Results: `work/results/iodine2/` (README.md, eval.out/json,
 learn.out/json). Ledger rows `i2_tc_*`, `i2_sd_*`.
 
+## 2026-11-29: The order-specific remainder of tau Cet's excess: four outside hypotheses (testbed branch remainder, f601474)
+
+Frozen v5 chain, x2-0.4, DSST, 352 exposures / 214 nights, ML excess 1.80. Pre-registered in
+`results/remainder/README.md` (1051d62). CIs are 7-day block bootstraps unless stated.
+
+- **H1, a nightly intra-order wavelength state: detected, small.** Each B-star iodine
+  frame's variable window residuals (bstarwave, static map and per-trace quadratic removed)
+  were projected through tau Cet's per-window velocity response and combined over orders
+  with tau Cet's weights. On the 164 nights with a B-star signature, the nightly prediction
+  (rms 2.35 m/s, mostly measurement noise) fits the residuals at **A = 0.29 [0.07, 0.52]**
+  (season blocks [0.12, 0.60]; A = 1 if the model is right). The within-era shuffled-night
+  placebo gives p = 0.007, and a placebo taken 20-60 days away gives p < 0.002.
+  - The prediction is order-specific, like tau Cet's excess: odd- vs even-order r = 0.00.
+    Its slow part is telescope-specific: same telescope, different frame, same night
+    0.98 m/s; same frame, different telescope -0.15.
+  - Its nightly reliability is only ~0.5 (frame-split r 0.37), so A is attenuated. Noise-free
+    B-star maps would predict at most ~0.9 m/s (rough).
+  - Payoff: in-sample, the excess goes 1.69 -> 1.60 (-0.09 [-0.23, -0.01]; 0.54 m/s in
+    quadrature). Cross-fitted on all 214 nights it goes 1.80 -> 1.74 (95% of splits
+    -0.08..+0.04).
+  - Post hoc: most of the signal is slow. With both series high-passed at +-15 d,
+    A = 0.15 [-0.02, 0.34]. By era: 2018-19 0.30 [0.08, 0.60]; 2017 and 2020+ are not
+    significant on their own. Leaving out each season gives 0.23-0.39.
+  - LSF width (B-star s0 x tau Cet dv/dsigma, which is 10-150 m/s per km/s by order) predicts
+    only 0.05 m/s nightly: negligible. Post hoc h3 term (dv/dh3 ~ 1700 m/s per unit,
+    achromatic): A = 0.11 [-0.10, 0.30], placebo p 0.44.
+  - The static map S times tau Cet's BERV-dependent response (H1b) is unstable:
+    A = 0.82 [-0.14, 1.66], but the unweighted correlation is negative (-0.23). Excess
+    change -0.06 [-0.22, 0.00].
+  - The 8-10/sqrt(23) arithmetic does not by itself explain the remainder. The measured
+    B-star wavelength state accounts for ~0.5 m/s (in quadrature) of tau Cet's excess at
+    most, as observed today.
+- **H2, the 15 nights without a B-star frame: not a B-star effect, no obvious fix.** The
+  frozen chain uses a static LSF, and B-star frames never enter it, so these nights are
+  treated exactly like the others.
+  - 8 of the 15 are T1-only nights in 2026-01/02, 17-26 days from any B-star frame; the
+    others are 2017-09 and scattered single nights.
+  - Their distinguishing property is fewer telescopes: median 1 vs 3, and 9 of the 15 are
+    single-exposure nights. B-star nights observed with one telescope are just as bad
+    (3.19 on 27 nights).
+  - A per-telescope variance model (s_c^2 + s_t^2/ntel) is unconstrained (s_t 0 [0, 3.1]),
+    because 2-telescope nights are unusually good (0.45).
+  - Share: dropping the 15 nights changes the excess by -0.11 [-0.27, -0.01]; their
+    variance share is 0.12 [0.01, 0.32] (0.62 m/s in quadrature). The split is fragile:
+    era-matched permutation p = 0.068; without the two largest |z| nights their excess is
+    2.23.
+- **H3, the error model: the remainder is larger, not smaller.** Calibrating the errors on
+  within-night scatter needs k = 0.78 [0.70, 0.85] (chi2r 0.60). k is similar per era
+  (0.73-0.83) and less extreme per telescope (all telescopes 0.87). The recalibrated nightly
+  excess is:
+  - one k: 2.19 [1.75, 2.70];
+  - per era: 2.21 [1.77, 2.77];
+  - per era and telescope: 2.14 [1.68, 2.91];
+  - additive model (0.75 e, 0.10 m/s): 2.24 [1.78, 2.72].
+
+  Each CI re-estimates k in every bootstrap draw. The "1.5 unexplained" (sqrt(s^2 - 1.0^2))
+  becomes **1.9-2.0 m/s [1.35, 2.73]**, against 1.50 [0.85, 1.99] with formal errors. 2020+
+  moves most (1.39 -> 2.32). Caveat: within-night calibration measures the white part only;
+  noise that is correlated within a night is counted as excess by construction.
+- **H4, a night-time thermal ramp: ruled out.**
+  - Within-night slope vs time since sunset: -0.01 [-0.14, +0.12] m/s/h (112 nights);
+    cold -0.04 [-0.21, 0.14], warm +0.04, against +2.6 for the daytime sky.
+  - Nightly slopes: hours since sunset -0.02 [-0.27, 0.21], HA +0.08 [-0.26, 0.42],
+    echelle dT/dt -0.1 [-27, +21] m/s per C/h (rms 0.016 C/h). Each changes the excess by
+    <= 0.01.
+  - Applying the daytime ramp at face value would raise the excess to 6.1.
+  - Aliasing: time since sunset follows BERV (nightly r 0.81) but not the tellmf signature
+    (r 0.05). Fitted jointly, A_tellmf goes 3.67 -> 3.73 [2.23, 5.14].
+- **Accounting.** No hypothesis explains the remainder:
+  - H4: 0.
+  - H2: a fragile 0.6 m/s concentrated in single-telescope nights, with no mechanism.
+  - H1: a real nightly wavelength state worth ~0.5 m/s in quadrature in-sample, and less
+    held out.
+  - H3: with errors calibrated on within-night scatter, the unexplained part grows to
+    ~1.9-2.0 m/s.
+
+  Next: better per-night B-star wavelength maps (more B-star frames per night, or the tau
+  Cet frames' own iodine), and per-telescope noise terms in the excess model.
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
