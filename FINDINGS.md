@@ -2809,6 +2809,59 @@ Results: `work/results/spotmix/full/` (results.json, series.npz). SRS
 inputs come from a public mirror of the NOAA/SWPC reports. Ledger rows
 `sm_*`.
 
+## 2026-11-28: Daytime sky through the frozen v5 chain (testbed branch daysky2)
+
+Question: with a near-perfect template (scattered sunlight against the
+solar FTS atlas), does the frozen v5 chain on x2-0.4 reach small scatter?
+If so, tau Cet's ~1.7 m/s excess would be its template.
+
+Setup: 4,418 iodine-in daytime frames on 192 days, allstars form B
+unchanged except the solar atlas template and a solar barycentric
+correction (barycorrpy, Sun target, predictive; equals the geometric
+Sun-observer velocity plus the constant gravitational redshift, which the
+offsets absorb). rms_max 0.15. A sparse level-1 solver, algebraically
+identical (1e-11 m/s), replaces the 15 GB dense one. Photon errors 1.1
+m/s per exposure, 0.23 m/s per day. CIs: 7-day block bootstrap.
+
+| series | days | day-to-day rms | within-day rms |
+|---|---|---|---|
+| frozen chain, unclipped | 194 | 51.3 [12.1, 87.4] | 12.7 |
+| after a 5-sigma robust clean (35 exp, 3 days; not part of the chain) | 190 | **10.6 [8.8, 12.4]** | **4.4 [3.9, 5.0]** |
+
+- **The daytime sky stays at ~10 m/s.** By era 10.2 / 9.9 / 7.6 m/s
+  (2016 / 2017 / 2018-19); all four telescopes agree (e.g. 8.1 / 8.1 /
+  6.3 / 8.6 in 2018-19). The extraction is irrelevant: original vs
+  x2-0.4 on the same 253 exposures, 10.75 vs 10.64, paired -0.10
+  [-0.33, +0.19].
+- **Charlie's New Year 27 m/s reproduced** (27.4 on 187 exposures, 26.96
+  exactly on the 185 shared with v1.0.0). It is almost all 2018-01-03
+  (day mean -721 m/s). The frozen chain gives 7.6 m/s that week on both
+  extractions.
+- **Charlie's daytime ramp survives:** +2.56 m/s/hr [+2.03, +3.10], 91% of
+  129 days positive; cold / warm / hot days +2.60 / +0.95 / +0.14 m/s/hr.
+  Not BERV-like: the within-day and across-day vshift slopes have
+  opposite signs. Pointing and airmass are untestable (99% of frames
+  point north at 45 deg).
+- **The Sun's error is achromatic, tau Cet's is not.** Odd/even-order
+  covariance fraction: Sun 0.91 [0.83, 0.98], tau Cet 0.37. The pattern of
+  bad (telescope, order) chunks does correlate with tau Cet's (Spearman
+  +0.48) and sigma Dra's (+0.38): a small shared observer-frame component.
+- **No shared nightly term with the stars:** Sun day means against the
+  quiet stars' nightly residual on the following night, r = +0.01
+  [-0.26, +0.25] (n = 84). At this scatter that excludes only a shared
+  term above ~3.5 m/s.
+
+Verdict: the daytime sky carries a sky-light-specific, achromatic,
+clock- and temperature-dependent ~10 m/s error that is absent from
+starlight. It swamps the perfect-template control, so this test neither
+confirms nor refutes tau Cet's template as the cause of its excess.
+Leading untested suspect: the B-star LSF map applied to diffuse sky
+light. Also untested: the IAG atlas, photon-weighted mid-times, and
+solar-disk weighting.
+
+Results: `work/results/daysky2/` (README.md, stats.out, tod.out,
+orders.out, common_*.out, repro/). Ledger rows `ds_*`.
+
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
