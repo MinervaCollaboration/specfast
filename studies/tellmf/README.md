@@ -162,3 +162,11 @@ Generic code in this repository (`scripts/tellmf_basis.py`,
 `scripts/tellmf_sim.py`); the production-chain injection, water matching
 and regression in the test bed (branch tellmf). Ledger rows prefixed
 `tm_`.
+
+## Outcome (added after the run; see FINDINGS 2026-11-28 "Telluric matched filter")
+
+Primary: A = 3.67 [2.37, 4.95] (7-day blocks), 207 nights; implied 0.92
+[0.50, 1.29] m/s; 27% of the excess variance. Detected; the model as built
+is ~3.7x too small; material by the rule above. Post-hoc checks (placebo
+shifts, water vs BERV parts, BERV leverage, eras, order groups) are listed
+in FINDINGS and are not part of this pre-registration.
