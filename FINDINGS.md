@@ -2631,6 +2631,184 @@ Results: `work/results/weaklines/` (`full1`-`full3`:
 Test 1 by property; `full2`: I, 2, A, B; `sim/`: simulations; `run/`: LBL
 measurements). Ledger rows `wl_*`.
 
+## 2026-11-28: Surface-component mixture vs a single temperature shift (specfast branch spotmix) DRAFT
+
+Question (PI): the Sun is not one temperature. Umbrae are ~3900-4500 K,
+penumbrae ~5000-5500 K, and plage and network are slightly hotter, with
+suppressed convective blueshift. Is the disk-integrated spectrum, modelled
+as a mixture of such components with daily covering fractions, a better
+activity-RV correction than the weak-line study's single depth-derived dT
+(2.18 -> 1.62 m/s, cross-fitted)? A single dT should fail where component
+spectra are non-linear in T, i.e. where molecular features appear only in
+umbrae. Tests and decision rules were pre-registered in
+`studies/spotmix/README.md` (6f58819) before any fit was run. Code:
+`scripts/neid_spotmix.py` (53a09cd).
+
+**Prior work.** Disk-resolved Sun-as-a-star studies find that the solar
+activity RV comes mostly from the suppression of convective blueshift in
+plage and network. The rotational spot term is small (Meunier et al. 2010;
+Haywood et al. 2016; Milbourne et al. 2019; Haywood et al. 2022).
+SDO/HMI-NEID comparisons find the same in the low-activity 2021 data
+(Ervin et al. 2022). Line-by-line activity responses depend on depth and
+formation temperature (Cretignier et al. 2020; Al Moulla et al. 2022,
+2024). A disk-averaged temperature from the template's temperature
+derivative is the "dTemp" of Artigau et al. 2024. Fitting PHOENIX
+components to the depth changes of individual lines, as done here, is a
+linearised filling-factor model in the spirit of these works. It is not a
+new estimator, and it uses no disk-resolved data.
+
+**Method.**
+- Data: the weak-line study's per-line measurements (767 frames, 77 days,
+  same cuts, era zero points and daily RV, 2.18 m/s rms).
+- Per day, the lines' fractional depth changes are fitted with a free
+  uniform depth offset plus sum_k df_k D_lk:
+  - df_k is the change of component k's disk fraction, relative to the
+    era mean;
+  - D_lk is the projection, on line l's depth basis, of template x c_k x
+    (S_k/S_q - 1), with S the broadened, continuum-normalised PHOENIX-ACES
+    spectra, S_q at 5800 K, and c_k the continuum ratio (0.20 at 5500 A
+    for 4300 K, 0.72 for 5400 K).
+- Components:
+  - U, umbra (4300 K);
+  - P, penumbra (5400 K);
+  - S, a two-temperature spot (U + P at a 1:4 area ratio);
+  - T, the weak-line study's dT basis (identical: r = 0.9999998);
+  - E, an empirical "activity spectrum": each line's depth slope against
+    NEID's CaIIHK, learnt on the training half only, because 1D models
+    cannot represent plage.
+- Each df_k series enters the daily RV through a constant effective
+  velocity, fitted on one day half and applied to the other (both ways,
+  pooled). The theory line-shape leakage is absorbed by that slope; it is
+  <= 0.011 m/s rms anyway.
+- Ridge priors are 10x the plausible daily range and do not bind.
+- Two depth-fit line sets:
+  - pre-registered main: resolved, telluric-free lines of any depth
+    (17,579, which includes weak and molecular features);
+  - clean atlas lines (8,370).
+- Validation: NOAA/SWPC daily Solar Region Summaries for every observing
+  day (median 470 MSH). From them come the projected, limb-darkened spot
+  disk fraction (4.9e-4 rms day to day, era-centred) and a predicted
+  rotational spot RV (contrast 0.32, differential rotation).
+
+**Identifiability.**
+- Daily fit errors: df_U 1.3e-4 of the disk, df_S 1.7e-4, dT 0.053 K.
+- The SRS areas imply umbral changes of only 1.0e-4 rms (umbra = 20% of
+  spot area), so an umbra is at best a 1-sigma-per-day signal.
+- The bases are not independent. Weighted cosines are S vs T -0.95, P vs
+  T -0.98, U vs T -0.61, and U vs P +0.72. To first order, a penumbra or
+  spot is a negative temperature shift.
+
+**Cross-fitted daily RV rms (m/s, 77 days).** "vs dT" is the paired
+difference against the dT row in the same line set, with a 95%
+day-bootstrap CI. The 7-day block bootstrap gives the same intervals to
++/-0.02.
+
+| model | rms, main set | vs dT | rms, clean set | vs dT |
+|---|---|---|---|---|
+| none | 2.179 | +0.45 [+0.13, +0.76] | 2.179 | +0.53 [+0.20, +0.86] |
+| CaHK | 1.658 | -0.07 [-0.22, +0.08] | 1.658 | +0.01 [-0.12, +0.13] |
+| sunspot number | 1.934 | +0.20 [-0.02, +0.43] | 1.934 | +0.28 [+0.05, +0.52] |
+| **dT (single)** | **1.731** | | **1.650** | |
+| E | 2.014 | +0.28 [+0.12, +0.44] | 1.802 | +0.15 [+0.02, +0.27] |
+| S (two-temperature spot) | 1.897 | +0.17 [+0.07, +0.25] | 1.715 | +0.07 [+0.01, +0.11] |
+| U | 2.110 | +0.38 [+0.16, +0.60] | 1.849 | +0.20 [+0.07, +0.33] |
+| S + E | 1.843 | +0.11 [+0.02, +0.19] | 1.679 | +0.03 [-0.03, +0.08] |
+| dT + U | 1.660 | -0.07 [-0.23, +0.11] | 1.661 | +0.01 [-0.13, +0.17] |
+| U + P + E | 1.655 | -0.08 [-0.23, +0.11] | 1.666 | +0.02 [-0.11, +0.16] |
+| best mixture, chosen on training half | 1.660 (dT+U both halves) | -0.07 [-0.24, +0.12] | 1.704 (S+E / dT+U) | +0.06 [-0.09, +0.22] |
+
+- **Pre-registered decision (best mixture vs dT, upper 95% limit < 0):
+  not met** in either line set. No single mixture meets it either.
+- Notes on the dT row and the main set:
+  - The clean-set dT row (1.650) uses the same basis as the weak-line
+    study's 1.62. The small gap comes from the line set (lines without a
+    finite umbral basis are dropped) and the robust weights. It was not
+    pursued.
+  - On the main set dT alone is worse (1.73), and adding U brings it back
+    to the clean-line dT (1.66). Over 20 random half-splits within eras,
+    dT + U beats main-set dT in 95% of splits (median -0.12 m/s). But
+    nothing beats clean-set dT. What U absorbs on the main set is the
+    weak features' noise, not umbrae (next paragraph).
+- Spot-only bases are worse than dT, and the empirical activity spectrum
+  is worse than the CaHK index it was learnt from. With 38 training days
+  per half, each line's CaHK slope is too noisy.
+
+**Validation: the fitted covering fractions are not spot filling
+factors.**
+- dT tracks the SRS projected spot fraction at r = 0.41 [0.23, 0.57] and
+  CaHK at 0.87.
+- The fitted spot fractions run the wrong way:
+  - S alone gives df_S of 1.9e-3 rms, 4x the SRS spot changes. It
+    correlates with the SRS spot fraction at -0.31 [-0.50, -0.11] and
+    with CaHK at -0.74, with a slope of -1.2 against the SRS fraction.
+    The fit uses the spot basis as an anti-temperature: the disk gets
+    hotter with activity, so the "spot" fraction goes negative.
+  - In dT + U, df_U has 1.4e-3 rms (10x its error, 15x the expected
+    umbral change) and r = 0.08 [-0.14, +0.28] with spot area.
+  - In U + P + E, df_U has r = 0.09 [-0.10, +0.29], and df_P is again
+    anti-correlated (-0.28).
+- Post hoc, umbra-only features: 712 features (182) whose umbral depth
+  response is >= 3 (>= 10) and > 5x their response to a 400 K shift
+  (molecular bands and low-excitation lines). Fitted alone, they give an
+  umbral fraction with 6.9e-3 (3.5e-3) rms, against 2.5e-4 noise and
+  1.0e-4 expected. Their r with spot area is 0.08 [-0.13, +0.31]; with
+  CaHK it is 0.24 [0.07, 0.40].
+  - Their scatter is the weak-feature systematics that the weak-line study
+    found (microlines moving 14 m/s against the strong lines, not tied to
+    activity; per-line excess mostly instrumental). That is 30-70x the
+    umbral signal. Correlations with S/N are <= 0.16.
+- Rotational spot RV from the SRS regions:
+  - predicted 0.14 m/s rms day to day, correlating with the daily RV at
+    r = 0.17 [-0.07, +0.40];
+  - subtracting it (no fit) moves the daily rms 2.18 -> 2.16 m/s (CI of
+    the change [-0.06, +0.01]);
+  - adding it to dT as a second regressor: 1.644 vs 1.731 m/s for main-set
+    dT, i.e. within the clean-set dT.
+  - Spots are a minor solar RV term here, as in the disk-resolved studies
+    cited above.
+
+**Transfer to other stars.**
+- On the Sun the activity signal in line depths is warming (plage and
+  network), and 1D PHOENIX captures it as well as anything: dT. The spot
+  component is ~1e-3 of the disk, ~2e-4 of the flux, and its specific
+  non-linear signature (molecular features) is 1e-4. That is below what
+  any line set reaches with NEID's systematics.
+- For spot-dominated stars (young or active K and M dwarfs; spot
+  fractions of several percent) that signature is 30-100x larger. It
+  would rise to or above this floor, and a cool component's
+  molecular-band depths would then constrain the spot fraction and
+  temperature directly. That is where a mixture should beat dT. It is
+  untested here.
+- For quiet, plage-dominated Sun-like stars, dT or CaHK is the right
+  regressor. For tau Ceti even that does not correlate with the RV
+  (weak-line study: dT 0.10 K, r = 0.00).
+- Unlike a solar stable-line list, the PHOENIX component bases are
+  physics. They can be computed for any template and Teff, so they
+  transfer. The empirical activity spectrum E does not: it has to be
+  learnt per star from that star's own activity index, and on the Sun even
+  77 days are too few to beat the index itself.
+
+**Limitations.**
+- The 1D LTE PHOENIX spectra carry no centre-to-limb or magnetic
+  broadening, and a sunspot umbra is not a 4300 K dwarf atmosphere. That
+  only matters if the umbral signal were detectable.
+- The SRS gives total spot area, not the umbra/penumbra split, and no
+  plage areas.
+- Two days per month do not support FF'-type rotational spot models.
+
+**Verdict.** No: on NEID solar data, covering fractions of surface
+components do not beat a single temperature shift. dT, CaHK, dT + U,
+U + P + E and the training-chosen mixture all land at 1.65-1.66 m/s
+daily, within +/-0.1 m/s of each other. The fitted "spot" fractions do
+not track independent spot areas; they are temperature in disguise.
+For NEID-solar methods work, the depth-derived dT from the clean lines
+remains the simplest activity regressor that comes from the spectra
+themselves.
+
+Results: `work/results/spotmix/full/` (results.json, series.npz). SRS
+inputs come from a public mirror of the NOAA/SWPC reports. Ledger rows
+`sm_*`.
+
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra

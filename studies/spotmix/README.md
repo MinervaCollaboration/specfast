@@ -128,3 +128,16 @@ of df_k and the basis correlations; reported before the RV comparison.
 
 Outputs: `work/results/spotmix/` (results.json, series.npz); code
 `scripts/neid_spotmix.py`; ledger rows `sm_*`.
+
+## Outcome (added after the run; see FINDINGS 2026-11-28 "Surface-component mixture")
+
+- Decision rule (best training-chosen mixture vs dT, upper 95% < 0): not
+  met. Main line set -0.07 [-0.24, +0.12] m/s; clean set +0.06 [-0.09,
+  +0.22]. dT, CaHK, dT + U and U + P + E all reach 1.65-1.66 m/s.
+- Fitted spot fractions anti-correlate with SRS spot areas (spot bases are
+  nearly collinear with a negative dT); the umbral term does not track
+  spots, and umbra-only features are dominated by weak-feature
+  systematics 30-70x the expected umbral signal.
+- Deviations from this plan: the theory leakage was not subtracted
+  separately (the cross-fitted slope absorbs it; <= 0.011 m/s); a post-hoc
+  umbra-only-feature fit was added and is labelled as such.
