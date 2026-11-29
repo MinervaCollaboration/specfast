@@ -94,6 +94,32 @@ Because W multiplies the signature, noise in W biases A towards 0
 scales A. A is "1 if the model is right" only to the ~20-30% accuracy of
 the calibration chain (altitude scaling, station ratios).
 
+## Amendment 1 (2026-11-28, before A was computed)
+
+Quality check of the water inputs, after the first simulation and before
+any regression on residuals: KITT's series is unusable as the first choice.
+In 2018 its median is 15 mm (5-9 mm in other years); it jumps between 5 and
+75 mm within hours (2018-10-20..28); and on the exposures where both exist
+it reads 2-10x above P014 (e.g. 20 vs 8 mm on 2018-11-30, 27 vs 6 mm on
+2018-12-13), although at its higher altitude it should read ~0.6x P014.
+Its correlation with the spectral column on common exposures is 0.42,
+against 0.77 for AZAM and P014, which agree with each other at r = 0.985.
+Through the pre-registered order of preference these KITT values reached
+the prediction (slant columns up to 107 mm, predicted per-order errors up
+to 160 m/s) and would dominate any fit.
+
+Amended primary water (zenith, mm at the site):
+1. mean of AZAM and P014, each scaled to the site altitude (2.32 km) with
+   a 2 km water scale height (x0.506 for AZAM at 0.96 km, x0.543 for P014
+   at 1.10 km; the measured KITT/AZAM and KITT/P014 ratios, 0.53 x 0.88 and
+   0.63 x 0.88, give 0.47 and 0.55, consistent);
+2. else the spectral column divided by airmass, times its median ratio to
+   1 on common exposures;
+3. else none (the exposure is left out of fits that need water).
+KITT is not used. The pre-registered (KITT-first) water is still run and
+reported, as "prereg". The secondary "GPS only" fit uses the exposures with
+AZAM or P014 within 30 min. Everything else is unchanged.
+
 ## Statistics
 
 - **Response:** nightly weighted means of the frozen v5 residuals (the
