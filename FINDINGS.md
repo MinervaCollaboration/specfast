@@ -4635,3 +4635,174 @@ differences are against the archive.
     hosts (S/N ~23). Catastrophic frames dominate the plain rms at every magnitude.
   - After cleaning and recalibration: 25-35 m/s at V < 7, ~55-90 m/s at V 9-10. The photon limit
     is ~356 m/s / (S/N per pixel).
+
+## 2026-11-29: NRES per-visit RV term: what it is not (branch nres3)
+
+The nres2 entry left ~25-30 m/s of night-to-night scatter after the era zero-points. That scatter
+repeats within a visit but is not shared between stars on the same night. This entry tests where it
+comes from: detector artifacts, templates, illumination/dispersion, and acquisition. New code is
+`specfast.diagnostics` (split-half covariance, block response, fixed-shape velocity fit, with tests).
+All CIs come from a 7-day night-block bootstrap (500 resamples) with the zero-points refitted in each
+replicate. "Held out" means the model was fitted on half the stars and judged on the other half
+(2-fold, 20-50 random splits).
+
+**A correction to the nres2 entry.** It named "per-acquisition fibre illumination (scrambling,
+guiding/centring)" as a candidate cause. That was an untested guess, not a leading candidate. The
+tests below find no guider or line-shape signature for it. The nres2 entry also listed
+"star-specific template errors". The specfast chain infers each star's template from its own spectra,
+so the archive's mis-chosen synthetic templates (400-700 K too hot, logg 5.0-5.5) never entered the
+specfast RVs.
+
+**Sample.** The nres2 quiet set without the two trend stars (HD 16160, HD 43587): 19 stars, 442
+E0-clean exposures, 250 star-nights. E1+E2+E3, era `all` zero-points. Night to night it is
+21.4 [14.9, 23.3] m/s; within a night, 6.8 [5.7, 7.8]. (nres2's 25-30 m/s was for a different
+paired set that kept the trend stars.)
+
+**Is the scatter really star-specific?** Only weakly. Levene p = 0.046 and Fligner p = 0.055 across
+stars. Shuffling visits among stars reproduces the spread of the per-star rms (p = 0.31): with 7-18
+visits per star, single stars at 10 or 38 m/s are mostly chance. Without the two worst (sigma Dra 38,
+HD 13421 37) the pooled rms is 18.2. Per-star rms does not track Teff, logg, S/N or the share of
+ELP visits (|Spearman| <= 0.25, 19 stars).
+
+### Detector artifacts (hypothesis: fixed defects, so a nonlinear, star-specific function of BERV)
+
+NRES pixels are 2.0 km/s at column 150 and 1.03 km/s at column 3950 (median 1.45). The stars' BERV
+spans are 9-59 km/s (median 53, about 36 px), so lines sweep tens of pixels over any defect.
+
+- **Per star, residual vs BERV, non-parametric.** A leave-one-visit-out kernel smoother
+  (bandwidths 1.5, 3 and 6 km/s) makes the held-out rms worse: 26.0, 26.0 and 24.3 against 21.2.
+  It also does no better than 300 within-star BERV permutations (p = 0.88-0.99).
+- **Pixel phase**, sin/cos(2 pi v_topo / P), leave-one-visit-out. Periods of 1.03-2.0 km/s give a
+  held-out rms of 24-38. That is no better than non-pixel control periods (26-30).
+- **A common function of absolute line position** (v_sys - BERV), fitted jointly on half the stars
+  and predicted for the rest. Held-out rms is 21.8-22.1, against 21.2 with no model.
+- **Per-block functions of line position.** Each block is one order segment of ~950 px, 136 in all.
+  Each block gets its own binned g_b(v_topo), fitted on the training stars' block velocities and
+  carried into held-out exposure RVs. Night to night goes from 21.38 to 21.32. That bounds any
+  position-dependent detector term at <= 1.6 m/s.
+- **Is the term localized on the detector?** No. Exposure RVs were recomputed from disjoint halves
+  of the blocks and the two halves compared visit by visit:
+  - Interleaved (even/odd) orders share sigma_common = 21.3 [14.7, 23.2] m/s, with correlation 0.95
+    [0.92, 0.97]. The half-difference is 3.4 m/s, about the noise.
+  - Random block halves give 20.1-21.4 m/s common.
+  - So nearly all of the term is common to every part of the detector. Localized defects
+    (columns, traps, cosmetic regions) would make the halves disagree.
+- **Signal dependence (CTE, traps).**
+  - The visit residual against log S/N within star has a slope of -3.6 m/s per e-fold (Spearman
+    -0.13; S/N varies by a median factor of 3.7 within a star). That is about 1.5 m/s of the 21.
+  - Block velocities at the low-count order ends (segments 0 and 3) do depend on their counts:
+    -45 m/s per e-fold within star-block, with the visit residual removed. The central segments
+    show ~0. These blocks carry little RV weight.
+- **Calibration frames.** For each camera (cpt fa13, elp fa17, lsc fa09, tlv fa18), two epochs of
+  master bias, dark and lamp flat, the bad-pixel mask, and raw flats with overscan.
+  - Serial CTI by EPER: 7e-7 at CPT and LSC, 1e-7 at ELP and TLV. At column ~2000 that is a
+    centroid shift of <= 0.0014 px (~2 m/s), and only part of that changes between visits.
+  - No trap-trail asymmetry stands out: deficit pixels on the flats are not followed by excess
+    charge (serial asymmetry between -0.03 and +0.03, with no consistent sign across cameras). Parallel EPER could not be measured
+    (no signal in the last row).
+  - Hot columns: CPT 56-64, LSC 240-250, ELP 0, TLV 0. Bias column pattern: CPT 0.9 ADU, others
+    0.1-0.3.
+  - Lamp-flat pixel response on the traces: 0.10-0.26%.
+  - The four archive bad-pixel masks are identical generic masks (0.195% of pixels, 8 full
+    columns), so they say nothing about real defects.
+  - The headers carry only camera names and a DETECTID. DB-74 appears at every site in 2020-21, so
+    it is not a CCD serial. There is no lot information.
+  - **ELP, the worst RV site (30 m/s here), has the lowest CTI, no hot columns and a clean bias.**
+    Detector quality does not track RV performance.
+- **Verdict: the detector hypothesis is not supported.** None of its predictions held up in a
+  held-out test: dependence on BERV or pixel position, localization on the detector, or dependence
+  on flux. Detector terms account for <= 2 m/s of the 21.
+
+### Templates
+
+PHOENIX-ACES templates were fitted block by block (vacuum wavelengths, E1+E2+E3) at two settings:
+the archive's parameters, and each star's literature Teff/logg/[Fe/H] (Heiter+2015 benchmarks or
+Brewer+2016; nearest grid point).
+
+| template | night-to-night (m/s) | within night (m/s) |
+|---|---|---|
+| inferred (specfast) | 21.4 | 6.8 |
+| PHOENIX, archive parameters | 20.8 | 10.0 |
+| PHOENIX, literature parameters | 22.1 | 8.6 |
+
+- Literature minus archive: +1.3 [-0.4, +3.3] night to night. Literature minus inferred:
+  +0.8 [-1.1, +3.0].
+- The correct parameters improve the within-night scatter (8.6 vs 10.0), but not the night-to-night
+  scatter.
+- The visit residuals are the same across templates: correlation 0.82 [0.73, 0.89] between the two
+  PHOENIX settings, and 0.75 [0.62, 0.85] between literature PHOENIX and inferred.
+- Template choice explains none of the term. A telluric cause is also disfavoured: the residual
+  does not depend on BERV, and the telluric-rich red orders are the better ones.
+
+### Illumination and dispersion
+
+- **The term has a fixed shape on the detector.** Each block's response to the visit residual
+  (beta = 1 means the block moves with the RV) is:
+  - by wavelength: 0.78 at 5700 A, 0.77 at 5240, 1.37 at 4860, 1.82 at 4530, 1.84 at 4270;
+  - by segment (low to high column): 1.84, 1.12, 0.98, 1.16.
+  - So the blue orders and the order ends over-respond. Wavelength plus dispersion explain
+    R2 = 0.45 of the map. A pure pixel translation would give the seg-0/seg-3 ratio of the local
+    dispersion (1.61); 1.59 is observed. It would not give the blue excess.
+- **Chromatic split.** The red (orders < 96) and blue halves share sigma_common = 20.1 [14.0, 22.1]
+  (correlation 0.74), but the blue half scatters by 30.2 against 17.7 for the red.
+- **Using fewer blocks:**
+  - Red orders only: 17.7, -3.7 [-4.6, -1.7] against all blocks. The split was pre-specified but
+    not held out.
+  - Held-out mask of the 20% most discrepant blocks: 19.0, -2.4 [-3.0, -1.3].
+  - Held-out fixed-shape correction (y_b = v + a (beta_b - 1)): 20.3, -1.1 [-1.5, -0.4].
+- **Hour angle.**
+  - The visit residual correlates with signed hour angle: Spearman +0.23 (1/sqrt(N) = 0.063). It is
+    stronger in the chromatic index (+0.27).
+  - East to west of the meridian it changes from -6.5 to +20.1 m/s at ELP and from -2.9 to +8.4
+    at CPT, with no change at LSC and TLV.
+  - tanZ x (sin q, cos q) for atmospheric dispersion does not predict it held out (21.2).
+  - A held-out per-site linear hour-angle term gives 20.2, -1.2 [-2.1, -0.2], about 7 m/s in
+    quadrature.
+- **Line shape.** For each exposure and block, a fit to the star's own mean spectrum gave a
+  velocity plus a width change and an asymmetry term.
+  - The method reproduces the pipeline residual: correlation 0.88.
+  - Neither width nor asymmetry correlates with the visit residual (Spearman +0.06, -0.09), and
+    neither predicts it held out.
+  - The per-visit RV change comes without a detectable change in line-spread function. That is
+    unlike far-field/pupil illumination changes and closer to a pure image shift.
+- **Header keywords** (442 archive headers): scheduler seeing, humidity, pressure, sky brightness,
+  moon, CCD/NRES/enclosure temperatures, ND filter position, exposure time, airmass. All give
+  |Spearman| <= 0.13, and none predicts the residual held out.
+- **Guider and telescope**, from the raw frames (AGU tables, 337 exposures guided), compared with
+  the visit residual:
+  - Guide rms has median 0.32" (16-84%: 0.21-0.53); the mean guide offset has median 0.08".
+  - Neither these nor AGFWHM, lost-star fraction, focus offset or mirror temperature correlate
+    with the residual (|Spearman| <= 0.10), and none predicts it held out.
+  - Poorly guided visits are not worse: rms by guide-rms tercile is 26.7 / 20.2 / 16.7 from best
+    to worst.
+  - The exposure meter worked in only 76 of 442 frames.
+- **Verdict.** A chromatic, hour-angle-dependent component exists (blue orders over-respond; ELP
+  and CPT west of the meridian). It accounts for ~7-12 m/s in quadrature, depending on whether one
+  credits the held-out HA term or the red-only reweighting. The achromatic remainder, ~17 m/s, has
+  no guider, seeing or line-shape signature.
+
+### Acquisition and same-unit pairs
+
+- **No same-unit pairs exist in this sample.** The raw frames' telescope tables show that each
+  NRES unit was fed by a single enclosure (cpt domb, elp doma, lsc domb, tlv doma), and both
+  science fibres were used from that one telescope. So the two-telescope comparison cannot be
+  made.
+- **Different stars, same night and telescope:** sigma_common = -5.3 [-10.2, +7.1] m/s over 179
+  pairs. The term is not shared across stars within a night.
+- **Same star, two separate requests on one night:** only HD 26965 (3.7 h apart), with visit
+  offsets of +47 and +29 m/s. That suggests a shared star-night part, but it is one case.
+- **Verdict.** The term behaves as one offset per star-visit: not nightly, not localized on the
+  detector, independent of template. The archive metadata (guider, seeing, telescope) cannot
+  attribute it, so per-acquisition illumination remains possible but undemonstrated.
+
+**Summary of the 21 m/s:**
+
+| candidate | held-out effect on night-to-night | share, in quadrature |
+|---|---|---|
+| detector (BERV/position, CTE) | <= 0.1 m/s | <= 2 m/s |
+| templates | none | 0 |
+| guider statistics | none | 0 |
+| hour angle | -1.2 m/s | ~7 m/s |
+| blue/edge over-response | -2.4 (held-out mask) to -3.7 (red only) | ~10-12 m/s |
+
+About 17 m/s remains unexplained. It is achromatic and per star-visit.
