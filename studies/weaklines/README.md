@@ -187,3 +187,18 @@ stellar tests:
   the BERV-moving star: RV rms.
 - Output: m/s of night-to-night scatter predicted for MINERVA tau Ceti from
   each mechanism, against the 1.5 m/s excess.
+
+## Outcome of Test I (added after the run; see FINDINGS 2026-11-28 "Weak lines")
+
+- The ~4500 A step is an order boundary: the relative day-to-day excess is
+  0.07-0.16 in every order bluer than m = 134 (<= 4575 A) and 0.35-0.9 in
+  orders 133-121 (4607-5070 A); the within-day relative excess has no step
+  there (0.11 vs 0.13) but rises smoothly to the red (0.07 at 4000 A, ~2 at
+  7700 A). Two instrumental terms, then: within-day scatter above photon
+  noise growing to the red, and a day-to-day term that starts at one order
+  (calibration-like, not solar).
+- Order-coherent daily offsets carry 5% of the photon-weighted per-line
+  excess (quarter-order segments 18%), so the excess is mostly line-local;
+  orders 121-133 do carry ~3.3 m/s order-coherent daily offsets. Decision
+  (> 50%): not met; the stellar tests were run on raw and order-detrended
+  residuals alike and agree.

@@ -626,6 +626,9 @@ def main(argv=None):
     p.add_argument("--n-shuffle", type=int, default=100)
     p.add_argument("--quick", action="store_true")
     p.add_argument("--only", default="I,1,2,A,B")
+    p.add_argument(
+        "--props", default="depth,sigma,exc_eV,lande_g,blend,tell_max", help="Test 1 properties"
+    )
     a = p.parse_args(argv)
     os.makedirs(a.out_dir, exist_ok=True)
     only = set(a.only.split(","))
@@ -860,6 +863,8 @@ def main(argv=None):
             bins = property_bins(G, extra, tell_pool)
             out1[variant] = {}
             for name, bl in bins.items():
+                if name not in a.props.split(","):
+                    continue
                 if variant == "detrended" and name not in ("depth", "sigma"):
                     continue
                 rows = []

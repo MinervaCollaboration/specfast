@@ -341,7 +341,7 @@ def main(argv=None):
                 # full non-linear check on a few chunks
                 if a.check > 0 and kind == "kiwispec":
                     ch.setup(0.0)
-                    vfull = ch.full_fit_v(ch.with_star(variants["S1_cut0.03"]), ch.f0)
+                    vfull = ch.full_fit_v(ch.with_star(variants["S1_cut0.03"]), ch.f0) - a.vsys
                     vlin, _ = ch.bias(ch.f0 - ch.eval_star(variants["S1_cut0.03"]))
                     scen.setdefault("check_S1_cut0.03", []).append([vlin, vfull])
                     a.check -= 1
