@@ -54,6 +54,7 @@ from specfast.doppler import (
     StarTemplate,
 )
 from specfast.doppler.fit import fit_block
+from specfast.doppler.lbl import find_lines
 from specfast.doppler.model import ParameterLayout
 
 BERV = np.linspace(-28, 28, 15)  # km/s
@@ -92,7 +93,7 @@ def shift_windows(grid, tmpl, lo, hi, v):
 
 
 class Chunk:
-    def __init__(self, lam_c, star_ln, star_f, iodine, kind, snr):
+    def __init__(self, lam_c, star_ln, star_f, iodine, kind, snr, vsys=0.0):
         self.kind = kind
         pix_kms = 1.3 if kind == "kiwispec" else 0.6
         disp = lam_c * pix_kms / C_KMS
@@ -122,7 +123,7 @@ class Chunk:
             "wavelength": {"coeffs": np.array([lam_c, disp * half, 0.0])},
             "continuum": {"coeffs": np.array([1.0e4, 0.0])},
             "lsf": {"sigma": np.array([self.lsf_sigma])},
-            "star": {"v": np.array([0.0])},
+            "star": {"v": np.array([float(vsys)])},
         }
         if kind == "kiwispec":
             self.truth["iodine"] = {"k": np.array([1.0])}
@@ -211,16 +212,35 @@ def main(argv=None):
     p.add_argument("--snr", type=float, default=150.0)
     p.add_argument("--lam-range", type=float, nargs=2, default=(5000.0, 6200.0))
     p.add_argument("--check", type=int, default=4, help="chunks checked with full fits")
+    p.add_argument("--vsys", type=float, default=0.0, help="star velocity (m/s), e.g. tau Cet")
+    p.add_argument(
+        "--own-lines",
+        action="store_true",
+        help="line windows from the template itself (another star); the convective "
+        "pattern from depth via the solar a_cb(depth) relation; no temperature term",
+    )
     a = p.parse_args(argv)
     rng = np.random.default_rng(5)
 
     t = np.load(a.template)
-    ll = np.load(a.lines)
     co = np.load(a.coeffs)
-    a_cb_full = np.full(ll["center"].size, np.nan)
-    a_T_full = np.full(ll["center"].size, np.nan)
-    a_cb_full[co["cols"]] = co["a_cb"]
-    a_T_full[co["cols"]] = co["aT"]
+    if a.own_lines:
+        rows = {k: [] for k in ("order_m", "center", "lo", "hi", "depth")}
+        for oi, m in enumerate(t["orders_m"]):
+            lw = find_lines(t["grid"][oi], t["tmpl"][oi], min_depth=0.002)
+            rows["order_m"] += [int(m)] * len(lw)
+            for k in ("center", "lo", "hi", "depth"):
+                rows[k] += list(getattr(lw, k))
+        ll = {k: np.array(v) for k, v in rows.items()}
+        o = np.argsort(co["depth"])
+        a_cb_full = np.interp(ll["depth"], co["depth"][o], co["a_cb"][o])
+        a_T_full = np.zeros(ll["center"].size)
+    else:
+        ll = np.load(a.lines)
+        a_cb_full = np.full(ll["center"].size, np.nan)
+        a_T_full = np.full(ll["center"].size, np.nan)
+        a_cb_full[co["cols"]] = co["a_cb"]
+        a_T_full[co["cols"]] = co["aT"]
     i2 = np.load(a.iodine, allow_pickle=False)
     lam_i2 = i2[0] * 10.0
     trans = envelope_norm(lam_i2, i2[1])
@@ -265,9 +285,15 @@ def main(argv=None):
         for d in (0.03, 0.1):
             v = np.where(dep < d, 100.0, 0.0)  # 100 m/s, scaled to 1 m/s below
             shifted[f"S2_weak{d}"] = shift_windows(g, f, lo, hi, v)
+        # unit responses per depth bin (the Test 1 bins, plus the microlines)
+        dbins = [0.002, 0.03, 0.06, 0.1, 0.2, 0.4, 0.6, 1.01]
+        for d0, d1 in zip(dbins[:-1], dbins[1:], strict=True):
+            v = np.where((dep >= d0) & (dep < d1), 100.0, 0.0)
+            shifted[f"S2_bin{d0}_{d1}"] = shift_windows(g, f, lo, hi, v)
         v = np.full(lo.size, 100.0)
         shifted["S2_all"] = shift_windows(g, f, lo, hi, v)
-        scale = {"S2_cb": 1.0, "S2_T": 0.1, "S2_weak0.03": 0.01, "S2_weak0.1": 0.01, "S2_all": 0.01}
+        scale = {k: 0.01 for k in shifted}
+        scale.update({"S2_cb": 1.0, "S2_T": 0.1})
         lng = np.log(g)
         # chunk centres spread over the order's inner 80%
         edge = 0.1 * (g[-1] - g[0])
@@ -276,7 +302,7 @@ def main(argv=None):
             if lc < a.lam_range[0] or lc > a.lam_range[1]:
                 continue
             for kind in ("kiwispec", "neid"):
-                ch = Chunk(lc, lng, f, iodine, kind, a.snr)
+                ch = Chunk(lc, lng, f, iodine, kind, a.snr, a.vsys)
                 for bv in BERV:
                     zb = bv / C_KMS
                     ch.setup(zb)
@@ -307,6 +333,9 @@ def main(argv=None):
                     mask = (tl < 0.01).astype(float)
                     row["S3_tell"], _ = ch.bias(f_true * (1 - tl) - f_true, mask)
                     row["S3_tell_nomask"], _ = ch.bias(f_true * (1 - tl) - f_true)
+                    row["S3_tell_mask2pct"], _ = ch.bias(
+                        f_true * (1 - tl) - f_true, (tl < 0.02).astype(float)
+                    )
                     row["tell_max_chunk"] = float(tl.max())
                     res_chunks.append(row)
                 # full non-linear check on a few chunks
