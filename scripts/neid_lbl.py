@@ -209,9 +209,11 @@ def _measure_order(oi):
     tmax = np.zeros(sel.size)
     tmed = []
     dkeys = ("dep", "dep_sig", "vel2", "sig2", "kappa", "rho2")
-    ext = {key: np.full((n, sel.size), np.nan, dtype=np.float32) for key in dkeys} if G.get(
-        "depth"
-    ) else None
+    ext = (
+        {key: np.full((n, sel.size), np.nan, dtype=np.float32) for key in dkeys}
+        if G.get("depth")
+        else None
+    )
     for k in range(n):
         if sel.size == 0:
             break
