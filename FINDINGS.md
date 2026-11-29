@@ -2631,7 +2631,7 @@ Results: `work/results/weaklines/` (`full1`-`full3`:
 Test 1 by property; `full2`: I, 2, A, B; `sim/`: simulations; `run/`: LBL
 measurements). Ledger rows `wl_*`.
 
-## 2026-11-28: Surface-component mixture vs a single temperature shift (specfast branch spotmix) DRAFT
+## 2026-11-28: Surface-component mixture vs a single temperature shift (specfast branch spotmix)
 
 Question (PI): the Sun is not one temperature. Umbrae are ~3900-4500 K,
 penumbrae ~5000-5500 K, and plage and network are slightly hotter, with
