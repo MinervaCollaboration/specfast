@@ -34,6 +34,41 @@ resolution in the iodine band.
 - Activity: SILSO daily sunspot number (CaHK-filled as in the atlas) and
   NEID's own CaIIHK index from the ACTIVITY extension.
 
+## Test I: is the per-line excess instrumental? (added before results)
+
+A look at the atlas CSV (coordinator, same day) found the relative excess
+exvar / sigma^2 rising with wavelength (Spearman +0.66; median 0.09 at
+3800-4500 A, 0.34-0.40 at 4500-5500, 0.74-0.93 at 6500-8000 on telluric-free
+lines), with a step near 4500 A: more like calibration or a misestimated
+photon error than stellar physics. Checks, on clean lines, run before the
+stellar tests:
+
+- I1 photon-error model: the within-day relative excess (frame residuals
+  about the daily mean, the atlas's `exvar_within` / sigma^2) against
+  wavelength. If it shows the same trend, the per-line errors are
+  misestimated (blaze, read or flat noise); if within-day is ~0 and only
+  day-to-day rises, the excess is a day-to-day effect.
+- I2 order-coherent day-to-day offsets: Test 1 with "echelle order" as the
+  property (bin = one order's lines, against all other clean lines). A
+  wavelength-solution error is shared by the lines of an order (or a
+  detector region) and does not average down with N; stellar shifts are
+  shared by all orders. Metric: the coherent c per order (N test) and its
+  trend with wavelength, and the share of the per-line excess variance it
+  accounts for.
+- I3 position on the detector: relative excess against the line's pixel
+  column (order edge vs centre; 18 bins of 512 px), and per-order means
+  against order number, to see whether the 4500 A step falls at an order,
+  detector-amplifier or calibration-coverage boundary. NEID's daily
+  wavelength solutions combine a laser frequency comb and ThAr, and the
+  comb does not reach the bluest orders; whether the step sits at the
+  comb's blue limit is checked from the order where it occurs (the cached
+  data carry no per-order calibration-source map, so this is inferred, not
+  read from headers).
+- Decision: if order-coherent offsets carry most of the excess (I2 share
+  > 0.5), the stellar tests (A, B, and the depth/microline groups) are run
+  on de-trended residuals (each line's daily mean minus its order's robust
+  daily offset relative to the all-line mean), as well as on the raw ones.
+
 ## Test 1: coherent groups
 
 - Properties and bins (clean lines): depth [0.03, 0.06, 0.1, 0.2, 0.4, 0.6,
