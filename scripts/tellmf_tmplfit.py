@@ -1,4 +1,4 @@
-"""Telluric imprint carried by an observed stellar template (e.g. a deconvolved iodine-free template).
+"""Telluric imprint carried by an observed stellar template (e.g. a deconvolved DSST).
 
     python tellmf_tmplfit.py --template T.npz --ref R.npz --basis basis.npz --out out.json
         [--broaden-kms 0.896] [--ref-broaden-kms 0.896 | --ref-broaden-kms fit]
@@ -8,7 +8,8 @@ The template was observed through the atmosphere, so it carries telluric lines a
 its own epoch's position, water and airmass. In the template's own wavelength
 frame (study `studies/tellmf`, addendum 2):
 
-    ln D = q_c(lambda) + ln S(lambda e^{-v_s/c}) - k_w tau_w(lambda e^{-u/c}) - k_d tau_d(lambda e^{-u/c})
+    ln D = q_c(lambda) + ln S(lambda e^{-v_s/c})
+           - k_w tau_w(lambda e^{-u/c}) - k_d tau_d(lambda e^{-u/c})
 
 - D: the template (``T.npz``: ``lam``, ``flux``), convolved with a Gaussian of
   ``--broaden-kms`` (to the telluric basis's resolution);
@@ -69,7 +70,9 @@ class Projector:
     def __init__(self, lnl, chunk_id, w):
         self.cid = chunk_id
         self.nc = chunk_id.max() + 1
-        lo = np.bincount(chunk_id, lnl, self.nc) / np.maximum(np.bincount(chunk_id, None, self.nc), 1)
+        lo = np.bincount(chunk_id, lnl, self.nc) / np.maximum(
+            np.bincount(chunk_id, None, self.nc), 1
+        )
         x = (lnl - lo[chunk_id]) * 1e4
         B = np.vstack([np.ones_like(x), x, x * x])  # (3, n)
         self.w = w
@@ -87,11 +90,13 @@ class Projector:
         return y - np.einsum("in,ni->n", self.B, coef[self.cid])
 
 
-def fit_k(r, tw, td, w):
-    A = np.array([[np.sum(w * tw * tw), np.sum(w * tw * td)], [np.sum(w * tw * td), np.sum(w * td * td)]])
-    b = np.array([np.sum(w * tw * r), np.sum(w * td * r)])
-    k = np.linalg.solve(A + np.eye(2) * 1e-12, b)
-    chi2 = np.sum(w * (r - k[0] * tw - k[1] * td) ** 2)
+def fit_k(r, cols, w):
+    """weighted least squares r = sum_j k_j cols[j]; returns k, chi^2."""
+    Xc = np.vstack(cols)
+    A = (Xc * w) @ Xc.T
+    b = (Xc * w) @ r
+    k = np.linalg.solve(A + np.eye(len(cols)) * 1e-12, b)
+    chi2 = np.sum(w * (r - k @ Xc) ** 2)
     return k, chi2
 
 
@@ -106,10 +111,18 @@ def main(argv=None):
     p.add_argument("--lam-range", type=float, nargs=2, default=(5010.0, 6300.0))
     p.add_argument("--chunk", type=float, default=4.0)
     p.add_argument("--u-range", type=float, default=60.0)
-    p.add_argument("--fix-u", type=float, default=None, help="telluric shift u (km/s) fixed, no scan")
+    p.add_argument(
+        "--fix-u", type=float, default=None, help="telluric shift u (km/s) fixed, no scan"
+    )
     p.add_argument("--nboot", type=int, default=500)
     p.add_argument("--block", type=float, default=50.0)
     p.add_argument("--seed", type=int, default=5)
+    p.add_argument(
+        "--ref-tellurics",
+        action="store_true",
+        help="the reference is itself an observed template: also fit its tellurics "
+        "(k_ref_w, k_ref_d), at shift u + v_s in the template's frame (same observed-frame u)",
+    )
     a = p.parse_args(argv)
 
     T = np.load(a.template)
@@ -148,7 +161,9 @@ def main(argv=None):
         return float(vbest), float(cc.max())
 
     rb = a.ref_broaden_kms
-    sig_grid = [float(rb)] if rb != "fit" else [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0]
+    sig_grid = (
+        [float(rb)] if rb != "fit" else [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0]
+    )
     v_s, ccmax = xcorr(gauss(S0, sig_grid[len(sig_grid) // 2]), -150, 150, 1.0)
     v_s, ccmax = xcorr(gauss(S0, sig_grid[len(sig_grid) // 2]), v_s - 2, v_s + 2, 0.05)
     cid = np.floor((lam - lo) / a.chunk).astype(int)
@@ -170,7 +185,17 @@ def main(argv=None):
 
     def taus(u):
         x = lnl - np.log1p(u / C_KMS)
-        return (np.interp(x, gb, tw0, left=0.0, right=0.0), np.interp(x, gb, td0, left=0.0, right=0.0))
+        cols = [
+            np.interp(x, gb, tw0, left=0.0, right=0.0),
+            np.interp(x, gb, td0, left=0.0, right=0.0),
+        ]
+        if a.ref_tellurics:  # the reference's own lines enter ln S - ln D with a minus sign
+            x2 = x - np.log1p(v_s / C_KMS)
+            cols += [
+                -np.interp(x2, gb, tw0, left=0.0, right=0.0),
+                -np.interp(x2, gb, td0, left=0.0, right=0.0),
+            ]
+        return cols
 
     w = ok.astype(float)
 
@@ -179,8 +204,7 @@ def main(argv=None):
         rr = P.resid(r)
         out = []
         for u in us:
-            tw, td = taus(u)
-            k, c2 = fit_k(rr, P.resid(tw), P.resid(td), w)
+            k, c2 = fit_k(rr, [P.resid(t) for t in taus(u)], w)
             out.append((c2, u, k))
         return out, P, rr
 
@@ -192,20 +216,21 @@ def main(argv=None):
     for _ in range(3):  # scan, clip at the best u, rescan
         sc, P, rr = scan(us, w)
         c2, ub, kb = min(sc, key=lambda q: q[0])
-        tw, td = taus(ub)
-        res = rr - kb[0] * P.resid(tw) - kb[1] * P.resid(td)
+        res = rr - kb @ np.vstack([P.resid(t) for t in taus(ub)])
         s = np.sqrt(np.sum(w * res**2) / w.sum())
         w = (ok & (np.abs(res) < 4 * s)).astype(float)
     sc, P, rr = scan(us, w)
     c2, ub, kb = min(sc, key=lambda q: q[0])
-    tw, td = taus(ub)
-    twr, tdr = P.resid(tw), P.resid(td)
-    res = rr - kb[0] * twr - kb[1] * tdr
+    cols = taus(ub)
+    tw = cols[0]
+    colr = [P.resid(t) for t in cols]
+    twr = colr[0]
+    res = rr - kb @ np.vstack(colr)
     sig = float(np.sqrt(np.sum(w * res**2) / w.sum()))
     c2_0 = float(np.sum(w * rr**2))
     # formal errors (white, per pixel sig; pixels correlated over ~resolution -> also bootstrap)
-    M = np.array([[np.sum(w * twr * twr), np.sum(w * twr * tdr)], [np.sum(w * twr * tdr), np.sum(w * tdr * tdr)]])
-    cov = np.linalg.pinv(M) * sig**2
+    Xc = np.vstack(colr)
+    cov = np.linalg.pinv((Xc * w) @ Xc.T) * sig**2
     # bootstrap over blocks
     rng = np.random.default_rng(a.seed)
     bid = np.floor((lam - lo) / a.block).astype(int)
@@ -220,23 +245,30 @@ def main(argv=None):
         ww = w * cnt
         best_b = None
         for u in unar:
-            t1, t2 = tw_n[u]
-            k, cc2 = fit_k(rr, t1, t2, ww)
+            k, cc2 = fit_k(rr, tw_n[u], ww)
             if best_b is None or cc2 < best_b[0]:
                 best_b = (cc2, u, k)
         ub_boot.append(best_b[1])
         tt = tw_n[unar[np.argmin(np.abs(unar - ub))]]
-        kb_boot.append(fit_k(rr, tt[0], tt[1], ww)[0])
+        kb_boot.append(fit_k(rr, tt, ww)[0])
     kb_boot = np.array(kb_boot)
     ub_boot = np.array(ub_boot)
     # per-region water amplitude (water only, d fixed at kb[1])
-    regions = {"5010-5850": (5010, 5850), "5850-6000": (5850, 6000), "6000-6260": (6000, 6260), "6260-6300": (6260, 6300)}
+    regions = {
+        "5010-5850": (5010, 5850),
+        "5850-6000": (5850, 6000),
+        "6000-6260": (6000, 6260),
+        "6260-6300": (6260, 6300),
+    }
     reg = {}
     for nm, (l1, l2) in regions.items():
         m = w * ((lam >= l1) & (lam < l2))
         den = np.sum(m * twr * twr)
         reg[nm] = (
-            dict(k_w=float(np.sum(m * twr * (rr - kb[1] * tdr)) / den), sum_tau_w=float(np.sum(m * tw)))
+            dict(
+                k_w=float(np.sum(m * twr * (rr - kb[1:] @ Xc[1:])) / den),
+                sum_tau_w=float(np.sum(m * tw)),
+            )
             if den > 0
             else None
         )
@@ -251,8 +283,19 @@ def main(argv=None):
         k_d=float(kb[1]),
         k_w_formal=float(np.sqrt(cov[0, 0])),
         k_d_formal=float(np.sqrt(cov[1, 1])),
-        k_w_ci=[float(np.percentile(kb_boot[:, 0], 2.5)), float(np.percentile(kb_boot[:, 0], 97.5))],
-        k_d_ci=[float(np.percentile(kb_boot[:, 1], 2.5)), float(np.percentile(kb_boot[:, 1], 97.5))],
+        k_w_ci=[
+            float(np.percentile(kb_boot[:, 0], 2.5)),
+            float(np.percentile(kb_boot[:, 0], 97.5)),
+        ],
+        k_d_ci=[
+            float(np.percentile(kb_boot[:, 1], 2.5)),
+            float(np.percentile(kb_boot[:, 1], 97.5)),
+        ],
+        k_ref_w=float(kb[2]) if a.ref_tellurics else None,
+        k_ref_d=float(kb[3]) if a.ref_tellurics else None,
+        k_ref_w_ci=[float(np.percentile(kb_boot[:, 2], q)) for q in (2.5, 97.5)]
+        if a.ref_tellurics
+        else None,
         u_ci=[float(np.percentile(ub_boot, 2.5)), float(np.percentile(ub_boot, 97.5))],
         resid_rms=sig,
         chi2_best=float(c2),

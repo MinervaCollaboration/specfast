@@ -337,3 +337,22 @@ is the observed frame; k_w = 0.84 slant mm in basis units, 95% CI
 A sign error in the first run of `tellmf_tmplfit.py` (it fitted r = +k tau
 for r = ln D - ln S) was fixed before any of these numbers were used. The
 fixed script fits ln S - ln D = k tau, so absorption gives k > 0.
+
+### Amendment 2b (2026-11-28, before any sigma Dra or HD 122064 signature or PHOENIX fit)
+
+- **PHOENIX acceptance test:** the PHOENIX-referenced tau Cet k_w is
+  0.78 (95% CI [0.21, 2.10]; u = +0.26 km/s). It lies just below the
+  NEID-referenced CI [0.84, 1.06], so PHOENIX fails the acceptance rule
+  and the fallbacks apply.
+- **HD 122064 fallback fails:** its two DSSTs (rj08, rj122) have stellar
+  frames only 1.2 km/s apart in their observed frames. The two sets of
+  telluric lines nearly coincide, and the joint fit cannot separate them
+  (k_w = 4.9 and k_ref_w = 3.3, with the two columns nearly collinear).
+  The fit is reported but not used.
+- **Rule for both stars:** HD 122064 now gets the sigma Dra rule: the
+  PHOENIX-referenced k_w and k_d times tau Cet's NEID/PHOENIX ratio
+  (0.845/0.776 for water, 1.271/1.218 for dry), with u from the PHOENIX
+  scan.
+- **Template frame in the sims:** for the DSST-truth simulations, the
+  template's telluric shift in the truth's rest frame is u + V0
+  (production's V0).

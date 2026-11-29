@@ -3,6 +3,7 @@
     python tellmf_sim.py --template t_tau.npz --iodine I2.npy --basis basis.npz
         --orders orders.npz --exposures exposures.csv --out pred.npz
         [--vsys -16600] [--form slant] [--nproc 2] [--check 4]
+        [--tmpl-tell DV_KMS KW KD [WEIGHT]] ...
 
 The prediction behind the telluric matched-filter test (studies/tellmf).
 
@@ -35,6 +36,17 @@ fitting model at the truth, photon weights) for
 - ``b_d``: tau_d at airmass 1 (dry, linear part);
 - ``b_full``: the full absorption at the exposure's water and airmass;
 - ``b_full_nomask``: the same without the mask (reference).
+
+Template tellurics (``--tmpl-tell``, repeatable; addendum 2 of studies/tellmf): an
+observed stellar template carries telluric lines from its own epoch(s). They move
+with the star. Each epoch is given as the shift ``DV_KMS`` of its telluric lines in
+the star's rest frame (the template's frame), its line-of-sight water ``KW`` (mm,
+basis units) and airmass ``KD``; several epochs are combined as their weighted
+mean optical depth. Then, per exposure and order,
+
+- ``b_tmpl``: the bias from that star-frame absorption, exp(-tau_K), applied to the
+  data (the template carries it, the data do not, so it enters with a minus sign);
+- ``b_net = b_full - b_tmpl``: the error with the template's own tellurics.
 
 The Jacobian depends on BERV only; it is cached on a 0.05 km/s BERV grid.
 ``--check N`` compares linearised and full non-linear fits (``fit_block``)
@@ -125,7 +137,7 @@ def stitch(grids, values, lo, hi):
 class Order:
     """One production order as one fitting unit."""
 
-    def __init__(self, lam_pix, snr_pix, mask, star, iodine, tell, vsys):
+    def __init__(self, lam_pix, snr_pix, mask, star, iodine, tell, vsys, tmpl_tell=None):
         self.npix = lam_pix.size
         x = np.arange(self.npix, dtype=float)
         wl = PolynomialWavelength.for_pixels(2, self.npix)
@@ -151,6 +163,19 @@ class Order:
             pixels=x,
         )
         self.model = ForwardModel(factors=(st, i2), **common)
+        self.model_K = None
+        if tmpl_tell:
+            tauK = np.zeros_like(st.lnlam)
+            wsum = 0.0
+            for dv, kw, kd, wt in tmpl_tell:  # telluric lines shifted into the star's rest frame
+                x = st.lnlam - np.log1p(dv / C_KMS)
+                tauK += wt * (
+                    kw * np.interp(x, tl, np.clip(tw, 0, None))
+                    + kd * np.interp(x, tl, np.clip(td, 0, None))
+                )
+                wsum += wt
+            stK = StarTemplate(lnlam=st.lnlam, flux=st.flux * np.exp(-tauK / wsum))
+            self.model_K = ForwardModel(factors=(stK, i2), **common)
         self._common = common
         self._st, self._i2 = st, i2
         self.truth = {
@@ -206,6 +231,8 @@ class Order:
         d_w = self.tell_model(tw, z).evaluate(tr, ctx1) - f0
         d_d = self.tell_model(z, td).evaluate(tr, ctx1) - f0
         out = dict(ctx=ctx, f0=f0, J=J, w=w, d_w=d_w, d_d=d_d)
+        if self.model_K is not None:
+            out["d_K"] = self.model_K.evaluate(self.truth, ctx) - f0
         self._cache[key] = out
         return out
 
@@ -241,7 +268,20 @@ def _work(k):
     n = len(E["id"])
     res = {
         nm: np.full(n, np.nan)
-        for nm in ("b_w", "b_d", "b_full", "b_full_nomask", "sigma_v", "b_w_nomask", "b_d_nomask")
+        for nm in (
+            "b_w",
+            "b_d",
+            "b_full",
+            "b_full_nomask",
+            "sigma_v",
+            "b_w_nomask",
+            "b_d_nomask",
+            "sigma_v_nomask",
+            "b_tmpl",
+            "b_tmpl_nomask",
+            "b_net",
+            "b_net_nomask",
+        )
     }
     for i in range(n):
         s = o.setup(E["berv"][i])
@@ -249,11 +289,17 @@ def _work(k):
         res["b_w"][i], res["sigma_v"][i] = o.bias(s, s["d_w"])
         res["b_d"][i], _ = o.bias(s, s["d_d"])
         res["b_w_nomask"][i], _ = o.bias(s, s["d_w"], masked=False)
-        res["b_d_nomask"][i], _ = o.bias(s, s["d_d"], masked=False)
+        res["b_d_nomask"][i], res["sigma_v_nomask"][i] = o.bias(s, s["d_d"], masked=False)
+        if "d_K" in s:
+            res["b_tmpl"][i], _ = o.bias(s, s["d_K"])
+            res["b_tmpl_nomask"][i], _ = o.bias(s, s["d_K"], masked=False)
         if np.isfinite(W) and np.isfinite(X):
             d, _, _, _ = o.delta_full(s, W * X, X)
             res["b_full"][i], _ = o.bias(s, d)
             res["b_full_nomask"][i], _ = o.bias(s, d, masked=False)
+            if "d_K" in s:
+                res["b_net"][i] = res["b_full"][i] - res["b_tmpl"][i]
+                res["b_net_nomask"][i] = res["b_full_nomask"][i] - res["b_tmpl_nomask"][i]
     checks = []
     nchk = _G["check"]
     if nchk > 0:
@@ -285,7 +331,23 @@ def main(argv=None):
     p.add_argument("--nproc", type=int, default=1)
     p.add_argument("--check", type=int, default=0, help="non-linear checks per order")
     p.add_argument("--only-orders", type=int, nargs="*", default=None)
+    p.add_argument(
+        "--tmpl-tell",
+        type=float,
+        nargs="+",
+        action="append",
+        default=None,
+        metavar="DV_KMS KW KD [WEIGHT]",
+        help="template telluric epoch (repeatable)",
+    )
     a = p.parse_args(argv)
+    tmpl_tell = None
+    if a.tmpl_tell:
+        tmpl_tell = []
+        for q in a.tmpl_tell:
+            if len(q) not in (3, 4):
+                p.error("--tmpl-tell takes DV_KMS KW KD [WEIGHT]")
+            tmpl_tell.append((q[0], q[1], q[2], q[3] if len(q) == 4 else 1.0))
 
     t = np.load(a.template)
     b = np.load(a.basis)
@@ -342,6 +404,7 @@ def main(argv=None):
             iodine,
             (np.log(bl), np.clip(bw, 0, None), np.clip(bd, 0, None)),
             a.vsys,
+            tmpl_tell,
         )
     _G.update(orders=orders, exp=E, check=a.check)
     keys = sorted(orders)
@@ -363,6 +426,7 @@ def main(argv=None):
         snr=a.snr,
         n_exp=nexp,
         n_ord=nord,
+        tmpl_tell=tmpl_tell,
         frac_masked={int(orders_in["ordi"][k]): float(1 - orders[k].mask.mean()) for k in keys},
         checks_ordi_exp_lin_full_x10=checks,
     )
