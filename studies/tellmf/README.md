@@ -628,3 +628,91 @@ takes ~260 s, which sets what can go through the full chain.
    template carries no tellurics. Their exposure-level A (the
    coordinator reports 3.3 and 2.0) is set beside the chunk-level A of
    the same series.
+
+### Amendment 3c (2026-11-29, after an adversarial reviewer's design critique and predictions; before any result of addendum 3 is computed)
+
+When this was written, no A, kappa, R or placebo had been computed. The
+chunk tables (residuals and predictions, no fit) of tau Cet were built,
+and the refits were running. The reviewer's predictions are filed
+separately and are not used here except as listed below.
+
+1. **F1: per-order water-only test (run first).**
+   - *Prediction:* d = b_full(W, X) - b_full(W_med, X) for each exposure
+     and order. That is the water-variable part at the exposure's own
+     BERV and airmass, from the existing median-water sims (tellmf
+     pred_median for tau Cet; tellmf2 pred_*_med for sigma Dra and
+     HD 122064). It goes through the level-1 residual operator as in C,
+     giving q_w.
+   - *Fit:* x_cn = A_w q_w,cn + delta_{o, k(n)} + e_cn, with free offsets
+     delta for each order (shared by its four traces) and each 2 km/s bin
+     k of nightly BERV, and errors as in C. The offsets absorb everything
+     static at a given BERV.
+   - *Water:* GPS only is primary (spectral water comes from the same
+     spectra), with primary water as secondary.
+   - *Reported:* A_w for all orders, for group M (18-20, the masked
+     orders), for group U (9, 10, 15, 16, 17), and per order. CIs from
+     7-day, season and BERV (4 km/s) block bootstraps.
+   - *Reading:* ~3.7 means strong tellurics; ~1 means tellurics at model
+     strength (plus static structure elsewhere); ~0 means an atlas
+     defect, static structure or coincidence; 1.5-2.5 with a CI covering
+     both means "partly, undetermined".
+2. **Per-order filter (3b.1 and C).**
+   - Groups M (18-20) and U (9, 10, 15-17) have equal standing, each with
+     its own A and CIs (7-day, season and BERV blocks). The all-order A
+     is dominated by order 19 and is secondary.
+   - Reading for A_order in 1.5-2.5 with a CI covering 1 or 3.7: "partly,
+     undetermined".
+   - C's "specificity fit" is renamed the *airmass/water-absorbed fit*.
+     It leaves A resting on the BERV line-crossing structure, which is
+     also where static structure lives, so it is not a specificity test
+     and is reported as descriptive only.
+3. **Placebos (3b.2).**
+   - Placebos are ranked on the variance explained f, not on A.
+   - Reported: the effective number of independent placebos,
+     N_eff = (sum lambda)^2 / sum lambda^2 over the eigenvalues of the
+     correlation matrix of the placebos' nightly signatures (expected
+     ~50-60), and the smallest attainable p-value, 1 / N_eff.
+   - The placebos calibrate significance. They do not discriminate
+     between causes.
+   - *Pass mark for the linear operator:* r >= 0.95 with the full-chain
+     p_obs and slope within 10% of 1. If neither zero-point variant
+     passes, the placebo null is reported as not like-for-like with the
+     published A.
+4. **F2: profile of A through the full chain.** The perturbation in 3b.3
+   is added to data that already contain the effect. So the chain is
+   also run on v - k b_net for k = 0, 1, 2, 3, 4, 5 (tau Cet, production
+   series). Reported: the ML nightly excess against k, and the k at its
+   minimum (a parabola through the three lowest points).
+5. **F3: conjunction rule (fixed now).** The telluric RV term is taken to
+   be A = 1, and the rest of the matched-filter amplitude to be something
+   else, if all three hold:
+   - kappa ~ 1 (GPS-only, unmasked points, orders 15-20 combined: CI
+     includes 1 and excludes 2.5);
+   - the injection ratio R ~ 1 (chain level: CI includes 1 and excludes
+     2);
+   - the combo study's A2 machinery slope ~ 1 (as that study reports;
+     quoted, not computed here).
+   If any one of the three is at 3-4 (CI excluding 2), tellurics carry
+   the amplitude. Otherwise the rule is undetermined.
+6. **F4: kappa from B-star iodine frames.** The atlas regression of T
+   (observer-frame part, no star term) on the B-star production
+   residuals (`results/bstar_resid_pass1.npz`). Water: GPS AZAM/P014
+   scaled to the site, matched as in amendment 1 (GPS only). Reported:
+   kappa per prototype order present in that file, with a night-block
+   bootstrap CI.
+7. **F6: BERV-reversed control (order level).** The tau Cet prediction is
+   recomputed with each exposure's BERV negated (water and airmass kept),
+   through tellmf_sim and the level-1 residual operator. C's fit and F1
+   are then applied to it. Expected ~0 under every hypothesis; it checks
+   the order-level null.
+8. **Empirical atlas (T).**
+   - Primary: the GPS-only exposures.
+   - The observer-frame regression replaces the single intercept with
+     per-BERV-bin intercepts (4 km/s bins), so that stellar structure
+     correlated with season, and therefore with water, cannot leak into
+     beta_w.
+   - The single-intercept and all-water versions are secondary.
+   - Errors in W bias kappa low by ~10-20%; this is noted when reading
+     kappa.
+
+Results already in hand when this was written: none.
