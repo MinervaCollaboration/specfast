@@ -377,3 +377,177 @@ fixed script fits ln S - ln D = k tau, so absorption gives k > 0.
 - **T4:** cross-fitted, tau Cet's ML excess goes from 1.82 to 1.58
   (d = -0.24 [-0.45, +0.06]). A production model needs the mask kept, or
   per-exposure water better than 20%.
+
+## Addendum 3 (2026-11-29, specfast and test-bed branches tellmf3): chunk-level matched filter, injection into real frames, data-driven telluric atlas
+
+Written before any of the quantities below were computed. Looked at so far:
+the per-order rms of the existing tellmf2 predictions (b_net, tau Cet:
+~0 in orders 1-4, 12, 22-23; 0.1-0.4 m/s in 5-8, 11, 13-14, 21; 1.8-2.4
+in 9, 10, 17; 4.5-11.5 in 15, 16, 18-20); one test refit of one tau Cet
+frame with the production per-trace fitter, without injection (it
+reproduces the production per-trace table to a median 0.02 m/s). No chunk
+residual has been regressed on a prediction, nothing has been injected,
+and no atlas residual has been looked at. Statistics, CIs (7-day blocks
+headline) and water are those of the main pre-registration and addendum 2
+unless stated. Signatures use b_net (addendum 2, T1) for each star, with
+b_full as secondary.
+
+### C. Chunk-level matched filter (tellurics vs a generic airmass error)
+
+- **Chunk.** Production's fitting unit is one telescope trace x one order
+  (92 per exposure). No finer unit exists in the per-trace fits, so a
+  chunk here is that unit, as in the chunks study (FINDINGS 2026-11-28).
+- **Response.** For each star, the chunk residual r_ic about the exposure
+  RV: the residual of the frozen chain's level-1 joint fit
+  (v_ic = E_i + O[c, era] + r_ic), with the chain's weights
+  sig_ic = sqrt(beta^2 e_ic^2 + s^2), on the rows the fit keeps
+  (chunks_common.chunk_rows). Nightly per-chunk means x_cn with errors
+  E_cn.
+- **Prediction.** The per-order prediction b (b_net; identical for the
+  four traces of an order) is added to every trace's velocity and the
+  same level-1 joint fit is rerun. q_ic = r_ic(v + b) - r_ic(v), on the
+  rows kept in both; nightly means q_cn with the same weights. This
+  removes from b exactly what the chain removes from the data (exposure
+  RV, chunk-era offsets). Linearity check: the same with 10 b, divided
+  by 10.
+- **Fit.** x_cn = A_chunk q_cn + e_cn, Var(e_cn) = E_cn^2 + tau_c^2, with
+  tau_c each chunk's ML excess of x_cn about zero (computed on the
+  unperturbed residuals, before any fit to q). Weighted least squares, no
+  intercept (the chunk-era offsets are already removed). CIs: 1000 7-day
+  block bootstraps of nights (all chunks of a night move together).
+- **A by telluric strength.** Orders ranked by the rms of q_cn over
+  nights and traces: weak (the 8 lowest), middle (the next 8), strong
+  (the top 7). A_chunk in each bin. For the weak bin, also the ML excess
+  of x_cn, compared with the strong bin.
+- **Placebo 1 (order permutation).** The prediction is permuted between
+  orders: q'_{t,o} = q_{t,pi(o)}, the same pi for all four traces,
+  1000 random non-identity permutations. This keeps the BERV, airmass and
+  water time pattern of every prediction and breaks only its link to the
+  order's own telluric lines. Reported: the placebo median and 95% range
+  of A, and p = fraction of placebo A >= the real A_chunk. The requested
+  "shuffle between chunks within an order" is degenerate here (the four
+  traces of an order share one prediction), so it is replaced by this
+  one.
+- **Placebo 2 (strong orders only).** As 1, permuting only among the 7
+  strong orders (all 5039 non-identity permutations); weak and middle
+  orders keep their own prediction.
+- **Specificity fit.** x_cn = A q_cn + a_o (X_n - <X>) + b_o (W_n X_n -
+  <W X>), with per-order free responses a_o, b_o to the nightly airmass
+  and slant water (same for the four traces of an order). These absorb
+  any order-dependent linear response to airmass and water, including the
+  part of the telluric error at fixed BERV. A then rests on the BERV
+  (line-crossing) structure of each order's prediction, which a generic
+  airmass error does not have. Reported: A and its CI.
+- **Stars.** tau Cet first (primary), then sigma Dra, then HD 122064 (GPS
+  water only, as addendum 2). For sigma Dra and HD 122064 the chunk
+  residuals come from each star's own level-1 fit (as in the chunks
+  study).
+- **Reading.**
+  - *Tellurics at chunk level:* the 7-day CI of A_chunk excludes 0 AND
+    A_chunk exceeds the 97.5th percentile of placebo 1.
+  - *Telluric amplitude carried by the chunks:* in addition, the CI of
+    A_chunk overlaps the star's exposure-level CI of A (addendum 2). A
+    chunk-level response that is consistent with 1 but not with the
+    exposure-level A means that the chunks carry the tellurics at the
+    model's strength, and that the extra exposure-level amplitude comes
+    from a part that is common to all chunks (which r_ic removes), not
+    from per-order telluric errors.
+  - *Generic airmass error:* no chunk-level detection, or a detection
+    that fails placebo 1, or one that the specificity fit removes (its
+    CI includes 0 while the plain fit's does not).
+
+### I. Amplitude by injection into real frames
+
+- **Frames.** 96 tau Cet frames of the frozen series with finite primary
+  water, chosen by BERV rank (every k-th frame of the series sorted by
+  BERV, k = floor(N / 96), starting at k / 2), all four traces.
+- **Injection.** Flux x T_s and inverse variance / T_s with
+  T_s = exp(-s (W X tau_w + X tau_d)) (NEID slant basis, primary water,
+  the exposure's airmass), convolved with the 1.10 km/s Gaussian that
+  brings the basis to R ~ 80,000 (as in tellmf_sim), evaluated on each
+  trace's pipeline wavelengths after preshift. Scales s = 0, 1, 3. The
+  frame already carries its own tellurics; the injection adds to them.
+- **Fitter.** The production per-trace fit unchanged (run_lsfillum
+  level "base", as the frozen chain's per-trace table: quadratic
+  wavelength, iodine strength, 3-term continuum and velocity free; LSF
+  fixed to the B-star sigma map; D(p); production telluric mask; DSST
+  template). Production has no free LSF parameter, so the "LSF freedom"
+  part of the hypothesis cannot act in production; the wavelength
+  freedom can.
+- **Measured response.** dv_s = v(s) - v(0) per trace (m/s), on traces
+  that pass production's gate at both scales.
+- **Linear prediction for the same injection.** s x b_full of the
+  tellmf prediction (NEID truth and template, pred_tau_tmpl.npz) for that
+  exposure and order.
+- **Response ratios** (primary s = 1):
+  - *trace level:* R_tr = sum(dv b) / sum(b^2) over traces, per order and
+    over all orders;
+  - *chain level (primary):* dv_1 is added to these frames' traces
+    (nothing elsewhere) and the frozen chain rerun, giving p_inj per
+    exposure; the same with b_full gives p_lin. R = weighted slope
+    through the origin of p_inj on p_lin over the 96 exposures;
+  - CIs from 1000 bootstraps of exposures;
+  - linearity from s = 3 (R_3 = slope of dv_3 / 3 on dv_1).
+- **Parameter coupling.** Changes of the wavelength coefficients and of
+  the iodine strength with s, expressed as the velocity of the wavelength
+  solution at the order centre, regressed on b like dv.
+- **Reading.** R in [2, 5] supports "the production fit amplifies weak
+  tellurics" as the source of A ~ 3.7. R consistent with 1 (CI includes
+  1, excludes 2) rejects it: then the linearised model predicts the
+  production response correctly, and A ~ 3.7 is not a fitter effect.
+
+### T. Data-driven telluric atlas (feasibility prototype)
+
+- **Data.** Residuals rho = obs / model - 1 of the production fit (s = 0)
+  of orders 1-4 (4990-5200 A, where NEID's model is zero and SkyCalc has
+  weak water), 9, 10, 15, 16 and 18-20, all four traces, all tau Cet
+  frames of the frozen series with finite primary water. Traces failing
+  production's gate are dropped.
+- **Model ("wobble-lite"), per order, on a common log-lambda grid of
+  0.6 km/s in the observer frame (fitted wavelengths):**
+  1. Star term: rho is shifted to the star's frame by each exposure's
+     BERV and its weighted mean (a stellar residual spectrum) is
+     subtracted.
+  2. Observer-frame regression per grid point:
+     rho_j = a + beta_w (W_j X_j - <W X>) + beta_d (X_j - <X>) + e_j,
+     weights 1 / (e_j^2 + s^2) with s the per-point robust scatter and
+     two passes of 5-sigma clipping.
+  3. Steps 1-2 are iterated twice. The intercept a absorbs everything
+     fixed in the observer frame (iodine mismatch, fixed-pattern
+     features).
+  The empirical water optical depth per slant mm is tau_w,emp = -beta_w.
+- **Comparison with NEID.** tau_w,NEID is the slant basis convolved as
+  for the injection. Per order:
+  - kappa = weighted slope through the origin of tau_w,emp on
+    tau_w,NEID, over all grid points (masked pixels included) and,
+    separately, over the unmasked ones;
+  - the correlation r;
+  - CIs from 200 7-day block bootstraps of nights;
+  - a check on the GPS-water exposures only.
+- **Extra lines.** In orders 1-4: features with tau_w,emp > 4 sigma
+  (per-point bootstrap sigma), and their match (within 2 km/s) to the
+  SkyCalc water lines (tellmf2 skycalc_basis.npz), against the matches
+  expected by chance at random positions.
+- **Feasibility.** The per-point 1-sigma noise of tau_w,emp, as a line
+  depth at 5 mm zenith water and airmass 1.2, against the depths of the
+  weak lines that drive the signature.
+- **Substitution.** For the prototype orders, the linearised biases are
+  recomputed (tellmf_sim, --only-orders) with tau_w,emp in place of the
+  NEID water basis; both bases get the same extra convolution.
+  kappa_b = slope of b_emp on b_NEID over exposures, per order, and the
+  implied change of A on those orders (A / kappa_b).
+- **Reading.** kappa ~ 1 means NEID's lines have MINERVA's strength at
+  the GPS water (no line-strength or water-scale explanation for A).
+  kappa ~ 3-4 would place the amplitude in the lines or the water scale.
+  The atlas is "achievable" if its per-point noise is below the depth of
+  the lines that carry most of the predicted signature (orders 15-20).
+
+Prior art (for the write-up): wobble (Bedell et al. 2019; star and
+tellurics as separate linear components in ln flux, with tellurics
+scaling with airmass); SELENITE (Leet et al. 2019; an empirical telluric
+model built by regressing hot-star spectra on water and airmass); the
+APERO pipeline and the LBL method (Cook et al. 2022; Artigau et al.
+2022: a TAPAS pre-cleaning followed by an empirical residual model
+learned from hot stars, and per-line weighting).
+
+Ledger rows prefixed `tm3_`. Results in `work/results/tellmf3/`.
