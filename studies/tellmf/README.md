@@ -716,3 +716,42 @@ separately and are not used here except as listed below.
      kappa.
 
 Results already in hand when this was written: none.
+
+### Outcome of addendum 3 (added after the run; see FINDINGS 2026-11-29, round 3, draft)
+
+- **C and 3b.1 (chunk and order level, b_net):**
+  - A_chunk is 1.03 [0.77, 1.27] for tau Cet, 1.03 [0.69, 1.34] for
+    sigma Dra and 1.33 [0.97, 1.62] for HD 122064; combined
+    1.11 +- 0.09.
+  - Placebo 1 sits at 0 for every star, and the real A exceeds all 1000
+    permutations.
+  - Groups: M (18-20) 0.92 +- 0.11 combined; U (9, 10, 15-17)
+    1.92 +- 0.11.
+- **F1 (water only, GPS water):** 1.21, 1.25 and 0.86; combined
+  1.18 +- 0.14.
+- **F6 (BERV reversed):** 0.15 [-0.04, 0.36].
+- **Iodine variants:** A_chunk is 1.09 (NIST) and 0.85 (I2_0.1); the
+  exposure-level A on the same series is 2.56 and 2.17.
+- **3b.2 (spectral placebos, mask moved; the linear operator passes the
+  pass mark):**
+  - The real A is 4.19 against placebos at -0.13 +- 0.89; none reaches
+    the real value.
+  - Ranked on f: real 0.348, placebo 97.5th percentile 0.148.
+  - N_eff = 8.9.
+  - Bootstraps of the published 3.32: season [2.32, 4.26], BERV
+    [1.36, 4.69].
+- **3b.3 and F2:** the full chain is non-linear (p(3)/3 r 0.73, p(10)/10
+  r 0.65). The F2 profile is still falling at k = 5.
+- **3b.5:** same-BERV pairs give -0.55 [-3.83, 4.03] (uninformative).
+- **I:** R is 0.81 [0.72, 0.88] at trace level and 1.05 [0.91, 1.17] at
+  chain level. No amplification.
+- **T:**
+  - GPS-only kappa is 0.73-0.96 in orders 9-20 (unmasked 0.54-0.93).
+  - SkyCalc water lines are detected where NEID's model is zero (orders
+    1-2, kappa vs SkyCalc 1.0).
+  - Substitution does not raise A.
+- **F4:** B-star kappa is 0.49-1.12 (62 frames, 11 nights).
+- **F3:** formally undetermined (kappa below 1, combo slope not
+  available here), but nothing is at 3-4.
+- **Post hoc:** p_A built with the measured per-order responses gives
+  A = 2.2-2.3, CI down to 1.3.
