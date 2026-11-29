@@ -139,4 +139,84 @@ poorly constrained lambda_g); LSC is the null site (~0 under both).
 
 ## Results
 
-(appended after the red-order RVs are computed)
+(appended 2026-11-29 after the red-order RVs were computed; scripts v5/rv5.py, v4/chromA_red.py,
+v4/chromA_red_clean.py; outputs chromA_red.txt, chromA_red_slopes.csv, chromA_red_orders.csv,
+chromA_red_fits.csv, chromA_red_heldout.csv, chromA_red_clean.txt)
+
+**Data.** 442/442 exposures. 346 e92-1d frames re-fetched (none failed), cached with all 68 orders
+(1.4 GB, FITS deleted); the 96 original-three-star frames come from the existing all-order cache.
+Re-fetched frames are bit-identical to the full2 cache in orders 78-112. E1+E2 wavelengths for
+orders 52-77 from the same stable models (recomputed 78-112 wavelengths agree with full2 to 0 m/s).
+Wavelength-model per-line precision (arc-line scatter about the static reference after the arc's
+drift), orders 54-77: 53-96 m/s per line (0.04-0.07 px), as good as or better than 78-112 (73-129 m/s);
+orders 52-53: 151 and 118 m/s (fewer lines). Absolute accuracy at the reference positions: 150-620 m/s
+per order (constant per era; absorbed by the inferred templates). Table: wave_rms_per_order.csv.
+RVs: 19 stars, 82-85 segments each; 16-19 segments dropped per star by the 0.6 bad-fraction rule
+(heaviest: orders 57, 64, 65 with telluric fraction 0.61-0.66 and 71-75% of segments dropped, 61
+(O2 A) 0.59 / 50%, 52 0.54 / 50%). Per-order mask table: red_orders_mask.csv. Convergence: 5 of 19
+stars met the 0.05 m/s rule; the rest ended 6 sweeps with max relative exposure change 0.02-3.4 m/s
+(the full2 blue runs ended with up to 246 m/s; 16 of them unconverged).
+
+**Absolute HA slopes (m/s per hour), bin centres in nm, night-block bootstrap 95% CI** (bins 0-3
+identical to chromA; the 580-630 bin now also contains orders 76-77):
+
+| site | 422 | 453 | 501 | 555 | 598 | 657 | 709 | 753 | 805 | 849 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CPT | +8.4 | +6.7 | +2.4 | +0.1 | +0.1 | +0.1 [-0.8,+1.1] | +1.1 [-0.7,+2.5] | +1.3 [-2.2,+4.0] | +0.8 [-5.0,+3.9] | +7.0 [+1.2,+15.6] |
+| ELP | +10.1 | +9.6 | +6.0 | +4.5 | +4.1 | +2.9 [+0.6,+5.6] | +2.6 [-1.3,+7.6] | +1.6 [-2.2,+5.6] | -0.4 [-7.1,+6.5] | -5.5 [-16.8,+4.2] |
+| LSC | +0.2 | +0.0 | -0.3 | -0.7 | +0.4 | +0.1 [-1.4,+2.1] | -0.6 [-4.4,+3.5] | +5.5 [+2.4,+9.7] | -1.8 [-8.3,+5.8] | +3.4 [-3.0,+8.3] |
+| TLV | +9.1 | +4.5 | +0.9 | -0.0 | +0.9 | +0.3 [-0.7,+1.4] | -1.0 [-2.9,+1.9] | -1.1 [-3.9,+1.7] | +4.8 [+1.5,+8.4] | +2.7 [+0.2,+5.6] |
+
+**Primary statistic (red band 700-870 nm):**
+
+| site | lambda_eff | slope [95% CI] | P (H_disp) | no water-band orders | telluric fraction < 0.2 |
+|---|---|---|---|---|---|
+| CPT | 781 nm | +2.38 [+0.84, +3.77] | -4.32 | +1.55 [-0.63, +3.75] | +0.36 [-1.43, +2.39] |
+| TLV | 781 nm | +0.69 [-0.97, +2.04] | -1.70 | +1.45 [-1.07, +3.68] | -0.41 [-2.96, +2.26] |
+| ELP | 779 nm | -0.14 [-4.97, +4.46] | -0.25 | +0.35 [-5.02, +4.89] | +0.27 [-3.85, +3.78] |
+| LSC | 779 nm | +3.25 [+0.36, +6.91] | -0.51 | +3.64 [-0.50, +9.19] | +7.16 [+2.77, +13.48] |
+
+**VERDICT under the pre-registered rule: FALSIFIED.** Falsification condition 2 holds for the primary
+statistic (CPT red-band CI entirely above 0). With the water-band orders excluded, condition 1
+holds instead (CPT and TLV CIs both contain 0 and exclude P). In no variant is the CPT red slope
+negative; P_CPT = -4.3 is excluded by >= 5 m/s/h in every variant.
+
+**Exploratory (not pre-registered): telluric-clean 600-690 nm orders** (69, 70, 73, 75, 76, 77; the
+best red data): CPT -0.12 [-0.71, +0.58] vs H_disp -1.80; TLV +0.15 [-0.61, +1.14] vs -0.46; ELP
++3.72 [+1.26, +6.41] (H_alt +4); LSC +0.23 [-1.10, +1.69].
+
+**Fits to all bins** (chromA_red_fits.csv; the bootstrap covariance of the 10 bins is poorly
+conditioned, so the full-covariance chi2 values are large; diagonal chi2 in brackets): CPT disp
+lambda_g 459 nm, A +1.95, chi2 235/8 [83]; disp+const lambda_g 705 nm (unconstrained, 430-870),
+chi2 235/7 [29]; constant-only 334/9. TLV disp chi2 66/8 [36] vs constant 65/9. ELP disp+const:
+const +2.5 m/s/h, chi2 35/7 [1.9]. With the red bins the dispersion shape no longer fits CPT or TLV;
+the blue lambda_g ~570-600 nm solution is ruled out.
+
+**Held-out (2-fold over stars x 50; chi2 reduction vs no HA term, mean +- sd over splits):**
+- scored on all orders: smooth chromatic +2734 +- 745, dispersion +2476 +- 678, dispersion+const
+  +2378 +- 706, achromatic +1408 +- 646; placebos -348 to -558.
+- scored on the red orders only: every model is worse than no term (achromatic -394, dispersion+const
+  -194, dispersion -136, smooth -37); placebos -57 to -129. Models trained mostly on the blue do not
+  predict the red, and the dispersion shape's negative red prediction is the wrong direction.
+- scored on blue only: smooth +2771, dispersion +2612, achromatic +1802.
+
+**Telluric water.** The red-band per-exposure residual is not correlated with ground humidity at
+CPT (Spearman +0.17, p 0.13), ELP (0.00) or LSC (-0.06); at TLV (median humidity 63%) it is (+0.19,
+p 0.02). Humidity is not correlated with HA (|rho| <= 0.27). Red-band slopes by humidity tercile
+scatter without trend. No PWV is in the archived headers. The noisy 750-870 nm bins (LSC 753 +5.5,
+TLV 805 +4.8, CPT 849 +7.0) sit in or next to the water and O2 bands; the clean 600-690 nm orders
+are flat at CPT, TLV and LSC.
+
+**Reading.** At CPT and TLV the HA term is a blue-only effect: large at 420-450 nm, zero from 555 nm
+through 690 nm, and not negative redward. At ELP it is a roughly achromatic +3-4 m/s/h plus extra in
+the blue, declining slowly to the red. The dispersion-coupled mechanism, with an unfiltered-guider
+lambda_g of 570-600 nm, is falsified as the cause of the blue slope at CPT and TLV. Not excluded: a
+mechanism whose chromatic response is confined to the blue (e.g. camera defocus coupling that is
+strong only in the blue, or dispersion with a guider wavelength far in the red together with a
+blue-only coupling).
+
+**Caveats.** (1) The ThAr-leak spike mask is a post-registration addition (see above). (2) The red
+block RVs scatter more than their formal errors (2x at 600-700 nm, 4-5x beyond 800 nm, probably
+unmasked weak water lines), so the chromA weights overweight the far red; the bootstrap CIs include
+this. (3) Red templates are inferred from sample-q exposures only; the blue ones from all full2
+exposures of each star.
