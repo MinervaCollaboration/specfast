@@ -30,11 +30,24 @@ def synth_frame(rng, bkg_level=40.0, star=500.0, thar=None, leak=0.0):
     # smooth background: plane in y and x
     img += bkg_level * (1 + 0.3 * (yy / NY)) * (1 + 0.1 * x[None, :] / NX)
     sci_flux = star * (1 + 0.2 * np.sin(x / 15.0))
-    img += sci_flux[None, :] * np.exp(-0.5 * ((yy - c_sci[None, :]) / SIG) ** 2) / (np.sqrt(2 * np.pi) * SIG)
+    img += (
+        sci_flux[None, :]
+        * np.exp(-0.5 * ((yy - c_sci[None, :]) / SIG) ** 2)
+        / (np.sqrt(2 * np.pi) * SIG)
+    )
     if thar is not None:
-        img += thar[None, :] * np.exp(-0.5 * ((yy - c_thar[None, :]) / SIG) ** 2) / (np.sqrt(2 * np.pi) * SIG)
+        img += (
+            thar[None, :]
+            * np.exp(-0.5 * ((yy - c_thar[None, :]) / SIG) ** 2)
+            / (np.sqrt(2 * np.pi) * SIG)
+        )
         c_unlit = mirrored_centre(c_thar, c_sci)
-        img += leak * thar[None, :] * np.exp(-0.5 * ((yy - c_unlit[None, :]) / SIG) ** 2) / (np.sqrt(2 * np.pi) * SIG)
+        img += (
+            leak
+            * thar[None, :]
+            * np.exp(-0.5 * ((yy - c_unlit[None, :]) / SIG) ** 2)
+            / (np.sqrt(2 * np.pi) * SIG)
+        )
     noisy = rng.poisson(np.clip(img, 0, None)).astype(float) + rng.normal(0, 7.3, img.shape)
     return noisy, img, c_thar, c_sci, sci_flux
 
