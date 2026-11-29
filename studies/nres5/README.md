@@ -122,6 +122,21 @@ poorly constrained lambda_g); LSC is the null site (~0 under both).
 - Wavelength-solution rms per order (arc lines against the stable model) and telluric mask fraction
   per order.
 
+## Post-registration deviations (appended; decided before any red-order slope was computed)
+
+1. **Spike mask (ThAr-fibre leakage).** The first red run (tau Cet) did not converge (exposure
+   velocities jumping by up to 2.4 km/s between sweeps). Cause: strong Ar lines of the simultaneous
+   ThAr fibre leak into the science fibre as ~4-px spikes at fixed detector pixels, 40-200x the
+   stellar continuum (e.g. order 62 near px 1370, order 60 near px 1572); segments containing them
+   had reduced chi2 of 10^3. Added to the red RVs only: per exposure, pixels with flux/blaze > 1.25x
+   the local envelope (64-px running max of a 15-px running median) are masked, dilated +-4 px;
+   pixels flagged in >= 20% of a star's exposures are masked in every exposure, dilated +-5 px.
+   With it, tau Cet converges to 0.09 m/s per sweep in 6 sweeps (rv2 tolerance 0.05). The 78-112 RVs
+   are not changed. No slope had been computed when this was decided.
+2. **Order 53** (~875-886 nm) lies outside the pre-registered bins (to 870 nm) and is reported only
+   per order. Order 52 has no pixels with valid wavelengths common to all exposures and is skipped
+   by rv.build.
+
 ## Results
 
 (appended after the red-order RVs are computed)
