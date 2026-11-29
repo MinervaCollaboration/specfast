@@ -4806,3 +4806,63 @@ Brewer+2016; nearest grid point).
 | blue/edge over-response | -2.4 (held-out mask) to -3.7 (red only) | ~10-12 m/s |
 
 About 17 m/s remains unexplained. It is achromatic and per star-visit.
+
+## 2026-11-29: Atlas swap and telluric matched filter combined; is I2_0.1 better? (testbed branch combo)
+
+Question: do the two remaining leads for tau Cet's ~1.5 m/s unexplained nightly excess, the I2_0.1 atlas (-0.32)
+and the telluric matched filter (-0.24 held out), add, and is I2_0.1's gain a better wavelength reference or an
+artefact? Pre-registered in `results/combo/README.md` with addenda A-C (outside reviews) before any combo number
+was computed; D (frozen-fit signatures) and E (interpolated atlas) are post hoc. Frozen v5 chain, NEID template
+(tau Cet), DSST (sigma Dra); all baselines and the iodine2 / tellmf2 tables reproduced exactly first.
+
+**The two leads are the same effect for tau Cet.** 332 exposures / 207 nights, paired 7-day blocks:
+
+| case | tau Cet excess | d vs NIST | sigma Dra d |
+|---|---|---|---|
+| NIST baseline | 1.78 | | (2.82) |
+| I2_0.1 dispersion-corrected | 1.46 | -0.32 [-0.75, -0.02] | -0.16 [-0.28, -0.03] |
+| telluric, cross-fitted | 1.64 | -0.14 [-0.42, +0.25] | -0.53 [-0.81, -0.21] |
+| both | 1.42 | -0.36 [-0.79, +0.07] | -0.58 [-0.89, -0.17] |
+| both - atlas | | -0.04 [-0.23, +0.24] | -0.42 [-0.71, -0.06] |
+
+- For tau Cet the matched filter adds nothing once the atlas is swapped. The interaction test cannot tell
+  additive from full overlap (both nulls survive). For sigma Dra it is the other way round: the atlas adds nothing
+  once the telluric correction is in (both - telluric -0.05), and the interaction rejects additivity.
+- Scoring with a common error vector changes nothing (<= 0.03).
+- **A depends on the atlas.** With signatures through a frozen level-1 fit (the injected-chain signatures are
+  not linear: clipping and the error scale move), A = 3.84 [2.25, 5.54] on NIST and 2.23 [0.51, 4.15] on I2_0.1,
+  difference -1.61 [-2.62, -0.43] (season blocks [-2.29, -0.20]). Real tellurics predict no change. sigma Dra
+  -0.51 [-0.83, -0.23]. The water-variable part of the signature survives on the learned-pattern series
+  (2.3-2.6, CI excludes 0); the static part does not.
+- **The telluric machinery is calibrated by the atlas.** The atlas difference ln(T_NIST/T_I2_0.1) pushed through
+  the same specfast linearised model and chain predicts the measured nightly atlas shift with slope 0.75
+  [0.42, 0.94] (season blocks), r 0.73, and the per-trace shifts with slope 0.81 (r 0.79). The machinery does not
+  under-predict production's response to weak observer-frame features; A ~ 3.7 is not explained by fit
+  amplification.
+- **Atlas forensics.** No lab-air water in either scan (-0.04 +- 0.06 mm), no stellar imprint. The learned
+  observer-frame pattern correlates with the atlas difference at lag 0 (r -0.19, 17 sigma): it had partly
+  re-learned the atlas. The -16..-12 km/s BERV bin (tau Cet at ~0 observer-frame velocity), -3.0 m/s and
+  unpredicted by tellurics, is -1.2 on I2_0.1.
+
+**Wavelength-solution check.** The I2_0.1 gain comes from the velocities: with NIST's errors -0.34, with only
+I2_0.1's errors +0.01. It is not from the gates (3 traces), the era zero-points (<= 0.3 m/s), the per-order
+offsets (a smooth +-14 m/s order ramp, absorbed), a BERV-dependent dispersion change (none for tau Cet), the
+matched LSF width (-0.03 of -0.26), or telluric pixels (velocity changes uncorrelated with the telluric
+prediction; water orders contribute -0.02 (m/s)^2 of -1.17). It is the linear response to the atlas's line content,
+concentrated in orders 6-15. NIST's better chi2 comes from red-order line depths that carry no velocity.
+- But the B-star frames say neither atlas is right: at line scale they follow the NIST-I2_0.1 difference
+  60% of the way to NIST (0.62 [0.59, 0.64]), while tau Cet's RVs prefer the full I2_0.1 line content (linear
+  interpolation, minimum at w = 1.0 [0.5, 1.5]).
+
+Verdict:
+- I2_0.1 (dispersion-corrected) is an empirically better RV atlas for MINERVA by ~0.3 m/s in excess (~1 m/s in
+  quadrature) for tau Cet. No artefact was found. Adopt it only as an interim choice: it is not a better
+  wavelength reference, and its line content is not closer to the cell's.
+- The telluric matched filter's extra amplitude is largely the same atlas error. For tau Cet the telluric
+  correction is redundant after the swap. ~1.4 m/s of tau Cet's excess remains unexplained (1.42 after both).
+- Next: test whether the RV-relevant part of the atlas difference is symmetric (fittable by a centroid-preserving
+  effective atlas from B-star frames) or centroid-level. Do this through the validated linear machinery before
+  any refit.
+
+Results: `work/results/combo/` (README.md, fourway, patlas, wave, atlas, bstar, frozen, sigma_split, interp).
+Ledger rows `cb_*`.
