@@ -3130,6 +3130,271 @@ Remaining candidates for the amplitude, untested here:
 Results: `work/results/tellmf2/` (`tellmf2.out`, `tellmf2.json`, `tmpl/`,
 `sim/`). Ledger rows `tm2_*`.
 
+## 2026-11-29: Telluric matched filter, round 3: chunk/order level, injection into real frames, data-driven atlas (specfast and test-bed branches tellmf3)
+
+Question: is the tau Cet telluric signature real, or a generic
+airmass-correlated error? The exposure-level matched filter fits it at
+A = 3.3-3.7. Why is it ~4x?
+
+Pre-registered in `studies/tellmf/README.md`:
+- addendum 3 (12f1cc0);
+- amendment 3a (the injection frames span the whole BERV range);
+- amendment 3b (8b5d3d8, after an outside review);
+- amendment 3c (ed7ae44, after an adversarial reviewer's design critique
+  and filed predictions).
+
+Every amendment was committed before the quantities it covers were
+computed. Nothing in this section was computed before 3c. Items marked
+POST HOC were not pre-registered. CIs are 95%; "7d / season / BERV" mean
+7-day, season and 4 km/s BERV-block bootstraps of nights.
+
+**Chunk = (telescope trace, order).** Production fits each order as one
+unit, so the chunk-level filter is the per-order filter.
+- *Response:* the order-relative residual about the exposure RV, i.e.
+  the residual of the frozen chain's level-1 joint fit.
+- *Prediction:* the same level-1 operator applied to the per-order
+  prediction b, with the base fit's kept rows and error model fixed.
+  That operator is exactly linear (x10 reproduces x1 to 1e-10 m/s).
+
+**1. At chunk and order level the tellurics are present at the model's
+strength (A ~ 1) in all three stars.**
+
+| star | A_chunk, all orders (b_net) | M: orders 18-20 | U: orders 9, 10, 15-17 | F1 water-only, GPS water | placebo 1 (orders permuted): median [95%] |
+|---|---|---|---|---|---|
+| tau Cet | 1.03 [0.77, 1.27] (season [0.88, 1.23], BERV [0.71, 1.38]) | 0.79 [0.43, 1.17] | 1.49 [1.16, 1.80] | 1.21 [0.84, 1.65] | 0.00 [-0.29, +0.27] |
+| sigma Dra | 1.03 [0.69, 1.34] | 0.55 [0.11, 1.01] | 2.42 [2.10, 2.76] | 1.25 [0.75, 1.59] | -0.01 [-0.23, +0.23] |
+| HD 122064 (GPS only) | 1.33 [0.97, 1.62] | 1.22 [0.87, 1.53] | 1.85 [1.25, 2.33] | 0.86 [0.04, 1.54] | +0.01 [-0.51, +0.63] |
+| combined (inverse variance) | 1.11 +- 0.09 | 0.92 +- 0.11 | 1.92 +- 0.11 | 1.18 +- 0.14 | |
+
+- **Placebos.**
+  - No permutation of the prediction among the 23 orders reaches the real
+    A (p < 0.001 for each star). Permuting only among the 7 strong orders
+    (5039 permutations) gives p <= 0.0004.
+  - So each order's residuals follow that order's own telluric
+    prediction, not an airmass or water pattern shared by all orders.
+  - Order 19's prediction is 11 m/s rms; at A = 3.7 it would put ~40 m/s
+    into that order. Order 19 alone gives 0.59 [0.1, 1.3].
+- **F1, water only.** GPS water; free offsets per order and 2 km/s
+  BERV bin absorb everything static.
+  - A = 1.21, 1.25 and 0.86 for tau Cet, sigma Dra and HD 122064
+    (combined 1.18 +- 0.14). The M and U groups agree.
+  - Primary water gives 1.15, 1.19 and 0.86.
+  - Reading (3c): ~1, tellurics at the model's strength. The
+    water-variable part, which only tellurics produce, has the predicted
+    amplitude.
+- **F6, BERV-reversed control (tau Cet).** A = 0.15 [-0.04, 0.36]; water
+  only 0.44 [-0.07, 0.90] (GPS). The reversed water term shares the
+  exposure's water and airmass, so a small positive value is expected.
+- **Groups.**
+  - The masked orders (M) respond at or below 1 in every star.
+  - The unmasked strong orders (U) respond above 1: 1.5, 2.4 and 1.9.
+    tau Cet's BERV-block CI is [0.95, 1.92].
+  - In the water-only fit U is consistent with 1 (tau Cet 1.28
+    [0.64, 2.73]; sigma Dra 1.32 [0.72, 1.85]). So the excess over 1 in
+    U lies in the BERV structure, not the water scaling.
+  - By 3c's reading, sigma Dra's U (CI excluding both 1 and 3.7) is
+    "partly".
+- **Strength bins (tau Cet).** Strong 1.04 [0.79, 1.28]. Middle -0.35
+  [-1.48, 0.61] (predictions 0.8 m/s rms against chunk excesses of
+  ~7 m/s). The weak bin, 4.7 [2.4, 7.2], rests on 0.26 m/s predictions
+  and is not meaningful.
+- **Iodine atlas (3b.7).** On iodine2's refits with the telluric-free
+  NEID template:
+  - A_chunk is 1.09 [0.91, 1.25] with NIST and 0.85 [0.66, 1.04] with
+    I2_0.1 (unchanged with production errors).
+  - The exposure-level A on the same series is 2.56 and 2.17 (with
+    production errors 2.58 and 2.20), against 3.67 on the production
+    (DSST) series.
+  - The atlas moves the exposure-level A and barely moves the
+    chunk-level one.
+- The airmass/water-absorbed fit (formerly "specificity") was not run;
+  3c reclassified it as descriptive.
+
+**2. At exposure level the signature is significant, but its amplitude
+is not the per-order telluric response.**
+
+- **Spectral placebos (3b.2, 3c).**
+  - *Placebos:* 140 shifts of +-5 to 100 km/s and 60 shuffles of 1 A
+    blocks, all with the mask moved too.
+  - *Chain:* the chain's linear operator, which passes the pass mark
+    (r 0.962 with the full chain, slope 0.956). The real A on it is 4.19.
+  - *Result:* the placebos give A = -0.13 +- 0.89 (95% [-2.09, 1.52];
+    shifts -0.22 +- 0.95, shuffles 0.07 +- 0.65), and none reaches the
+    real value.
+  - *Ranked on variance explained:* real f = 0.348; placebo mean 0.038;
+    97.5th percentile 0.148; none at or above the real value.
+  - *Effective number of independent placebos* (eigenvalue participation
+    ratio of their nightly signatures): only 8.9. The formal p-floor is
+    therefore ~0.1, although the real A sits 4.9 placebo sd above the
+    placebo mean.
+  - The placebo sd (0.89) exceeds the 7-day bootstrap sd (0.62).
+- **Block bootstraps of the published A = 3.32 (p_net, full chain).**
+  7d [1.98, 4.50] (sd 0.62); season [2.32, 4.26] (sd 0.49); BERV
+  [1.36, 4.69] (sd 0.82).
+- **Same-BERV night pairs (water only).** 97 pairs give A = -0.55
+  [-3.83, 4.03]: uninformative.
+- **Chain non-linearity.**
+  - Full chain: p(3)/3 against p(1) has r 0.73 and slope 0.89;
+    p(10)/10 has r 0.65 and slope 0.66. The refitted A is 2.65 and 2.26
+    (x1: 3.32). The full chain is markedly non-linear, through clipping
+    and the re-estimated error model.
+  - **F2:** the ML excess of chain(v - k b_net) for k = 0-5 is 1.82,
+    1.69, 1.60, 1.55, 1.53 and 1.52, still falling at k = 5. The
+    non-linearity does not inflate A.
+- **Common errors (3b.6).** A does not change with the production
+  errors.
+
+**3. Injection into real frames: the production fitter does not
+amplify.**
+
+- **Setup.** The NEID model was injected at each exposure's water,
+  airmass and BERV into 111 tau Cet frames (6168 traces), and the
+  production per-trace fit was rerun.
+- **Trace level:** R = 0.81 [0.72, 0.88] (r 0.72). Strong orders range
+  0.54-0.94 (order 19 0.80, order 20 0.91). At s = 4, dv4/4 = 1.14 dv1.
+- **Wavelength solution:** its velocity at the order centre moves by
+  0.14 per unit b (0.54 in order 20). The wavelength freedom absorbs part
+  of the error rather than amplifying it.
+- **Chain level (primary):** R = 1.05 [0.91, 1.17], but rms p_inj is
+  0.334 against rms p_lin 0.259 m/s (r 0.79).
+- **Reading:** R is consistent with 1 and excludes 2. "Self-calibration
+  amplifies the telluric response 3-4x" is rejected.
+- Production has no free LSF parameter (the B-star sigma map is fixed).
+
+**4. Data-driven telluric atlas (prototype, tau Cet, 332 frames).**
+
+- **Method.** Production-fit residuals, wobble-lite: a star-frame mean
+  is removed, then each 0.6 km/s observer-frame point is regressed on
+  slant water and airmass. Primary: GPS water (186 frames) with
+  per-BERV-bin intercepts.
+- **Recovers NEID's water lines.**
+
+  | order | kappa all points | kappa unmasked | r |
+  |---|---|---|---|
+  | 9 | 0.90 [0.84, 0.95] | 0.86 [0.79, 0.92] | 0.71 |
+  | 10 | 0.95 [0.88, 1.02] | 0.92 [0.85, 0.99] | 0.69 |
+  | 15 | 0.96 [0.88, 1.03] | 0.89 [0.82, 0.97] | 0.91 |
+  | 16 | 0.96 [0.88, 1.02] | 0.93 [0.86, 1.00] | 0.84 |
+  | 18 | 0.73 [0.69, 0.78] | 0.57 [0.53, 0.61] | 0.93 |
+  | 19 | 0.76 [0.71, 0.82] | 0.54 [0.50, 0.58] | 0.99 |
+  | 20 | 0.90 [0.85, 0.99] | 0.76 [0.71, 0.83] | 0.96 |
+
+  - Single-intercept and all-water versions agree within ~0.1.
+  - Water errors bias kappa low by 10-20% (amendment 3c), so the lines
+    are not stronger than NEID's at the GPS water, and the water scale
+    is right.
+  - The intercept shows no excess static water-like component.
+- **Finds the lines NEID lacks.** In orders 1-2 (5030-5110 A, where
+  NEID's model is zero), 45 of 57 and 32 of 42 of the 4-sigma features
+  fall on SkyCalc water lines (chance 20% and 17%). Against SkyCalc,
+  kappa is 1.03 and 1.02 (r 0.88, 0.71).
+- **Feasibility.**
+  - The per-point noise is 1.3-2.2e-4 per slant mm: a depth of
+    0.8-1.4e-3 at 6 slant mm, against 3-5e-3 for the weak lines that
+    carry the signature in orders 15-20.
+  - A MINERVA telluric atlas at KiwiSpec resolution is achievable from
+    the archive. Adding the other stars and the B-star frames would cut
+    the noise further.
+- **F4, B stars.** Only 62 frames on 11 nights in the existing file.
+  Kappa is 0.49-1.12 in orders 9-20 (median 0.71), with poorly defined
+  CIs. Not 3-4.
+- **Substitution** (prototype orders 9, 10, 15, 16, 18-20; both bases
+  given the same extra convolution).
+  - kappa_b, the slope of b_emp on b_NEID: 0.97-1.09 in orders 18-20 and
+    0.44-0.86 in 9-16. With a 3-sigma threshold (post hoc) it is
+    0.82-1.01 throughout.
+  - The prototype's noise adds bias variance that does not cancel: the
+    combined kappa_b is 0.49 (r 0.13).
+  - So substituting it would not raise the predicted amplitude, and at
+    this noise level it is not yet usable for a combined prediction.
+
+**F3 conjunction rule.**
+- kappa 0.54-0.93 on unmasked points (0.73-0.96 on all points), orders
+  15-20: below 1 and far from 2.5.
+- R = 1.05 [0.91, 1.17].
+- The combo study's machinery slope (added at merge): 0.75 [0.42, 0.94],
+  i.e. at or below 1 (see the combo section below).
+- The rule's strict "~1" (a CI covering 1) is not met by every kappa
+  (they fall below 1), so the rule is formally undetermined. None of the
+  three is at 3-4, so neither line strength nor fitter gain carries the
+  amplitude.
+- Note added at merge: all three are at or below 1. Under the rule as
+  pre-registered (F3), the telluric RV term is A ~ 1 and the excess
+  exposure-level amplitude is not telluric. That is the outside
+  reviewer's favoured hypothesis (real tellurics at A ~ 1 plus static
+  structure that p projects onto by chance, prior 0.50). Scored against
+  the reviewer's written predictions:
+  - per-order A in the masked orders, predicted 0.7-1.8: hit (0.92);
+  - unmasked strong orders, predicted 0.7-1.6: miss, high (1.92), in
+    the reviewer's "partly" band;
+  - injection R, predicted 0.8-1.3: hit (0.81 trace, 1.05 chain);
+  - kappa, predicted 0.7-1.1: hit (0.73-0.96);
+  - same-BERV pairs, predicted uninformative: hit;
+  - chain non-linearity, predicted p(3)/3 r >= 0.9: miss (0.73), although
+    the full-chain profile still rules out non-linearity as the cause;
+  - F5 (from combo), predicted that the water-variable part would not
+    survive: miss (2.3-2.6).
+
+**5. Why ~4x at exposure level: a near-cancelling sum (POST HOC).**
+
+- **The cancellation.** Per order the predictions are large (3-11 m/s
+  rms in orders 9-20). Summed over orders they cancel to ~0.27 m/s, a
+  factor ~30.
+  - Any order-dependent departure of the true response from the model
+    unbalances that sum.
+  - The injection shows this: per-order responses of 0.54-0.94 give an
+    exposure-level injected signature ~1.3x the linear one (r 0.79).
+- **Test: p_A = chain(v + A_o b_net).** A_o is the per-order response
+  measured at chunk level, which does not use the exposure residuals.
+  - p_A has rms 0.43-0.45 m/s (p_net: 0.30).
+  - At A = 1 it explains 18-19% of the excess variance (1.82 to 1.64
+    m/s), against ~8% for p_net at A = 1.
+  - Fitted, A = 2.24 [1.26, 3.31] (group A_o) or 2.30 [1.27, 3.26] (per
+    order).
+  - About half of the 4x is accounted for. The A_o are noisy and the
+    construction is post hoc.
+
+**Verdict.**
+- **Telluric, not a generic airmass error.**
+  - At order level, each order's residuals follow its own telluric
+    prediction. Order-permutation placebos sit at 0, the BERV-reversed
+    control near 0, and the water-only part has the predicted amplitude
+    in all three stars (1.18 +- 0.14).
+  - The atlas prototype recovers NEID's water lines in MINERVA's own
+    spectra with kappa 0.73-0.96 (all points).
+  - A generic airmass error does none of this.
+- **Amplitude ~1, not ~4.**
+  - Per order, A_chunk = 1.11 +- 0.09 combined.
+  - The production fitter does not amplify (R = 1.05).
+  - The lines are not stronger than NEID's at the GPS water (kappa <= 1).
+- **Why 4x at exposure level.** The exposure-level signature is a
+  ~30x-cancelling sum of per-order errors. Its fitted amplitude depends
+  on how that cancellation is unbalanced:
+  - by order-dependent responses (masked orders below 1, unmasked strong
+    orders above 1; the injection shows the same kind of imbalance);
+  - by structure common to all orders, projected onto p partly by
+    chance.
+  - Rebuilding p with the measured per-order responses halves the excess
+    amplitude.
+  - The iodine atlas changes the exposure-level A (3.7, 2.6, 2.2) and
+    leaves A_chunk ~1.
+- **Consequence.** tau Cet's telluric RV term is better estimated by p_A
+  at A = 1 (~0.43 m/s nightly rms, ~18% of the excess variance) than by
+  3.7 p (0.9 m/s). The rest of the exposure-level fit is not established
+  as telluric.
+- **Production.** Correct tellurics per order: the mask plus a weak-line
+  model at A = 1, preferably from a MINERVA-built atlas, which also
+  covers 5030-5110 A. Do not apply a fitted A to the exposure-level
+  signature.
+
+Code: specfast `scripts/tellmf_placebo.py`, plus a `load_inputs` refactor
+of `scripts/tellmf_sim.py`. Test bed `tellmf3_*.py` (f826c5b). Results:
+`work/results/tellmf3/`:
+- `chunks.out`, `expo_fit.log`, `inject.out`, `pA.out`;
+- `atlas.out`, `atlas_bstar.out`, `subst.json`.
+
+Ledger rows `tm3_*`.
+
 ## 2026-11-29: Iodine atlas swap and a learned observer-frame correction (testbed branch iodine2)
 
 Chain: frozen v5, x2-0.4, NEID template (tau Cet), DSST (sigma Dra).

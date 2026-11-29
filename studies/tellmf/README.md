@@ -377,3 +377,381 @@ fixed script fits ln S - ln D = k tau, so absorption gives k > 0.
 - **T4:** cross-fitted, tau Cet's ML excess goes from 1.82 to 1.58
   (d = -0.24 [-0.45, +0.06]). A production model needs the mask kept, or
   per-exposure water better than 20%.
+
+## Addendum 3 (2026-11-29, specfast and test-bed branches tellmf3): chunk-level matched filter, injection into real frames, data-driven telluric atlas
+
+Written before any of the quantities below were computed. Looked at so far:
+the per-order rms of the existing tellmf2 predictions (b_net, tau Cet:
+~0 in orders 1-4, 12, 22-23; 0.1-0.4 m/s in 5-8, 11, 13-14, 21; 1.8-2.4
+in 9, 10, 17; 4.5-11.5 in 15, 16, 18-20); one test refit of one tau Cet
+frame with the production per-trace fitter, without injection (it
+reproduces the production per-trace table to a median 0.02 m/s). No chunk
+residual has been regressed on a prediction, nothing has been injected,
+and no atlas residual has been looked at. Statistics, CIs (7-day blocks
+headline) and water are those of the main pre-registration and addendum 2
+unless stated. Signatures use b_net (addendum 2, T1) for each star, with
+b_full as secondary.
+
+### C. Chunk-level matched filter (tellurics vs a generic airmass error)
+
+- **Chunk.** Production's fitting unit is one telescope trace x one order
+  (92 per exposure). No finer unit exists in the per-trace fits, so a
+  chunk here is that unit, as in the chunks study (FINDINGS 2026-11-28).
+- **Response.** For each star, the chunk residual r_ic about the exposure
+  RV: the residual of the frozen chain's level-1 joint fit
+  (v_ic = E_i + O[c, era] + r_ic), with the chain's weights
+  sig_ic = sqrt(beta^2 e_ic^2 + s^2), on the rows the fit keeps
+  (chunks_common.chunk_rows). Nightly per-chunk means x_cn with errors
+  E_cn.
+- **Prediction.** The per-order prediction b (b_net; identical for the
+  four traces of an order) is added to every trace's velocity and the
+  same level-1 joint fit is rerun. q_ic = r_ic(v + b) - r_ic(v), on the
+  rows kept in both; nightly means q_cn with the same weights. This
+  removes from b exactly what the chain removes from the data (exposure
+  RV, chunk-era offsets). Linearity check: the same with 10 b, divided
+  by 10.
+- **Fit.** x_cn = A_chunk q_cn + e_cn, Var(e_cn) = E_cn^2 + tau_c^2, with
+  tau_c each chunk's ML excess of x_cn about zero (computed on the
+  unperturbed residuals, before any fit to q). Weighted least squares, no
+  intercept (the chunk-era offsets are already removed). CIs: 1000 7-day
+  block bootstraps of nights (all chunks of a night move together).
+- **A by telluric strength.** Orders ranked by the rms of q_cn over
+  nights and traces: weak (the 8 lowest), middle (the next 8), strong
+  (the top 7). A_chunk in each bin. For the weak bin, also the ML excess
+  of x_cn, compared with the strong bin.
+- **Placebo 1 (order permutation).** The prediction is permuted between
+  orders: q'_{t,o} = q_{t,pi(o)}, the same pi for all four traces,
+  1000 random non-identity permutations. This keeps the BERV, airmass and
+  water time pattern of every prediction and breaks only its link to the
+  order's own telluric lines. Reported: the placebo median and 95% range
+  of A, and p = fraction of placebo A >= the real A_chunk. The requested
+  "shuffle between chunks within an order" is degenerate here (the four
+  traces of an order share one prediction), so it is replaced by this
+  one.
+- **Placebo 2 (strong orders only).** As 1, permuting only among the 7
+  strong orders (all 5039 non-identity permutations); weak and middle
+  orders keep their own prediction.
+- **Specificity fit.** x_cn = A q_cn + a_o (X_n - <X>) + b_o (W_n X_n -
+  <W X>), with per-order free responses a_o, b_o to the nightly airmass
+  and slant water (same for the four traces of an order). These absorb
+  any order-dependent linear response to airmass and water, including the
+  part of the telluric error at fixed BERV. A then rests on the BERV
+  (line-crossing) structure of each order's prediction, which a generic
+  airmass error does not have. Reported: A and its CI.
+- **Stars.** tau Cet first (primary), then sigma Dra, then HD 122064 (GPS
+  water only, as addendum 2). For sigma Dra and HD 122064 the chunk
+  residuals come from each star's own level-1 fit (as in the chunks
+  study).
+- **Reading.**
+  - *Tellurics at chunk level:* the 7-day CI of A_chunk excludes 0 AND
+    A_chunk exceeds the 97.5th percentile of placebo 1.
+  - *Telluric amplitude carried by the chunks:* in addition, the CI of
+    A_chunk overlaps the star's exposure-level CI of A (addendum 2). A
+    chunk-level response that is consistent with 1 but not with the
+    exposure-level A means that the chunks carry the tellurics at the
+    model's strength, and that the extra exposure-level amplitude comes
+    from a part that is common to all chunks (which r_ic removes), not
+    from per-order telluric errors.
+  - *Generic airmass error:* no chunk-level detection, or a detection
+    that fails placebo 1, or one that the specificity fit removes (its
+    CI includes 0 while the plain fit's does not).
+
+### I. Amplitude by injection into real frames
+
+- **Frames.** 96 tau Cet frames of the frozen series with finite primary
+  water, chosen by BERV rank (every k-th frame of the series sorted by
+  BERV, k = floor(N / 96), starting at k / 2), all four traces.
+- **Injection.** Flux x T_s and inverse variance / T_s with
+  T_s = exp(-s (W X tau_w + X tau_d)) (NEID slant basis, primary water,
+  the exposure's airmass), convolved with the 1.10 km/s Gaussian that
+  brings the basis to R ~ 80,000 (as in tellmf_sim), evaluated on each
+  trace's pipeline wavelengths after preshift. Scales s = 0, 1, 3. The
+  frame already carries its own tellurics; the injection adds to them.
+- **Fitter.** The production per-trace fit unchanged (run_lsfillum
+  level "base", as the frozen chain's per-trace table: quadratic
+  wavelength, iodine strength, 3-term continuum and velocity free; LSF
+  fixed to the B-star sigma map; D(p); production telluric mask; DSST
+  template). Production has no free LSF parameter, so the "LSF freedom"
+  part of the hypothesis cannot act in production; the wavelength
+  freedom can.
+- **Measured response.** dv_s = v(s) - v(0) per trace (m/s), on traces
+  that pass production's gate at both scales.
+- **Linear prediction for the same injection.** s x b_full of the
+  tellmf prediction (NEID truth and template, pred_tau_tmpl.npz) for that
+  exposure and order.
+- **Response ratios** (primary s = 1):
+  - *trace level:* R_tr = sum(dv b) / sum(b^2) over traces, per order and
+    over all orders;
+  - *chain level (primary):* dv_1 is added to these frames' traces
+    (nothing elsewhere) and the frozen chain rerun, giving p_inj per
+    exposure; the same with b_full gives p_lin. R = weighted slope
+    through the origin of p_inj on p_lin over the 96 exposures;
+  - CIs from 1000 bootstraps of exposures;
+  - linearity from s = 3 (R_3 = slope of dv_3 / 3 on dv_1).
+- **Parameter coupling.** Changes of the wavelength coefficients and of
+  the iodine strength with s, expressed as the velocity of the wavelength
+  solution at the order centre, regressed on b like dv.
+- **Reading.** R in [2, 5] supports "the production fit amplifies weak
+  tellurics" as the source of A ~ 3.7. R consistent with 1 (CI includes
+  1, excludes 2) rejects it: then the linearised model predicts the
+  production response correctly, and A ~ 3.7 is not a fitter effect.
+
+### T. Data-driven telluric atlas (feasibility prototype)
+
+- **Data.** Residuals rho = obs / model - 1 of the production fit (s = 0)
+  of orders 1-4 (4990-5200 A, where NEID's model is zero and SkyCalc has
+  weak water), 9, 10, 15, 16 and 18-20, all four traces, all tau Cet
+  frames of the frozen series with finite primary water. Traces failing
+  production's gate are dropped.
+- **Model ("wobble-lite"), per order, on a common log-lambda grid of
+  0.6 km/s in the observer frame (fitted wavelengths):**
+  1. Star term: rho is shifted to the star's frame by each exposure's
+     BERV and its weighted mean (a stellar residual spectrum) is
+     subtracted.
+  2. Observer-frame regression per grid point:
+     rho_j = a + beta_w (W_j X_j - <W X>) + beta_d (X_j - <X>) + e_j,
+     weights 1 / (e_j^2 + s^2) with s the per-point robust scatter and
+     two passes of 5-sigma clipping.
+  3. Steps 1-2 are iterated twice. The intercept a absorbs everything
+     fixed in the observer frame (iodine mismatch, fixed-pattern
+     features).
+  The empirical water optical depth per slant mm is tau_w,emp = -beta_w.
+- **Comparison with NEID.** tau_w,NEID is the slant basis convolved as
+  for the injection. Per order:
+  - kappa = weighted slope through the origin of tau_w,emp on
+    tau_w,NEID, over all grid points (masked pixels included) and,
+    separately, over the unmasked ones;
+  - the correlation r;
+  - CIs from 200 7-day block bootstraps of nights;
+  - a check on the GPS-water exposures only.
+- **Extra lines.** In orders 1-4: features with tau_w,emp > 4 sigma
+  (per-point bootstrap sigma), and their match (within 2 km/s) to the
+  SkyCalc water lines (tellmf2 skycalc_basis.npz), against the matches
+  expected by chance at random positions.
+- **Feasibility.** The per-point 1-sigma noise of tau_w,emp, as a line
+  depth at 5 mm zenith water and airmass 1.2, against the depths of the
+  weak lines that drive the signature.
+- **Substitution.** For the prototype orders, the linearised biases are
+  recomputed (tellmf_sim, --only-orders) with tau_w,emp in place of the
+  NEID water basis; both bases get the same extra convolution.
+  kappa_b = slope of b_emp on b_NEID over exposures, per order, and the
+  implied change of A on those orders (A / kappa_b).
+- **Reading.** kappa ~ 1 means NEID's lines have MINERVA's strength at
+  the GPS water (no line-strength or water-scale explanation for A).
+  kappa ~ 3-4 would place the amplitude in the lines or the water scale.
+  The atlas is "achievable" if its per-point noise is below the depth of
+  the lines that carry most of the predicted signature (orders 15-20).
+
+Prior art (for the write-up): wobble (Bedell et al. 2019; star and
+tellurics as separate linear components in ln flux, with tellurics
+scaling with airmass); SELENITE (Leet et al. 2019; an empirical telluric
+model built by regressing hot-star spectra on water and airmass); the
+APERO pipeline and the LBL method (Cook et al. 2022; Artigau et al.
+2022: a TAPAS pre-cleaning followed by an empirical residual model
+learned from hot stars, and per-line weighting).
+
+Ledger rows prefixed `tm3_`. Results in `work/results/tellmf3/`.
+
+### Amendment 3a (2026-11-29, before any injection or fit)
+
+The frame rule in I, read literally (every 3rd of the 332 BERV-sorted
+frames, stopped at 96), covers only BERV -27.8 to -3.7 km/s. The intent
+was to span the whole BERV range, so all 111 frames of the every-3rd rule
+are used (BERV -27.8 to +26.8 km/s). The atlas (T) uses the other 221 frames plus
+these 111 (s = 0 fits).
+
+### Amendment 3b (2026-11-29, after an outside review; before any of these quantities, any chunk-level fit or any injection result)
+
+Additions and changes. Already run when this was written: the chunk-table
+builds had been started (no fit to q) and the refits had restarted with
+the new scales (no result read). One frozen-chain level-1 run of tau Cet
+takes ~260 s, which sets what can go through the full chain.
+
+1. **Per-order matched filter (first, cheap).** C's fit with b_full in
+   place of b_net (q_full: the order-relative residuals of the chain's
+   level 1 against the per-order predictions). Reported: A over all
+   orders, and A for orders 18-20 together and for each of them. Order
+   19's prediction is ~11 m/s rms, ~40x the combined signature, so
+   A ~ 3.7 there means ~40 m/s of water-correlated order-relative signal.
+   Reading: A_order(18-20) consistent with the exposure-level A (~3.7)
+   and excluding 1 supports tellurics carrying the amplitude; A_order
+   consistent with 1 and excluding ~3 means the combined A = 3.7 is not
+   telluric.
+2. **Null distribution for the exposure-level A (tau Cet).**
+   - *Spectral placebos* (`scripts/tellmf_placebo.py`): the telluric
+     spectrum moved with the static mask moved too. 140 shifts (70 of
+     -100 to -5 km/s and 70 of +5 to +100 km/s, evenly spaced) and 60
+     line-position shuffles (1 A blocks permuted within each order, mask
+     with them). Each gives a per-order b like b_full.
+   - *Chain for the placebos:* 200 full chain runs would take ~15 h, so
+     the placebos (and, for like-for-like, the real b_full) go through
+     the chain's linear operator. That is level 1 with the unperturbed
+     fit's kept rows and (beta, s) fixed, giving exposure RVs. The
+     zero-point step is either omitted or replaced by subtracting the
+     weighted mean per zero-point era. The choice is the one that better
+     reproduces the full-chain p_obs for the real b_full (correlation),
+     made before any placebo A is computed.
+   - *Fit:* the primary nightly ML fit of A, on the production residual
+     series. Reported: the real A (linear operator), the placebo mean,
+     sd and 95% range, and the rank of the real A. The placebo sd is
+     compared with the 7-day-block bootstrap sd.
+   - *Bootstraps:* season blocks (seasons separated by > 60 d gaps) and
+     BERV blocks (nights grouped in 4 km/s bins of nightly BERV, the
+     bins resampled), 2000 each, for the published primary fit (p_net,
+     full chain).
+   - The earlier +-15 km/s placebos did not move the mask, so they were
+     not like-for-like.
+3. **Non-linearity of the chain.** The full chain with 3 b_net and
+   10 b_net (tau Cet). Reported: r and slope of p(3)/3 and p(10)/10
+   against p(1), the A refitted on each, and the linear-operator p
+   against the full-chain p.
+4. **Injection scales.** I uses s = 0, 1 and 4 (4 replaces 3, close to
+   the data's A). Linearity is R_4 = slope of dv_4 / 4 on dv_1.
+5. **Water-only test (same-BERV night pairs).** Nightly residuals and
+   signatures of tau Cet (primary series, p_net and p_obs). Nights are
+   sorted by BERV and paired greedily with their nearest unpaired
+   neighbour within |dBERV| < 0.5 km/s (disjoint pairs). Fit
+   dx = A dp + e, Var(e) = E_i^2 + E_j^2 + 2 s^2, with s the series' ML
+   excess; CI from 2000 bootstraps of pairs. Static structure (anything
+   fixed in the star or observer frame at a given BERV) cancels in each
+   pair, so A here rests on water and airmass differences only.
+6. **Common error vector.** When A is compared between variants (iodine
+   atlases, b_net vs b_full, linear vs full chain), each fit is repeated
+   with one error vector: the production series' nightly errors on the
+   nights common to the variants (exposure level), and the production
+   chunk table's sig and tau_c, matched by (frame, trace, order) (chunk
+   level). Both versions are reported.
+7. **Iodine atlas variants (C and item 1).** The iodine2 study's tau Cet
+   per-trace refits with the telluric-free NEID template are fitted as
+   well: the NIST atlas (`eval_tc/vtab/base`) and I2_0.1
+   (`eval_tc/vtab/aI201`). Both use the b_full prediction, since the NEID
+   template carries no tellurics. Their exposure-level A (the
+   coordinator reports 3.3 and 2.0) is set beside the chunk-level A of
+   the same series.
+
+### Amendment 3c (2026-11-29, after an adversarial reviewer's design critique and predictions; before any result of addendum 3 is computed)
+
+When this was written, no A, kappa, R or placebo had been computed. The
+chunk tables (residuals and predictions, no fit) of tau Cet were built,
+and the refits were running. The reviewer's predictions are filed
+separately and are not used here except as listed below.
+
+1. **F1: per-order water-only test (run first).**
+   - *Prediction:* d = b_full(W, X) - b_full(W_med, X) for each exposure
+     and order. That is the water-variable part at the exposure's own
+     BERV and airmass, from the existing median-water sims (tellmf
+     pred_median for tau Cet; tellmf2 pred_*_med for sigma Dra and
+     HD 122064). It goes through the level-1 residual operator as in C,
+     giving q_w.
+   - *Fit:* x_cn = A_w q_w,cn + delta_{o, k(n)} + e_cn, with free offsets
+     delta for each order (shared by its four traces) and each 2 km/s bin
+     k of nightly BERV, and errors as in C. The offsets absorb everything
+     static at a given BERV.
+   - *Water:* GPS only is primary (spectral water comes from the same
+     spectra), with primary water as secondary.
+   - *Reported:* A_w for all orders, for group M (18-20, the masked
+     orders), for group U (9, 10, 15, 16, 17), and per order. CIs from
+     7-day, season and BERV (4 km/s) block bootstraps.
+   - *Reading:* ~3.7 means strong tellurics; ~1 means tellurics at model
+     strength (plus static structure elsewhere); ~0 means an atlas
+     defect, static structure or coincidence; 1.5-2.5 with a CI covering
+     both means "partly, undetermined".
+2. **Per-order filter (3b.1 and C).**
+   - Groups M (18-20) and U (9, 10, 15-17) have equal standing, each with
+     its own A and CIs (7-day, season and BERV blocks). The all-order A
+     is dominated by order 19 and is secondary.
+   - Reading for A_order in 1.5-2.5 with a CI covering 1 or 3.7: "partly,
+     undetermined".
+   - C's "specificity fit" is renamed the *airmass/water-absorbed fit*.
+     It leaves A resting on the BERV line-crossing structure, which is
+     also where static structure lives, so it is not a specificity test
+     and is reported as descriptive only.
+3. **Placebos (3b.2).**
+   - Placebos are ranked on the variance explained f, not on A.
+   - Reported: the effective number of independent placebos,
+     N_eff = (sum lambda)^2 / sum lambda^2 over the eigenvalues of the
+     correlation matrix of the placebos' nightly signatures (expected
+     ~50-60), and the smallest attainable p-value, 1 / N_eff.
+   - The placebos calibrate significance. They do not discriminate
+     between causes.
+   - *Pass mark for the linear operator:* r >= 0.95 with the full-chain
+     p_obs and slope within 10% of 1. If neither zero-point variant
+     passes, the placebo null is reported as not like-for-like with the
+     published A.
+4. **F2: profile of A through the full chain.** The perturbation in 3b.3
+   is added to data that already contain the effect. So the chain is
+   also run on v - k b_net for k = 0, 1, 2, 3, 4, 5 (tau Cet, production
+   series). Reported: the ML nightly excess against k, and the k at its
+   minimum (a parabola through the three lowest points).
+5. **F3: conjunction rule (fixed now).** The telluric RV term is taken to
+   be A = 1, and the rest of the matched-filter amplitude to be something
+   else, if all three hold:
+   - kappa ~ 1 (GPS-only, unmasked points, orders 15-20 combined: CI
+     includes 1 and excludes 2.5);
+   - the injection ratio R ~ 1 (chain level: CI includes 1 and excludes
+     2);
+   - the combo study's A2 machinery slope ~ 1 (as that study reports;
+     quoted, not computed here).
+   If any one of the three is at 3-4 (CI excluding 2), tellurics carry
+   the amplitude. Otherwise the rule is undetermined.
+6. **F4: kappa from B-star iodine frames.** The atlas regression of T
+   (observer-frame part, no star term) on the B-star production
+   residuals (`results/bstar_resid_pass1.npz`). Water: GPS AZAM/P014
+   scaled to the site, matched as in amendment 1 (GPS only). Reported:
+   kappa per prototype order present in that file, with a night-block
+   bootstrap CI.
+7. **F6: BERV-reversed control (order level).** The tau Cet prediction is
+   recomputed with each exposure's BERV negated (water and airmass kept),
+   through tellmf_sim and the level-1 residual operator. C's fit and F1
+   are then applied to it. Expected ~0 under every hypothesis; it checks
+   the order-level null.
+8. **Empirical atlas (T).**
+   - Primary: the GPS-only exposures.
+   - The observer-frame regression replaces the single intercept with
+     per-BERV-bin intercepts (4 km/s bins), so that stellar structure
+     correlated with season, and therefore with water, cannot leak into
+     beta_w.
+   - The single-intercept and all-water versions are secondary.
+   - Errors in W bias kappa low by ~10-20%; this is noted when reading
+     kappa.
+
+Results already in hand when this was written: none.
+
+### Outcome of addendum 3 (added after the run; see FINDINGS 2026-11-29, round 3, draft)
+
+- **C and 3b.1 (chunk and order level, b_net):**
+  - A_chunk is 1.03 [0.77, 1.27] for tau Cet, 1.03 [0.69, 1.34] for
+    sigma Dra and 1.33 [0.97, 1.62] for HD 122064; combined
+    1.11 +- 0.09.
+  - Placebo 1 sits at 0 for every star, and the real A exceeds all 1000
+    permutations.
+  - Groups: M (18-20) 0.92 +- 0.11 combined; U (9, 10, 15-17)
+    1.92 +- 0.11.
+- **F1 (water only, GPS water):** 1.21, 1.25 and 0.86; combined
+  1.18 +- 0.14.
+- **F6 (BERV reversed):** 0.15 [-0.04, 0.36].
+- **Iodine variants:** A_chunk is 1.09 (NIST) and 0.85 (I2_0.1); the
+  exposure-level A on the same series is 2.56 and 2.17.
+- **3b.2 (spectral placebos, mask moved; the linear operator passes the
+  pass mark):**
+  - The real A is 4.19 against placebos at -0.13 +- 0.89; none reaches
+    the real value.
+  - Ranked on f: real 0.348, placebo 97.5th percentile 0.148.
+  - N_eff = 8.9.
+  - Bootstraps of the published 3.32: season [2.32, 4.26], BERV
+    [1.36, 4.69].
+- **3b.3 and F2:** the full chain is non-linear (p(3)/3 r 0.73, p(10)/10
+  r 0.65). The F2 profile is still falling at k = 5.
+- **3b.5:** same-BERV pairs give -0.55 [-3.83, 4.03] (uninformative).
+- **I:** R is 0.81 [0.72, 0.88] at trace level and 1.05 [0.91, 1.17] at
+  chain level. No amplification.
+- **T:**
+  - GPS-only kappa is 0.73-0.96 in orders 9-20 (unmasked 0.54-0.93).
+  - SkyCalc water lines are detected where NEID's model is zero (orders
+    1-2, kappa vs SkyCalc 1.0).
+  - Substitution does not raise A.
+- **F4:** B-star kappa is 0.49-1.12 (62 frames, 11 nights).
+- **F3:** formally undetermined (kappa below 1, combo slope not
+  available here), but nothing is at 3-4.
+- **Post hoc:** p_A built with the measured per-order responses gives
+  A = 2.2-2.3, CI down to 1.3.
