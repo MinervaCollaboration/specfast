@@ -4807,6 +4807,165 @@ Brewer+2016; nearest grid point).
 
 About 17 m/s remains unexplained. It is achromatic and per star-visit.
 
+## 2026-11-29: NRES faint-star excess and the chromatic hour-angle term (branch nres4)
+
+The nres2 entry found TESS hosts at V 9-10 (S/N ~23) with 55-90 m/s of scatter, 4-6x their photon
+limit. The nres3 entry found a chromatic hour-angle term at ELP and CPT. This entry tests the
+suspected causes of both, with held-out tests and placebos. All CIs come from a 7-day night-block
+bootstrap (500 resamples unless stated). "Held out" means fitted on half the stars and scored on
+the other half.
+
+**Who did what to the pixels.**
+- *BANZAI-NRES (LCO), in every archive product used here:* overscan, bias, dark and gain on the 2-D
+  frame (`e92-2d`), and the 1-D extraction (`e92-1d`) with the master lamp flat's weights.
+  - Its source shows that `BackgroundSubtractor` is switched off. So the 1-D flux keeps the
+    interorder (scattered) light as an additive pedestal.
+  - There is no cosmic-ray rejection.
+  - With a high-S/N flat the weights are nearly uniform across the 11-row trace, so it behaves
+    like a box extraction.
+- *Ours:*
+  - E1+E2 wavelengths, template inference and RVs, as before.
+  - New here (`specfast.converters.nres2d`, with tests): from the `e92-2d` image and the master
+    flat, trace centres; a smooth interorder background from pixels > 7 px from every fibre centre;
+    extraction of the unlit science fibre (mirrored about the ThAr fibre); and Horne optimal
+    extraction with cosmic-ray clipping.
+  - Our re-implementation of BANZAI's weighted sum reproduces the archive 1-D flux to < 1e-4.
+- *Frames:* 273 `e92-2d` frames plus their 79 master flats were streamed and deleted after
+  extraction (about 16 GB transferred; < 0.2 GB on disk at any time). They cover every TESS-host
+  frame with an E1+E2 RV and three bright controls (HD 4628, HD 146233, HD 9562).
+
+**The faint sample.**
+- 13 TESS hosts with published orbits subtracted and quiet-sample zero-points.
+- TOI-1355, TOI-1670 and TOI-5126 fail catastrophically (robust scatter > 300 m/s). They are kept
+  separate ("cat").
+- The other 10 hosts ("core") have 107 exposures (E1+E2, 6 sweeps): rms 146.7 m/s, robust
+  47.3 m/s, photon 14.3 m/s. The bright per-exposure floor is 27.1 m/s, so ~31 m/s is expected.
+- **The excess is concentrated in a few stars.**
+  - Five stars are at expectation: HD 15337 34, HD 23472 29, TOI-1431 20, TOI-2076 22 and TOI-561
+    47 m/s, against 28-38 expected.
+  - The rest: TOI-1842 has one 1.3 km/s frame and a CPT-TLV offset. TOI-677 (an F star) has
+    same-night pairs that differ by 100-400 m/s. TOI-836 has nightly offsets of +-150 m/s that
+    repeat within the night. TOI-260 and TOI-784 are worse at CPT in 2021.
+- **The pipeline at low S/N is not the cause.** The three bright controls were degraded to
+  per-pixel S/N 19 with a 30% pedestal and matching noise. Their robust scatter goes from 19.9 to
+  22.6 m/s (+2.6 [-4.4, +6.8]); the rms goes from 20.3 to 33.2 (outliers). Faint-core robust scatter
+  is 40-43 m/s on the same chain, which leaves ~35 m/s of robust star- and frame-specific excess.
+
+### Task A: suspects for the faint-star excess
+
+| suspect | direct measurement | RV test | verdict |
+|---|---|---|---|
+| ThAr leakage into the science trace | unlit-fibre/ThAr high-pass regression, 273 frames: k = 6.6e-6 +- 1.9e-6 (per site -3.4e-5 to +1.5e-5); 2-D wing of bright ThAr lines at the unlit-fibre distance 3.4e-5 of peak | injected k x ThAr into each frame (solar-twin model at the frame's velocity): rms pull 0.03 m/s at 1e-5, 0.26 m/s (max 1.8) at 1e-4. ThAr amplitude vs residual: Spearman -0.09; held-out fit worse (-5.6 m/s). Masking +-3 px around strong ThAr lines: robust +3.4 [-7.5, +13.0] | **rejected** (< 1 m/s) |
+| sky / Moon / twilight | NRES has no sky fibre. The unlit science fibre is not on sky (OBJECTS = none) and is ~0 after background subtraction. Sky was modelled instead: KS91 moonlight + twilight + per-site dark sky (r = 0.78 with the WMS sky meter), 2.6" fibre, solar-spectrum injection pull curve (max 2.6 km/s per unit flux ratio at dv ~ 4-5 km/s) | predicted sky/star flux ratio median 1e-4 (LSC, TLV) to 6e-4 (ELP); predicted pull max 1.6 m/s. Physical model applied with coefficient 1: mean r^2 changes by -1.7 [-9.2, +6.1] m^2/s^2 against an excess variance of ~2e4. Held-out free coefficient -2.2 m/s. Bright-moon frames (moon up, > 50% lit, < 60 deg away) are not worse (rms 29). ELP is not the brightest site in the WMS data (TLV is) | **rejected** |
+| interorder background (pedestal) | BANZAI does not subtract it. Median 2.1 e-/px (up to 42); share of the 1-D flux median 4% (faint frames 6.6%, 90th percentile 23%, up to 47% at CPT in 2021-22). Faint residual magnitude correlates with it (Spearman +0.28; within star +0.19) | BANZAI-1D minus our background (same weights), faint core: rms +4.4 [-6.7, +16.3], robust -1.9 [-11.1, +5.2]; bright control 0.0 [-0.3, +0.3] | **present, but subtracting it does not reduce the scatter** |
+| cosmic rays (not rejected by BANZAI) | ~400 CR-affected pixels per faint frame (130 bright); count does not track the residual (within-star Spearman -0.17) | high-pedestal frames (share >= 0.1, CPT 2021-22; 20 frames, 4 stars, a post-hoc subset): BANZAI 117 m/s, our extraction with CR clipping 69, the same without clipping 108 | **plausible for the CPT 2021-22 frames only**; not network-wide |
+| extraction weights | our optimal extraction is biased by the frame's trace offset dy against the flat (sd 0.01-0.13 px, largest at LSC) times the line tilt: -819 m/s per px from HD 4628, -400 to -800 in every star where dy varies. BANZAI's near-box weights are immune (residual vs dy <= 3 m/s) | optimal, uncorrected: faint core robust +29.4 [+19.7, +50.0], HD 4628 15.5 -> 104.7 m/s. Corrected with the HD 4628 slope (held out by star class): faint core rms 61.9 -> 54.7 (-7.2 [-23.8, +9.5]), robust 39.7 -> 52.0; high-pedestal frames -40.4 [-68.3, -11.3] | **optimal extraction needs a tilt model**; no robust gain overall |
+
+- **How much each explains.** The robust excess is ~35 m/s.
+  - ThAr: ~0. Sky: ~0.
+  - Background subtraction: at most ~11% of the robust excess variance (-1.9 m/s robust; CI
+    includes 0).
+  - Cosmic rays plus background, through our extraction: about half of the excess in the CPT
+    2021-22 high-pedestal frames. That subset was chosen after looking at the data, so it needs
+    confirmation.
+  - The rest (TOI-677, TOI-836, TOI-1842's site offset, the three catastrophic stars) is star- or
+    night-specific and untouched by any suspect.
+- **Blue down-weighting** (the Task B correction) does not help faint stars: red-only rms +8.7
+  [-10.2, +21.9], robust -0.6.
+- **New faint scatter after fixes.** No fix gives a robust network-wide gain. The best are the
+  background-subtracted BANZAI flux (faint core robust 40.8 m/s against 42.6) and the tilt-corrected
+  own extraction (rms 54.7 against 61.9, CI includes 0).
+- **TOI implication.** This counts open TFOPWG PC/APC candidates with NRES archive data, strict
+  target match, >= 4 exposures and a catalogue-predicted K, scored by K / sigma_K >= 3.
+  sigma per exposure = 27 m/s floor (+) 356/SNR(Tmag) (+) excess X. The counts are 29 at X = 0,
+  21 at X = 35 (the robust excess), 17 at X = 50, 6 at X = 100 and 0 at X = 143 (the rms excess).
+  So what decides the TOI yield is outlier-robust estimation (and dropping the few failing stars
+  and frames), not a calibration fix found here.
+
+### Task B: the chromatic hour-angle term
+
+- **Ruled out a priori: spectrograph flexure.** Each NRES spectrograph sits on a fixed bench and
+  does not move. Only the telescope-side feed moves.
+- **Mount and optics.** The LCO 1-m mounts are equatorial: `ROTMODE = FIXED`, and `ROTSKYPA` is
+  constant within each configuration. The guider is unfiltered (`air`). No ADC keyword appears in
+  the archived headers, so no ADC state is logged and no split was possible.
+- **Most of the chromatic index is calibration.** Blue-minus-red per exposure has an rms of 71 m/s
+  with star means only. Era-cell offsets (they differ by up to ~230 m/s between units and eras) take
+  it to 20.9 m/s per visit. All tests below use the era-centred index.
+- **The term is real at CPT and ELP.**
+  - Spearman of signed HA with the chromatic visit index: CPT +0.61, ELP +0.34 (placebo 95%
+    < 0.29); LSC +0.01, TLV +0.18.
+  - Stars seen on both sides of the meridian give a west-minus-east RV offset of median +28 m/s at
+    ELP (5 stars), +10 at CPT (6), -4 at LSC (12) and -1 at TLV (16).
+- **Hour angle, BERV and parallactic angle are tangled.** Within star, corr(HA, BERV) = -0.68, and
+  for these stars rd sin q tracks HA (Spearman +0.98). Within-star joint fits per site:
+  - CPT: BERV -0.46 +- 0.18 m/s per km/s (t -2.6), HA +1.6 +- 1.4 m/s/h.
+  - ELP: HA +5.25 +- 1.04 m/s/h (t 5.1), BERV +0.45 +- 0.18.
+  - LSC: nothing. TLV: HA t 1.9.
+- **Held-out comparisons on the chromatic visit index** (2-fold over stars x 50, per site; no-term
+  20.89 m/s; placebos permute the regressors within site):
+
+  | model | held out | placebo |
+  |---|---|---|
+  | BERV (within star) | 20.90 | 21.65 |
+  | linear HA | 20.59 | 21.57 |
+  | DAR, rd (sin q, cos q), blue-red refraction difference | 21.07 | 22.13 |
+  | tanZ (symmetric) | 21.61 | 21.71 |
+  | BERV + HA | 20.98 | 22.13 |
+  | BERV + DAR | 21.45 | 22.81 |
+  | flux colour (continuum slope) | 21.82 | 21.57 |
+  | sky (WMS + Moon + twilight) | 22.75 | 22.52 |
+  | ThAr amplitude | 21.67 | 21.61 |
+
+- **Feed offset x DAR, the joint vector model.**
+  - Fitted on per-exposure, per-block chromatic velocities (exposure mean removed, star x block and
+    era-cell x block centred). The image offset is a pointing-dependent feed offset F(HA[, Dec])
+    plus DAR(lambda, z, q). The chromatic RV is g.D + 2 F^T K D (+ D^T K D), so the cross terms
+    are h_i D_j with h = (1, sin HA, cos HA).
+  - Held-out chromatic visit rms (2-fold x 20; no-term 21.37): tanZ 21.40, HA 21.35, BERV 21.33,
+    BERV+HA 21.39, DAR-linear 21.24 (placebo 21.49), joint 22.81 (placebo 21.67), joint+BERV 23.13,
+    joint+Dec 23.91, joint+quadratic 23.78.
+  - In-sample dBIC (n = visits) is +22 to +196 for every term.
+  - The fitted cross-term magnitudes overlap between sites (bootstrap over exposures): ELP 57
+    [34, 94], LSC 27 [15, 107], TLV 13 [11, 90] m/s per arcsec; CPT is degenerate (constant and
+    cos HA collinear). So ELP and CPT show no distinct feed offset.
+- **Implied scrambling gain.**
+  - Without scrambling, a shift of one fibre diameter (2.6") moves the line by about one resolution
+    element (5.66 km/s), i.e. ~2.2 km/s per arcsec.
+  - Linear DAR fitted to the chromatic index gives 45 +- 18 m/s per arcsec at CPT and 27 +- 8 at ELP,
+    i.e. gains of ~50 and ~80 (2-sigma lower bounds 27 and 50). LSC and TLV give 21 +- 11 and
+    20 +- 11, with no significant signal at the same refraction.
+  - DAR moves the image on the fibre face (near field), which octagonal fibres scramble well;
+    gains of hundreds or more are usual. So **DAR alone would need an unrealistically low gain**.
+    It would also act at LSC and TLV, which show nothing. The far-field (feed-angle) path is not
+    constrained by these data.
+- **Detector-frame (BERV) test.**
+  - Chromatic block residuals were binned by the star's topocentric line position, per unit and
+    block (3 km/s bins), with the pattern taken from training stars. Held-out chromatic visit rms is
+    22.26 against 21.37 with no pattern and 22.05 for the placebo. No fixed pixel-space pattern
+    predicts held-out visits.
+  - On the faint/extracted frames: within-star chromatic slope on BERV -1.06 +- 0.64 m/s per km/s
+    (BANZAI), -0.58 +- 0.73 (minus background), -0.52 +- 0.61 (own extraction); no detector-frame
+    pattern helps in any of them.
+  - Every visit had simultaneous ThAr. Within site, ThAr intensity terciles show no consistent
+    trend.
+- **Verdict.**
+  - The chromatic term at ELP and CPT is real (~10-30 m/s west minus east).
+  - None of these predicts it better than no term held out: DAR with imperfect scrambling, feed
+    offset x DAR, airmass/continuum slope, sky/scattered light, a detector-frame (BERV) pattern, or
+    ThAr.
+  - The only held-out gain is linear HA (20.89 -> 20.59 on the chromatic index; for RVs, held-out
+    sign-step 21.23 -> 20.93).
+  - A detector-frame or BERV origin is not supported. DAR via near-field scrambling is physically
+    implausible at the required gain. Feed offset x DAR is disfavoured by cross-validation and BIC.
+  - The robust correction stays the empirical one: down-weighting the blue orders (weight chosen
+    on training stars) gives 21.4 -> 18.0 m/s night to night on the bright sample, -3.51
+    [-4.30, -1.67].
+
+New code: `specfast.converters.nres2d` (trace centres, interorder background, Horne extraction with
+CR clipping, unlit-fibre position, leakage coefficient) with synthetic tests. Ledger rows have the
+prefix `nr5_`.
+
 ## 2026-11-29: Atlas swap and telluric matched filter combined; is I2_0.1 better? (testbed branch combo)
 
 Question: do the two remaining leads for tau Cet's ~1.5 m/s unexplained nightly excess, the I2_0.1 atlas (-0.32)

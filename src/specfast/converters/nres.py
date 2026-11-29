@@ -27,7 +27,9 @@ What this module provides
 - :func:`parse_basename`, :data:`UNITS`: filename bookkeeping.
 
 What it does not do: re-extract raw frames (``e00``); the IDL-era ``e91``
-products are not read.
+products are not read. Own extraction of the processed 2-D science image
+(``e92-2d``) with an interorder background lives in
+:mod:`specfast.converters.nres2d`.
 """
 
 from __future__ import annotations
