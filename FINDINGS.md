@@ -2344,7 +2344,7 @@ all days); `flares_top24`. Species identifications are not included.
 Code: `scripts/neid_lbl_cache.py`, `scripts/neid_lbl.py`,
 `scripts/neid_lineatlas.py`; ledger rows `la_*`.
 
-## 2026-11-28: Weak lines and collective bias (specfast branch weaklines; DRAFT for review)
+## 2026-11-28: Weak lines and collective bias (specfast branch weaklines)
 
 Question (PI): lines that are individually too noisy, or too weak to see in
 one frame, could still shift together and bias the velocity in a
