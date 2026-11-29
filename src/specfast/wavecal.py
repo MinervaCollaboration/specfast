@@ -547,6 +547,73 @@ def _fit_absolute(
             model.order_offsets[f] = po
 
 
+def fibre_offset_series(
+    model: StableModel,
+    meas: LineMeasurements,
+    min_lines: int = 20,
+    clip: float = 5.0,
+    err_floor_px: float = 0.003,
+) -> dict:
+    """Per-exposure science-fibre offset relative to the reference fibre.
+
+    ``model`` holds one static offset S_f per fibre and a drift shared by all
+    lit fibres of an exposure. If a fibre moves relative to the reference
+    fibre from one exposure to the next, the shared drift cannot follow it
+    and the move shows up in that fibre's residuals. For each exposure ``e``
+    (index into ``model.drift``) and each lit fibre ``f`` other than the
+    reference: Delta_f(e) = clipped weighted mean residual of fibre-f lines
+    minus that of reference-fibre lines [px], zero-mean over the exposures
+    lighting f by construction of the static reference.
+
+    Returns {f: (exposures, delta_px, err_px, n_lines)} as arrays. Positive
+    Delta_f means fibre f sits at larger x than S_f says; wavelengths of a
+    science frame taken at that time are lambda(x - S_f - Delta_f - D).
+    """
+    rf = model.ref_fibre
+    r = np.array(
+        [
+            model.reference.get((int(ln), int(o), int(f)), (np.nan, 0.0))[0]
+            for ln, o, f in zip(meas.line, meas.order, meas.fibre, strict=True)
+        ]
+    )
+    sc = model.scaling
+    B = basis(model.drift_terms, sc.t(meas.x), sc.u(meas.order))
+    e_idx = np.asarray(meas.exposure, int)
+    res = meas.x - np.einsum("ij,ij->i", B, model.drift[e_idx]) - r
+    err = np.sqrt(meas.x_err**2 + err_floor_px**2)
+
+    def wmean(sel):
+        g = sel & np.isfinite(res)
+        m = np.nan
+        for _ in range(4):
+            if g.sum() < min_lines:
+                return np.nan, np.nan, 0
+            w = 1.0 / err[g] ** 2
+            m = np.sum(w * res[g]) / np.sum(w)
+            mad = 1.4826 * np.median(np.abs(res[g] - m))
+            g = sel & np.isfinite(res) & (np.abs(res - m) < clip * max(mad, 1e-4))
+        if g.sum() < min_lines:
+            return np.nan, np.nan, 0
+        w = 1.0 / err[g] ** 2
+        m = np.sum(w * res[g]) / np.sum(w)
+        sd = 1.4826 * np.median(np.abs(res[g] - m))
+        return m, sd / np.sqrt(g.sum()), int(g.sum())
+
+    out = {}
+    for f in sorted(set(np.unique(meas.fibre).astype(int)) - {rf}):
+        ex, dv, de, nn = [], [], [], []
+        for e in np.unique(e_idx[meas.fibre == f]):
+            mf, ef, nf = wmean((e_idx == e) & (meas.fibre == f))
+            m1, e1, _ = wmean((e_idx == e) & (meas.fibre == rf))
+            if np.isfinite(mf) and np.isfinite(m1):
+                ex.append(int(e))
+                dv.append(mf - m1)
+                de.append(float(np.hypot(ef, e1)))
+                nn.append(nf)
+        out[f] = (np.array(ex, int), np.array(dv), np.array(de), np.array(nn, int))
+    return out
+
+
 def fit_drift(
     model: StableModel,
     line: np.ndarray,
