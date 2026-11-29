@@ -2631,7 +2631,6 @@ Results: `work/results/weaklines/` (`full1`-`full3`:
 Test 1 by property; `full2`: I, 2, A, B; `sim/`: simulations; `run/`: LBL
 measurements). Ledger rows `wl_*`.
 
-<<<<<<< HEAD
 ## 2026-11-28: Surface-component mixture vs a single temperature shift (specfast branch spotmix)
 
 Question (PI): the Sun is not one temperature. Umbrae are ~3900-4500 K,
@@ -2862,7 +2861,6 @@ solar-disk weighting.
 
 Results: `work/results/daysky2/` (README.md, stats.out, tod.out,
 orders.out, common_*.out, repro/). Ledger rows `ds_*`.
-=======
 ## 2026-11-28: Telluric matched filter (specfast branch tellmf, testbed branch tellmf)
 
 Question: do unmodelled weak tellurics account for part of tau Cet's
@@ -2982,7 +2980,6 @@ mostly achromatic and slow in BERV.
 
 Results: `work/results/tellmf/` (`tellmf.out`, `diag.out`). Ledger rows
 `tm_*` (the `tm_diag_*` rows are post hoc).
->>>>>>> origin/tellmf
 
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
