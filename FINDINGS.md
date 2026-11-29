@@ -2344,6 +2344,293 @@ all days); `flares_top24`. Species identifications are not included.
 Code: `scripts/neid_lbl_cache.py`, `scripts/neid_lbl.py`,
 `scripts/neid_lineatlas.py`; ledger rows `la_*`.
 
+## 2026-11-28: Weak lines and collective bias (specfast branch weaklines; DRAFT for review)
+
+Question (PI): lines that are individually too noisy, or too weak to see in
+one frame, could still shift together and bias the velocity in a
+time-variable way. Addenda (PI, same day, before results): test it through
+theory, i.e. variable blending (a blend component changing depth moves the
+centroid by ~ w d s) and a temperature nuisance parameter
+(v_line = v_common + a_line dT [+ b_line B]); rule out an instrumental
+origin of the atlas's per-line excess first (coordinator: the relative
+excess rises to the red with a step near 4500 A); and say what all of it
+predicts for tau Ceti with KiwiSpec. Tests and decision rules were
+pre-registered in `studies/weaklines/README.md` (39a2fdd; instrumental
+addendum 64316d7) before any statistic was computed.
+
+**Literature.** LBL activity response against line depth and formation
+height: Dumusque 2018; Cretignier et al. 2020; Al Moulla et al. 2022, 2024;
+Siegel et al. 2022. Solar convective blueshift against depth ("third
+signature"): Reiners et al. 2016 (IAG atlas; about -500 m/s for lines
+shallower than ~0.3, rising toward zero for the deepest); Liebing et al.
+2021 for other stars. Disk-averaged temperature from the template's
+temperature derivative ("dTemp"): Artigau et al. 2024 (AJ 168), built on the
+LBL framework of Artigau et al. 2022. Nothing below is a new estimator
+except the group N test and the window-level depth leakage kappa.
+
+**Data and method.** The atlas's 767 NEID solar frames on 77 days, its
+templates, cuts and per-era zero points (8,370 clean lines, identical to
+the atlas). The 2021 reference coadd searched down to depth 0.002 gives
+60,219 windows; those with depth >= 0.03 are exactly the atlas's 17,331.
+New per-line measurements (`lbl.line_velocities(depth=True)`): each
+window's fractional depth change per frame, the joint (velocity, depth)
+velocity, and kappa, the velocity a pure depth change of the window leaks
+into its LBL velocity. Group test: per frame, the robust mean velocity of a
+bin of lines and of the other clean lines; daily means; ML excess of the
+difference beyond photon noise (day and 7-day block bootstraps). The "N
+test" fits the excess variance of random subsets of the bin as
+c^2 + s^2/N: c does not average down (coherent), s is the independent
+per-line part. Null: line-to-bin assignment shuffled. Code:
+`scripts/neid_weaklines.py`, `scripts/weaklines_sim.py`,
+`scripts/neid_cah_index.py`.
+
+**I. The per-line excess is mostly instrumental and line-local.**
+- The step is an order boundary: the relative day-to-day excess is
+  0.07-0.16 in every order bluer than m = 134 (<= 4575 A) and 0.35-0.9 in
+  orders 133-121 (4607-5070 A), ~0.25-0.3 in 120-104 and 0.3-1.6 redder.
+  The within-day relative excess has no step there (0.11 vs 0.13 either
+  side) but rises smoothly to the red (0.07 at 4000 A, ~2 at 7700 A).
+- So there are two terms: within-day scatter above photon noise that grows
+  to the red (a photon-error model or an unmodelled within-day term such as
+  weak tellurics or sky; not stellar day-to-day variability), and a
+  day-to-day term that starts at one order and is strongest in orders
+  133-121. The cached data carry no calibration-source map; a start at one
+  order points at the daily wavelength calibration, not the Sun.
+- It is not order-wide: removing each order's daily offset (relative to all
+  lines) takes out 5% of the photon-weighted per-line excess variance (2%
+  of the median), quarter-order segments 18% (14%). Most of the excess is
+  line-local, independent between lines, which is why it averages down and
+  does not reach the daily RV.
+- Orders 121-133 do carry order-coherent daily offsets of ~3.3 m/s (median
+  per-order ML excess; 0.6-0.8 m/s elsewhere in the blue and green, 1.9 in
+  the red), coherent within the order in the N test (order 126:
+  c^2 = 11 [1, 31] (m/s)^2) and uncorrelated with activity. Being relative
+  to all lines, removing them leaves the daily RV unchanged (2.18 -> 2.16
+  m/s).
+- Pre-registered decision (detrend if order offsets carry > 50%): not met.
+  The stellar tests ran on raw and on order-detrended residuals; none of
+  their conclusions changes.
+
+**1. Coherent groups.** Depth bins: the bin's daily RV minus that of the other
+clean lines; ML excess beyond photon noise with day-bootstrap 95% CIs (7-day
+blocks give the same); shuffle null = random bins of the same size (100
+for depth, 25 for the other properties; the pre-registration said 200, cut
+for run time).
+
+| depth | lines | photon weight | excess (m/s) | shuffle 95th pct | coherent c^2 ((m/s)^2) | r with sunspots |
+|---|---|---|---|---|---|---|
+| 0.03-0.06 | 412 | 0.2% | 3.77 [2.64, 5.00] | 0.67 | 5.0 [-3.1, 17.4] | -0.06 |
+| 0.06-0.1 | 736 | 0.5% | 3.16 [1.05, 5.21] | 0.46 | 7.8 [-1.6, 24.6] | -0.31 |
+| 0.1-0.2 | 1365 | 2.5% | 2.34 [0.62, 3.88] | 0.35 | 5.3 [-0.0, 15.3] | -0.29 |
+| 0.2-0.4 | 1973 | 12.7% | 0.65 [0.40, 0.85] | 0.33 | 0.37 [0.15, 0.64] | -0.04 |
+| 0.4-0.6 | 1740 | 27.9% | 0.42 [0.30, 0.52] | 0.30 | 0.14 [0.05, 0.23] | +0.35 [+0.12, +0.56] |
+| >= 0.6 | 2144 | 56.2% | 0.60 [0.39, 0.79] | 0.30 | 0.35 [0.14, 0.60] | -0.02 |
+
+- Every depth bin beats all 100 shuffles (p = 0.01, the smallest 100
+  shuffles can give; the pre-registered p < 0.0017 could not be reached
+  with 100 shuffles, a design slip). The weak bins exceed the null 5-10x:
+  lines shallower than 0.2 move day to day relative to the rest by
+  2-4 m/s.
+- Coherent or independent? The N test puts most of the weak-bin excess in
+  the coherent term (c ~ 2.2-2.8 m/s), but with per-line noise of
+  20-60 m/s its 95% intervals include zero for depth < 0.2. For depth
+  >= 0.2 the coherent part is significant and small (c = 0.4-0.6 m/s).
+- Not activity: the weak-bin differences do not track the sunspot number
+  (r -0.06 to -0.31, all CIs include zero), CaHK (-0.15 to -0.34), the
+  common RV or S/N. The only activity-correlated bin is depth 0.4-0.6
+  (sunspots +0.35, CaHK +0.47), in line with the depth dependence of the
+  activity response (Cretignier et al. 2020). Order detrending changes
+  nothing (weak bins 3.41, 2.96, 2.18 m/s).
+- Weight decides: lines shallower than 0.2 carry 3.2% of the photon
+  weight, so even fully coherent they move the all-line daily RV by
+  0.006 + 0.017 + 0.058 = 0.08 m/s.
+- Error quintiles say the same: the best-measured fifth (78% of the
+  weight) and the rest differ by 1.3 m/s [0.6, 2.0] day to day (c^2 = 1.8
+  [0.4, 4.0]); the worst fifths by 2.4-3.5 m/s.
+- Excitation potential, Lande g and blend bins: differences of 0.2-0.7 m/s,
+  at the shuffle null (p 0.04-0.8), coherent parts consistent with zero
+  except blend 0.15-0.4 (c^2 = 0.12 [0.04, 0.26]). Telluric proximity:
+  lines with 0-1% telluric absorption differ by 0.5-0.6 m/s (like the clean
+  bins), 1-5% by 1.2 m/s, > 5% by 265 m/s (those lines are in no RV here;
+  their shuffle null is not meaningful because its pool contains them).
+- Pre-registered decision (depth < 0.1: lower limit of c > 0 and shuffle
+  p < 0.0017): not met as written. The weak-line differential is real; its
+  coherence is not established at 95%; its weight bounds its effect on
+  NEID's RV to <= 0.08 m/s.
+
+**2. Microlines from the deep coadds.** The era coadds reach ~5e-4 per
+pixel (median over orders, from the difference of two independent era
+coadds), so a 0.5%-deep line is detected at S/N ~30. 5,157 windows with
+depth 0.002-0.03 in the reference coadd are resolved, telluric-free and
+measured in >= 90% of frames; 5,151 are also found, with depth within a
+factor 2, in an independent era coadd (2024 or 2026), so they are real
+(median depth 0.0125, 10-90% 0.005-0.026). 1,312 are below 3 sigma in one
+frame. As a group they move day to day against the clean lines by
+14.3 m/s [12.2, 16.0] (ML excess; 7-day blocks [12.1, 16.1]), nearly all
+coherent (c = 14.4 m/s, c^2 [153, 266]); the sub-threshold set by
+28 m/s [23, 32] (c = 25). Neither tracks the sunspot number (r = 0.03
+[-0.17, +0.27]), CaHK (-0.11), the common RV (-0.02) or S/N (-0.02). A
+14 m/s shift of a 1%-deep, 8 km/s-wide line is a flux asymmetry of ~2e-5 of
+the continuum, so these velocities are as sensitive to normalisation and
+scattered light as to the star. Their photon weight is 0.1% of all
+features: they move an all-feature daily RV by 0.016 m/s, and adding them
+to the clean lines leaves the daily rms at 2.18 m/s. Decision rule
+(contribution > 0.1 m/s): not met.
+
+**A. Variable blending.**
+- Line depths respond to activity: the per-line slope of depth against
+  sunspot number is repeatable between day halves (Spearman 0.26); lines
+  get shallower with activity (median -0.07% per 100 SN).
+- Leakage of a depth change into velocity (kappa): median |kappa| 43 m/s per
+  unit fractional depth change, 90th percentile 1.5 km/s (blends). For a
+  uniform deepening of a window kappa depends only on the heights of the
+  window edges (sum h dT/dv is a boundary term), so it captures a
+  neighbour's wing, not every blend geometry.
+- Prediction vs measurement: regressing the measured per-line velocity
+  slopes against sunspots on kappa x (depth slope) gives 0.92 [0.78, 1.06]:
+  the predicted leakage is there with the right size and sign, but it is 5%
+  of the excess variance of the slopes (0.35 of 7.0 (m/s per 100 SN)^2)
+  and 0.4% of the photon-weighted per-line excess variance. Summed over
+  lines it moves the daily RV by 0.012 m/s rms. The w d s scale agrees:
+  median daily depth change 0.23%, median blend 0.045, s = 3 km/s give
+  0.3 m/s per line and ~0.008 m/s after sqrt(N).
+- The joint (velocity, depth) fit removes it: daily rms 2.1793 -> 2.1758
+  m/s, -0.0035 [-0.0071, -0.0000]; relative excess per depth bin falls by
+  3-8%.
+- Ca II H (3969.6 A, cached order 154; K is outside the cached orders): the
+  core index tracks NEID's CaIIHK at r = 0.96 and the sunspot number at
+  0.58. The flux-weighted core centroid (+/- 0.6 A) moves by 6.3 [-3.8,
+  +18] km/s per unit core index (r = 0.12), not detected: the 95% upper
+  limit is ~23 m/s rms for the Sun's day-to-day activity, against a per-day
+  centroid precision of ~66 m/s. The centroid does not follow the H2V/H2R
+  asymmetry either (r = -0.17). Whatever the emission core and its
+  H-epsilon neighbour (1.6 A away) do to the shape, it is not a measurable
+  shift at this S/N, and Ca H carries no RV weight here.
+
+**B. Temperature nuisance parameter.**
+- Theory coefficients from PHOENIX-ACES (5700/5800/5900 K, log g 4.5,
+  [Fe/H] 0; broadened 2.5 km/s, the best match to the coadd): each window's
+  depth response per K and velocity leakage a_T per K (the coadd times
+  d ln F/dT, projected on the window's dT/dv). a_T scatters (median |a_T|
+  0.34 m/s per K) but averages to -0.018 m/s per K over the
+  photon-weighted clean lines: the sqrt(N) cancellation the PI expected.
+- The depth route works: per day, the clean lines' depth changes regressed
+  on PHOENIX's depth response give a PHOENIX-equivalent dT of 0.71 K rms
+  (median error 0.04 K; ML excess 0.71 K) that tracks NEID's CaIIHK at
+  r = 0.92, the sunspot number at 0.62 and the daily RV at 0.68. Its own
+  velocity leakage (a_T x dT) is 0.013 m/s rms.
+- As an activity regressor (slope fitted on one day half, applied to the
+  other) it lowers the daily RV rms 2.18 -> 1.62 m/s (-0.56 [-0.90,
+  -0.22]), as well as NEID's CaIIHK index (1.66; -0.52 [-0.83, -0.21]) and
+  better than the sunspot number (1.93; -0.25 [-0.48, -0.00]). It comes
+  from the same spectra and lines as the RV and needs no separate activity
+  channel.
+- The nuisance fit as specified (v_line = v_c + a_line x(day), a_line from
+  theory, x free per day, v_c the corrected RV) does not help:
+  convective-blueshift pattern -0.04 [-0.30, +0.22] m/s; PHOENIX a_T 0.000
+  [-0.002, +0.001]; both -0.04 [-0.30, +0.22]; cross-fit (variant chosen on
+  the other day half) +0.06 [-0.09, +0.28]. With a Lande-g term (2,428
+  matched lines) it is worse, +0.25 [+0.08, +0.42]. Pre-registered decision:
+  no. The convective pattern is the line-core velocity against PHOENIX (1D,
+  no convective shifts): -950 to -1010 m/s at depth 0.07-0.45, rising to
+  -635 m/s at 0.85, the third-signature shape (the zero point carries
+  PHOENIX's line-list offset; a_line is referenced to the deepest lines).
+  FLARES's tabulated wavelengths cannot serve: they sit 10 m/s from our
+  template centres with 110 m/s scatter, i.e. they are measured positions,
+  not laboratory ones.
+- Why the per-line nuisance fails while the dT regression works: activity
+  moves strong and weak lines nearly alike (simulated RV response to the
+  convective pattern: 231 m/s per unit suppression at KiwiSpec, 222 at NEID,
+  for tau Ceti, against a ~370 m/s spread across depths), so separating it
+  line by line means extrapolating to the deepest lines, which amplifies
+  noise; regressing on a precise external-like index does not.
+
+**C and 3. Simulation: what weak lines can do to MINERVA.** specfast
+forward model (`weaklines_sim.py`). Truth: the NEID coadd of the star
+(tau Ceti's own NEID template from 129 frames with its own windows; and
+the Sun). KiwiSpec: Gaussian LSF bringing it to R ~ 80,000, 1.3 km/s
+pixels, 128-pixel chunks, iodine cell (legacy 0.1 nm atlas), per-chunk
+velocity, quadratic wavelength, linear continuum and iodine strength
+fitted; 365 chunks over 5000-6200 A; photon weights at S/N 150 per pixel
+(1.5 m/s per exposure). NEID: no cell, known wavelengths, 0.6 km/s pixels.
+Biases are linearised in the mismatch and agree with full non-linear fits
+on six chunks to <= 10% (e.g. 15.7 vs 14.4, -6.49 vs -6.57, 20.18 vs
+20.18 m/s). BERV -28..+28 km/s; tau Ceti numbers, the Sun in brackets
+where it differs.
+
+| scenario | KiwiSpec | NEID |
+|---|---|---|
+| RV response to a 1 m/s shift of lines of depth < 0.03 / 0.03-0.06 / 0.06-0.1 / 0.1-0.2 | 0.0015 / 0.0036 / 0.0092 / 0.041 | 0.0012 / 0.0028 / 0.0070 / 0.031 |
+| same, depth 0.2-0.4 / 0.4-0.6 / >= 0.6 | 0.124 / 0.233 / 0.571 | 0.104 / 0.225 / 0.608 |
+| template lacks lines shallower than 0.01 / 0.02 / 0.03 / 0.05 (rms over BERV) | 0.05 / 0.10 / 0.21 / 0.29 | 0.01 / 0.03 / 0.05 / 0.14 |
+| template white noise, S/N 300 per NEID pixel (rms over BERV) | 0.16 | 0.11 |
+| temperature leakage, per K (Sun) | -0.013 | -0.013 |
+| convective-pattern suppression, per unit | 231 [247] | 222 [237] |
+| unmodelled tellurics (NEID model, PWV 10.7 mm), masked at 1% / 2% / unmasked (rms over BERV) | 0.23 / 0.42 / 0.95 | 0.19 / 0.23 / 0.51 |
+
+- KiwiSpec leans on weak lines ~30% more than NEID (lower resolution
+  blends them into stronger features), but lines shallower than 0.1 carry
+  only 1.4% of its velocity information (NEID 1.1%), depth < 0.2 5.5%.
+- Measured solar weak-line differentials times the KiwiSpec
+  responses: 3.77 x 0.0036 + 3.16 x 0.0092 + 2.34 x 0.041 + 14.3 x 0.0015
+  (microlines) = 0.16 m/s if all were coherent and of one sign (NEID 0.12).
+  If the term is stellar it scales with activity (tau Ceti ~6x lower,
+  ~0.03 m/s); if it is NEID-specific it does not transfer at all.
+- Missing weak lines in the template move with BERV: 0.05-0.10 m/s if the
+  template lacks lines below 1-2% (about DSST's 0.76% rms disagreement
+  with the NEID coadd), 0.2 m/s below 3%, plus 0.16 m/s from template noise
+  at S/N 300. This agrees with the NEID-template swap on real data
+  (FINDINGS "NEID-built template", -0.03 [-0.22, +0.18] m/s).
+- Unmodelled weak tellurics fixed in the observer frame are the largest
+  weak-line-type term: 0.2-0.4 m/s rms over BERV at 10.7 mm of water with a
+  1-2% mask, plus a 0.25 m/s offset that scales with water; with night-to-
+  night water variations of ~50% this is ~0.3-0.5 m/s night to night at
+  10.7 mm and about half that at 5-6 mm. It is BERV- and water-dependent,
+  hence testable on MINERVA residuals with a calibrated PWV.
+
+**tau Ceti.** NEID's CaIIHK index varies 0.00031 rms night to night for
+tau Ceti (25 nights, season-centred) against 0.0020 day to day for the Sun
+(77 days, era-centred): tau Ceti's activity signal is ~6x smaller. Scaled
+by that: variable-blending leakage ~0.002 m/s, temperature leakage
+~0.0015 m/s (dT ~0.1 K), and the activity RV term ~0.2 m/s (the Sun's
+activity-correlated 1.5 m/s / 6), which moves KiwiSpec and NEID alike (4%
+apart) and is inside NEID's 0.65 m/s nightly tau Ceti scatter. (Our own Ca
+II H core index gives a similar rms for both stars, 0.0011 vs 0.0013; for
+tau Ceti it is dominated by noise or normalisation at 3970 A, so the
+DRP index is used.) Measured directly on the same NEID tau Ceti data
+(129 frames, 25 nights, `neid_weaklines_tau.py`, solar PHOENIX
+coefficients): dT 0.10 K rms (ML excess 0.09 K, error 0.06 K), r with
+CaIIHK 0.75 but r with the nightly RV 0.00; leakage 0.003 m/s; regressing
+the nightly RV on dT does not help (0.645 -> 0.658 m/s). tau Ceti's
+0.64 m/s nightly NEID scatter is not temperature- or activity-like.
+
+**Verdict.** No: collective weak-line bias is real in the data but cannot be a
+material part of MINERVA's 1.5-1.8 m/s. On the Sun, lines shallower than
+0.2, and 5,151 microlines seen only in the deep coadds, move relative to
+the strong lines by 2-4 m/s (microlines 14 m/s) day to day, far beyond any
+shuffle. But the term is not tied to activity, and weak lines carry 1-5% of
+the velocity information at both NEID and KiwiSpec resolution, so it moves
+the RV by <= 0.08 m/s (NEID) and <= 0.16 m/s (KiwiSpec, simulated, all
+coherent), ~0.03 m/s scaled to tau Ceti. Theory says the same for tau
+Ceti: variable-blending leakage ~0.002 m/s, temperature leakage 0.003 m/s
+(dT measured at 0.10 K), and an activity term of ~0.2 m/s that every
+spectrograph shares. The weak-line-type terms that are MINERVA-specific
+come from the template and the atmosphere, not the star: weak lines
+missing from a DSST-like template (0.05-0.2 m/s, BERV-dependent;
+consistent with the real NEID-template swap) and unmodelled weak tellurics
+(0.2-0.5 m/s night to night, depending on water and on the mask). In
+quadrature these give <= ~0.5 m/s, at most ~10% of the excess variance.
+Most of the atlas's per-line excess is instrumental and line-local
+(calibration-like, starting at order 133). By-products worth keeping: a
+spectral dT index from the same spectra that decorrelates the solar daily
+RV as well as CaHK (2.18 -> 1.62 m/s), and the joint (velocity, depth)
+fit. Next: the telluric term is the one to test on MINERVA (residuals
+against calibrated, time-matched PWV times the simulated BERV pattern).
+
+Results: `work/results/weaklines/` (`full1`-`full3`:
+Test 1 by property; `full2`: I, 2, A, B; `sim/`: simulations; `run/`: LBL
+measurements). Ledger rows `wl_*`.
+
 ## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
 
 Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
