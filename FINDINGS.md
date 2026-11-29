@@ -2884,7 +2884,17 @@ per-trace velocities and the frozen v5 chain is rerun (level 1 with
 per-order offsets, joint era zero points with sigma Dra; the unperturbed
 rerun reproduces the allstars series exactly). The signature p is the
 chain output minus the unperturbed chain output. Linear: x1 against x0.1
-injections give r = 0.96 with equal rms.
+injections give r = 0.96 with equal rms. **Correction (2026-11-29,
+outside review):** the pre-registered x10 check failed (r = 0.60, max
+difference 1.4 m/s; `tellmf.out`) and was not reported here. The chain
+is non-linear at a few times p, where A ~ 3.7 puts the truth, so A is
+not a clean amplitude and "A x rms(p)" is not a clean contribution.
+The review also found that A depends on the iodine atlas (tau Cet: NIST
+3.3, I2_0.1 2.0, I2_0.1 dispersion-corrected 1.8, linear learned
+observer-frame pattern 0.5-0.8), and that a BERV-rank placebo null
+gives a scatter in A of ~1.2, so the detection is nearer 3 sigma. The
+telluric, atlas and learned-pattern results are largely the same ~1 m/s,
+not additive terms.
 - Photon-weighted, the prediction is 0.20 m/s rms per exposure (cf.
   weaklines_sim, 0.23 at 10.7 mm). Through the chain it is 0.26 per
   exposure and 0.25 m/s nightly. Per order it is large and mostly
