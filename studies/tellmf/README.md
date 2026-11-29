@@ -320,3 +320,20 @@ template lines sit near the observed ones at every epoch.
     amplitude buys.
 
 Ledger rows prefixed `tm2_`. Results in `work/results/tellmf2/`.
+
+### Amendment 2a (2026-11-28, before any sigma Dra or HD 122064 template measurement)
+
+The C3K grid named in T1 is not available on the analysis host. In its
+place: the public PHOENIX-ACES-AGSS-COND HiRes spectra (vacuum wavelengths,
+R ~ 500,000), at the grid point nearest each star (tau Cet 5300 K, logg
+4.5, [Fe/H] -0.5; sigma Dra 5300 K, 4.5, 0.0; HD 122064 4800 K, 4.5, 0.0).
+The broadening is fitted as before. The acceptance rule is unchanged: the
+PHOENIX-referenced tau Cet k_w must lie inside the NEID-referenced 95% CI.
+If it fails, the pre-registered fallbacks apply. Already seen at this point:
+the tau Cet NEID-referenced measurement (u = +0.18 km/s, so the DSST frame
+is the observed frame; k_w = 0.84 slant mm in basis units, 95% CI
+[0.84, 1.06]; k_d = 1.27).
+
+A sign error in the first run of `tellmf_tmplfit.py` (it fitted r = +k tau
+for r = ln D - ln S) was fixed before any of these numbers were used. The
+fixed script fits ln S - ln D = k tau, so absorption gives k > 0.
