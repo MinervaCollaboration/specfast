@@ -221,3 +221,12 @@ As A, with logg free in [3.0, 5.0].
    That defeats the "conditioning only" intent. Each node is instead divided by a blackbody at its
    own Teff, normalised to median 1. This is smooth and removes no spectral feature; the per-order
    cubic absorbs the remaining slope.
+2. **Unmeasurable standards (2026-11-30, after the A fits and before any B or C calibration).** The
+   unmeasurable rule is applied to the standards too: a standard flagged by it in a variant is left
+   out of that variant's calibration. This affects HD 103095 in C: its [M/H] = -1.46 needs the
+   -1.5 layer, which exists only for Teff <= 5400 K, so C's rectangular window cannot reach it.
+   - A C search-window boundary is not a grid edge. Only an [M/H] edge, or Teff at the grid limits
+     (4600 or 8200 K), counts as "on a grid edge".
+   - No standard is flagged in A, so A's calibration is unchanged by this.
+3. **Correction of a description.** Order 104 reaches ~4444 A, not ~4540 A. The primary orders are
+   78-104 as registered; only the wavelength quoted beside them was wrong.
