@@ -5750,3 +5750,61 @@ Verdicts:
 Results: `work/results/i2hist/` (README.md, eval.out/json, kappa.json, series.npz, bstar_fits.fits) and
 `work/results/atlasnl/` (README.md, eval.out/json, chains/, fits/, synth/, bstar/). Ledger rows `ih_*`, `nl_*`
 (ledger_rows.csv in each; not added to ledger.csv).
+
+## 2026-11-30: Which fitter setting carries the deterministic response to the atlas difference? (testbed branch atlasnl2)
+
+Follow-up to atlasnl, where noise-free synthetic refits showed the production fitter reproduces ~0.9 of tau Cet's
+I2_0.1 gain from the even, line-by-line part of the atlas difference alone, while the specfast linearised simulation
+gave ~0.17. Pre-registered in `work/results/atlasnl2/README.md`, with addenda A-C that record every change made after
+a result was seen. The atlasnl subset was used: 101 exposures, 59 nights, frozen NIST chain. The measured I2_0.1 gain
+there is -0.24 m/s in ML excess, CI [-0.68, +0.10].
+
+**Method.** The fitter's response is linear in the atlas and does not depend on the data, so each configuration was
+run on its own noise-free model at the production solution. Every configuration got the Gauss-Newton response, and
+every one the linear table could not rule out was also refitted exactly. That fallback happened because the
+pre-registered validation failed: per trace the linear and exact responses agree to r 0.993, but the gain differed by
+0.05-0.09 m/s. Two runs were broken and repaired before the final numbers:
+- The iodine as T^k (specfast's optical-depth scale) produced NaN in a few saturated cores until the transmission was
+  clipped at 1e-6, specfast's floor.
+- One exact equal-weight refit failed to converge. Such failures are replaced by the trace's linear response, under a
+  rule written before the recomputation.
+
+**Per setting** (change in the synthetic delta-only gain against production, paired 7-day CIs). The rule: a setting
+"carries" the response if it moves the gain by >= 0.10 m/s with a CI excluding 0.
+- Numerical settings change nothing: iodine or template supersampling, a twice finer model grid, cubic resampling and
+  pixel integration all move the gain by <= 0.01 m/s.
+- Model settings move it by <= 0.06 m/s, each with a CI including 0 or a change under 0.05: window edges, D(p), the
+  quadratic wavelength term, the continuum order, the telluric mask, LSF width or shape freedom, one global sigma,
+  fixed istr, the T^k iodine model, and I2_0.1 as the base atlas.
+- Equal pixel weights come closest: +0.10 [-0.01, +0.25] exact, +0.12 [+0.01, +0.26] linear. For the full I2_0.1
+  swap they do carry: +0.23 [+0.05, +0.46].
+- A flat star cannot be tested: with no stellar lines there is no stellar velocity.
+
+**specfast side.** The sim was rerun with its settings matched step by step.
+- **The atlasnl contrast was mostly an injection artefact.** atlasnl injected the sim's signature over all 352
+  exposures but the fitter's over the subset only. Injected the same way, the as-run sim gives 0.42 of the gain
+  against the fitter's 0.88. The difference, +0.11 [-0.07, +0.33] m/s, is not significant.
+- Per trace, the sim's gap to the fitter (remainder 4.2 m/s rms, r 0.887) narrows most when the sim is linearised
+  around NIST, the fitter's base atlas, with delta applied to the iodine optical depth: 2.8 m/s, r 0.951. That misses
+  the pre-registered 2.25 m/s, and its gain is 0.33.
+
+**Targeted checks** (exploratory: no single setting dominated). These are real-data refits of the subset.
+- With the iodine as T^k, the I2_0.1 gain is unchanged: -0.24 [-0.65, +0.27], against -0.24 in production.
+- With equal pixel weights the NIST excess gets much worse (+0.91 [+0.27, +1.67]) and the I2_0.1 gain is inconclusive:
+  -0.10 [-0.49, +0.49].
+
+Verdict:
+- Under the pre-registered rules, nothing carries the response and nothing closes the gap: it is spread across
+  settings. No numerical approximation in the production fitter is involved, and the fitter's iodine
+  parameterisation is not either. What remains between sim and fitter is mostly the sim's linearisation point
+  (I2_0.1 vs NIST base) and its idealised photon weights. The fitter's responses are not in question.
+- Nothing found makes I2_0.1's gain an artefact of the fitter. It survives a change of iodine model, and it is
+  sensitive only to how the pixels are weighted. That supports I2_0.1 as a genuinely better atlas for MINERVA's tau Cet
+  RVs, at the ~0.3 m/s level the subset can resolve.
+- For specfast: linearise atlas-difference predictions around the fitting atlas and apply the difference to the
+  iodine itself, not as a pre-broadened absorber. Compare signatures only when they are injected into the same
+  exposures.
+- tau Cet's ~1.4 m/s unexplained excess is unchanged.
+
+Results: `work/results/atlasnl2/` (README.md, eval.out / eval.json, lin/, sim/, chains/). Ledger rows `nl2_*`
+(ledger_rows.csv, not added to ledger.csv).
