@@ -5619,3 +5619,56 @@ guider frames. 354 exposures are measurable.
 
 Ledger rows have the prefix `nr8_` (in the results directory, not committed). The results README is mirrored in
 `studies/nres7/README.md`.
+
+## 2026-11-30: NRES TOI RV production run: validation on known planets, products for open candidates (branch toi1)
+
+The nres2-nres7 chain applied to every public NRES e92-1d spectrum of a TESS planet host, pre-registered
+in `studies/toi1/README.md` (commit 347a573) before any RV was compared with a literature value.
+Two deviations were committed before the validation statistic: D1 (50f3824) PHOENIX templates for every
+host, because the inferred-template solve met its convergence rule for only 2 of 8 pilot hosts (where it
+agreed with PHOENIX); D2 (5ed4179) era cells from the union of the old and new breaks, because
+re-detecting jumps with the new arcs dropped some full2 breaks and raised the standards from 18.5 to 21.0
+m/s.
+
+**Sample.** Set C (validation): hosts with a CP/KP TOI, 223 hosts and 2173 frames, of which 112 hosts
+have frames. Set P (science): 126 PC/APC TOIs on 121 hosts not in C with >= 4 frames, 1358 frames.
+3326 frames were downloaded (no failures), 205 reused; 147 extra master arcs were measured for nights no
+arc covered.
+
+**Chain.** Frozen full2 E1+E2 wavelengths (reproduced exactly), E3 from old + new arcs, zero-points per
+era cell from the 19 standards (18.5 m/s night to night with blue orders down-weighted x0.25), PHOENIX
+block RVs with per-star broadening, flags for S/N < 10, missing wavelengths and wrong targets (absolute
+RV > 10 km/s from the systemic). The fit is linear: K free at the published ephemeris (Keplerian shape if
+e >= 0.1), a per-visit covariance (7 m/s within night, 17 m/s per visit plus a REML star jitter), robust
+clipping. A cell without standards gets its own offset, never an invented zero-point.
+
+**Validation (set C): PASS under the pre-registered rule.**
+- 46 CP/KP planets with published K (NASA Exoplanet Archive composite) on 36 hosts.
+- Weighted mean K/K_pub = 0.985 [0.963, 1.199] (host bootstrap). Pull rms 1.00 [0.77, 1.21], robust
+  0.94, mean 0.00; no |pull| > 3.
+- The weighted mean is essentially two planets: TOI-1431 b (290.7 +- 9.3 vs 294.1 m/s) and WASP-18 b
+  (1763 +- 69 vs 1814). Without them, 1.03 +- 0.10 (44 planets, exploratory). Six planets are detected
+  at >= 3 sigma (also TOI-677 b, TOI-2497 b, TOI-778 b, HAT-P-60 b); the rest are small planets with
+  sigma_K of 6-200 m/s, which test the error model rather than the scale.
+- Unchanged by blue weight 0 or 1 or by dropping frames without standards. Dropping position-loose
+  target matches leaves 38 planets and a wider CI (INCONCLUSIVE).
+
+**Set P.**
+- 52 TOIs could be fitted; 65 fail the minimum-visits rule because their >= 4 exposures sit on 1-2 nights.
+  Median sigma_K 58 m/s.
+- 8 have K/sigma_K >= 3. Five are km/s signals (TOI-585.01, 1951.01, 4416.01, 877.01, 121.01): stellar or
+  brown-dwarf companions at the transit ephemeris.
+- Three are planetary in amplitude: TOI-3460.01 (79 +- 16 m/s), TOI-6564.01 (81 +- 19; since published
+  with K = 80.3 +- 2.0, an independent check) and TOI-1719.01 (169 +- 50, 6x its predicted K).
+- One significant negative K (TOI-6074.01). Three useful upper limits below the predicted K.
+- The nres4 forecast (29 detections at no excess, 21 at 35 m/s) assumed every exposure independent. The
+  per-visit floor makes same-night exposures nearly redundant, and most candidates have few visits;
+  realised, 3 planetary-amplitude detections plus 5 companions.
+
+**What this means.** With honest per-visit errors the recalibrated archive recovers published
+semi-amplitudes without bias and with calibrated errors, but only hot Jupiters around Tmag < ~9.5 stars
+are measured well; for typical open candidates NRES archival data give upper limits of ~100-200 m/s or
+companion vetting, not masses.
+
+Per-TOI table: `studies/toi1/toi_summary.csv`. Ledger rows have the prefix `toi1_` (in the results
+directory, not committed).
