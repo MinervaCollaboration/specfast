@@ -126,6 +126,19 @@ with multi-exposure visits (none above 3); 33 ELP frames of Dec 2019-Jan 2020 ha
 before the new arcs; one pilot host (Gaia-2) has no frame with S/N >= 10; a cell-label bug (fibre
 written as 0.0) that left every frame without a zero-point was fixed.
 
+**D2 (2026-11-30, before any validation statistic): era cells from the union of the old and new breaks.**
+Re-running the pre-registered jump detection on old + new arcs (143 new arcs measured) lost some of the
+full2 breaks: a new arc between two old arcs can split one > 20 m/s science-fibre step into two smaller
+steps. With those cells the standards' night-to-night rms rose from 18.5 to 21.0 m/s (blue weight 0.25).
+The cells are therefore built from the union of the frozen full2 era-'all' breaks and the new breaks:
+46 cells, standards 18.49 m/s. No TOI RV was used in this decision.
+
+Full-sample sanity (no literature): within-visit rms / expectation median 0.89 over 156 hosts with
+multi-exposure visits; 6 hosts exceed 3 (km/s-level scatter within a visit: blends or binaries, one
+Kepler host with 4 frames in one visit); they are left to the robust fit, not removed by hand.
+No new wavelength model was needed (the new arcs changed no e12 wavelength); 45 frames (ELP, two
+model eras with too few lines/arcs) have no wavelengths.
+
 ## Results
 
 (to follow)
