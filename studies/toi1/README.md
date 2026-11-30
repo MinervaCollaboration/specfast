@@ -113,7 +113,18 @@ position-loose target matches excluded.
 
 ## Deviations
 
-(none yet)
+**D1 (2026-11-30, after the pilot, before any validation statistic): PHOENIX templates for every host.**
+In the pilot, 8 hosts qualified for inferred templates; the inferred solve met the pre-registered
+convergence criterion (last max relative exposure change <= 10 m/s after 6 sweeps) for only 2
+(HD 15337, TOI-1431). For those two the inferred and PHOENIX exposure RVs agree (rms difference 10 and
+28 m/s, correlation 0.97 and 0.99; host rms 38 vs 39 and 208 vs 206 m/s); the other 6 ended with
+changes of 21-397 m/s and would have fallen back to PHOENIX anyway. Extrapolated to the full sample the
+inferred solves would cost ~15 h on 8 cores for hosts that mostly fall back. The template rule is
+therefore replaced by PHOENIX (as specified in step 7) for every host. Nothing else changes.
+Pilot sanity (PHOENIX, no literature values): within-visit rms / expectation 0.13-1.89 on the 7 hosts
+with multi-exposure visits (none above 3); 33 ELP frames of Dec 2019-Jan 2020 had no wavelength model
+before the new arcs; one pilot host (Gaia-2) has no frame with S/N >= 10; a cell-label bug (fibre
+written as 0.0) that left every frame without a zero-point was fixed.
 
 ## Results
 
