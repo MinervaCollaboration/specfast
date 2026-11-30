@@ -106,6 +106,43 @@ per site held out.
   night-to-night and Delta within-night rms with night-block bootstrap CIs; also the predicted ->
   observed slope of the within-night residual on the correction.
 
+## Measurement freeze and deviation D1 (added before any offset-vs-RV statistic)
+
+Written after all 18,697 guider frames were measured and before `test7.py` read a radial velocity.
+Frozen per-exposure file `offsets7.csv`, sha256 `102ad8c796510885ff49953045e57f2cdd3dc46196b0ff62ef0f9207b5294612`.
+
+**D1: which hole position defines the offset.** Measuring the frames showed:
+- The hole can be fitted precisely only in sky-lit frames without a star nearby (usually the first
+  acquisition frame of a request): radius 6.37 px (16-84% 6.29-6.45), centre error 0.04 px, repeatable within a
+  request to 0.06-0.10 px. 124 frames in 73 requests.
+- Two other estimates are biased. A fit to a star frame, using the point-reflected star image as the expectation,
+  is pulled 0.5-1.5 px away from the star relative to the sky-lit fit of the same request. The unsaturated "island"
+  that the hole leaves inside a saturated stellar core has a centroid pulled against the star's offset
+  (island minus hole correlates -0.5 to -0.7 with star minus hole).
+- The hole is not fixed relative to CRPIX. Between requests on the same CRPIX setting it moves by 0.3-0.4 px
+  (rms) at CPT, and by up to 3 px (sd) at TLV and LSC. CRPIX itself was reset 1-7 times per guider camera.
+  Fallbacks (CRPIX-setting or unit median hole) therefore do not locate the fibre for a given request.
+- An RV-independent check confirms this: the spectrum count rate (ln SNR^2/EXPTIME, star-centred) drops with
+  |star - hole| when the hole is the request's own sky-lit fit (Spearman -0.42; median -0.66, i.e. ~half the
+  flux, beyond 2"). It barely tracks the offset when the hole is a fallback (-0.13 for the CRPIX-setting median,
+  +0.30 for the unit median). See `throughput7.txt`.
+- The star-minus-island offset tracks the star-minus-hole offset closely where both exist (r = 0.94 / 0.96 in
+  x / y, 57 exposures): the island bias scales the offset but does not scramble it.
+
+So the **primary offset** is star minus the request's sky-lit hole (138 exposures). Otherwise it is star minus
+island, mapped onto that scale with a per-axis linear fit on the 57 overlap exposures (x = 0.722 x_isl - 0.08",
+y = 0.802 y_isl + 0.08"; 92 exposures). Otherwise there is no offset (212 exposures). Sensitivity runs:
+request-level hole only; the definition as written (all fallbacks, 354 exposures); star minus island only.
+d_par and d_perp use the primary offset. Everything else in the plan is unchanged.
+
+**Flux weights.** 98% of frames are saturated and the FWHM cannot be measured (no frame-level FWHM for the
+median exposure). By the rule above, **W1 (star flux) is primary**. The flux is measured in three fixed 5-px
+rings outside every saturated ring of the exposure's frames. W2 uses a fixed 2" FWHM and is reported only as a
+variant.
+
+**Coverage.** Guider frames overlap 356 of 442 exposures; 354 are valid (>= 3 frames with a star centre). None
+exist for ELP after 2022, TLV after early 2023, or any site in 2025.
+
 ## Results
 
 (appended after the measurement is frozen and the tests are run)
