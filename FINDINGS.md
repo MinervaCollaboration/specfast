@@ -5750,3 +5750,35 @@ Verdicts:
 Results: `work/results/i2hist/` (README.md, eval.out/json, kappa.json, series.npz, bstar_fits.fits) and
 `work/results/atlasnl/` (README.md, eval.out/json, chains/, fits/, synth/, bstar/). Ledger rows `ih_*`, `nl_*`
 (ledger_rows.csv in each; not added to ledger.csv).
+
+## 2026-11-30: NRES TOI gamma+K vetting fits and era-cell confounding (branch toi2)
+
+Follow-up to toi1, pre-registered in `studies/toi2/README.md` (512857d) before any K was computed. Same
+exposure RVs. Model A fixes the TESS period and epoch, assumes a circular orbit, fits only gamma and K,
+and fixes the noise at the toi1 model (7 m/s per exposure, 17 m/s per visit, no jitter). Checks: J adds
+48 m/s jitter at Tmag >= 9; Z adds a per-cell zero-point random effect; B frees an offset per era cell.
+
+**Zero-points are not exact.** On the standards, leaving one star out gives a cross-cell excess of
+sigma_zp = 19.5 m/s [11.7, 27.9]; the formal zero-point errors are 21 m/s (median), because most cells
+hold 1-3 standards. toi1 treated them as exact.
+
+**Set C: the gamma + K fit fails the toi1 validation rule.** K/K_pub 0.899 [0.674, 0.987], pull rms
+1.99 [1.35, 2.61] (robust 1.05), against toi1's 0.985 and 1.00. The tail is active stars without
+jitter (AU Mic), eccentric planets fitted circular (TOI-677, TOI-4603), a two-visit A star (KELT-9) and
+a sibling fixed at zero. Adding jitter or zero-point uncertainty brings the pull rms only to 1.8.
+
+**Set P.** 92 TOIs fitted (40 newly, median sigma_K 70 m/s). 16 have K/sigma_K >= 3, 8 of them with
+|K| < 1 km/s. The 3 new ones are km/s companions. No new upper limit below the predicted K (3 overall).
+With pull rms ~2, only >= 6 sigma is safe: 8 TOIs, all with K >= 600 m/s.
+
+**Confounding.** Six |K/sigma_K| >= 3 results lose their significance once each era cell has a free
+offset: TOI-6260.01, 831.01, 6062.01, 4361.01, 5088.01 and 6074.01. TOI-6074.01's -62 +- 13 m/s is
+entirely an ELP-vs-TLV cell comparison (B unconstrained). TOI-4494.01 changes sign (+600 to -557 m/s).
+
+**What this means.** For archival NRES, gamma + K at fixed noise is not a safe vetting statistic: without
+a jitter term and cell-offset uncertainty its errors are about 2x too small. Two-visit fits only flag
+km/s companions. toi1's REML fit with free offsets per zero-point-less cell remains the calibrated
+product; the per-TOI f_within column says how much of each K rests on cross-cell zero-points.
+
+Per-TOI table: `studies/toi2/vet_table.csv`. Ledger rows have the prefix `toi2_` (in the results
+directory, not committed).
