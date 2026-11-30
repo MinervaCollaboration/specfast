@@ -5840,3 +5840,36 @@ Verdict:
 
 Results: `work/results/atlasnl2/` (README.md, eval.out / eval.json, lin/, sim/, chains/). Ledger rows `nl2_*`
 (ledger_rows.csv, not added to ledger.csv).
+
+## 2026-11-30: NRES blue orders: an additive floor or HA term does not beat the fixed weight; orbit-aware wrong-target test (branch bluew2)
+
+The toi1 run down-weights orders >= 96 by a fixed factor 0.25 for every star. Two principled
+alternatives were pre-registered in `studies/bluew2/README.md` (c5ec5a0), with all parameters fitted
+leave-one-star-out on the 19 standards:
+- F: an additive per-order systematic floor, smooth in wavelength (Fs: per site);
+- H: a chromatic hour-angle term per site and wavelength bin, plus a floor.
+
+**Verdict: W stays.**
+- Sample q, held out: W 18.47, F 18.54 (+0.06 [-0.75, +1.22]), Fs 18.53, H 18.78 m/s. All CI upper
+  bounds exceed the +1.0 m/s non-inferiority margin.
+- Set-C hosts with published orbits, mean ln(visit scatter / W): faint-or-hot +0.08 (F) and +0.11 (H),
+  worse, CIs include 0; bright FGK -0.14 (F) and -0.18 [-0.37, -0.02] (H).
+- The set-C validation passes for every variant: K/K_pub 0.98-1.00, pull rms 0.94-1.00.
+
+**Why.** The floor measured from order-to-order disagreement on the standards is large everywhere:
+33-46 m/s in the red, 79 m/s at 450 nm, 144 m/s at 425 nm. It includes template and telluric order noise
+as well as the hour-angle drift. As an additive term it nearly equalises the order weights, which helps
+high-S/N stars and costs low-S/N ones: the reverse of the motivation. The blue orders carry only 37-40%
+of the photon RV information on these hosts, even above 6200 K, so the fixed weight costs faint and hot
+stars less than expected.
+
+**Wrong-target fix.** toi1 flagged frames more than 10 km/s from the host's median absolute RV, which
+flagged the orbit extremes of km/s binaries. The fix fits a circular orbit at the TOI ephemeris to the
+absolute RVs when there are >= 4 visits, and flags only frames off that model. A deviation recorded
+before any blue-weight variant was computed removed a contrast criterion and the 3-frame orbit fits,
+which had cost 4 genuine host flags. Results:
+- All 11 wrong-target hosts stay flagged.
+- 32 frames recovered.
+- TOI-585.01 keeps 10 of 10 frames (K 14271 +- 41 m/s); TOI-1951.01 keeps 8 of 8 (10677 +- 802).
+
+Ledger rows have the prefix `bw2_` (in the results directory, not committed).
