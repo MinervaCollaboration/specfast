@@ -68,7 +68,49 @@ the 7 set-P wrong-target hosts lost their flag; the contrast criterion newly fla
 absolute RVs agree with their host (contrast tracks S/N, not identity). Revised: M1 only with >= 4
 visits and >= n_par + 3 frames, contrast criterion dropped. Result: all 11 toi1 wrong-target hosts stay
 flagged (incl. TOI-260 and the 7 set-P hosts); TOI-585.01 0 of 10 frames flagged (toi1: 5),
-TOI-1951.01 0 of 8 (toi1: 1); 32 frames recovered and 4 newly flagged overall (`wt2.txt`).
+TOI-1951.01 0 of 8 (toi1: 1); 32 frames recovered and 4 newly flagged overall.
 
-## Results
-(to follow)
+## Results (2026-11-30)
+
+**Verdict: no variant wins; W (fixed weight 0.25) stays.** Every variant fails criterion (i) on its CI
+upper bound, and none improves the faint-or-hot set-C group (criterion ii); the improvement, where any,
+is on bright stars, the opposite of the hypothesis.
+
+| | q night-to-night (held out) | minus W [95%] | set-C faint-or-hot ln(s/s_W) [95%] | set-C bright FGK ln(s/s_W) [95%] | set-C K/K_pub | pull rms | validation |
+|---|---|---|---|---|---|---|---|
+| W | 18.47 [12.84, 20.04] | | | | 0.984 [0.960, 1.195] | 1.00 | PASS |
+| F | 18.54 | +0.06 [-0.75, +1.22] | +0.084 [-0.094, +0.268] | -0.140 [-0.312, +0.021] | 0.999 [0.941, 1.218] | 0.95 | PASS |
+| Fs | 18.53 | +0.06 [-0.78, +1.29] | +0.061 [-0.108, +0.251] | -0.082 [-0.241, +0.074] | 0.995 [0.934, 1.220] | 0.94 | PASS |
+| H | 18.78 | +0.30 [-0.57, +1.17] | +0.105 [-0.075, +0.305] | -0.181 [-0.366, -0.015] | 1.003 [0.939, 1.234] | 0.96 | PASS |
+
+(Set-C groups: 33 hosts with published orbits and >= 4 visits; 17 faint-or-hot, 16 bright FGK.)
+
+- **Sample q splits** (W / F / Fs / H, m/s): S/N high 18.1 / 17.5 / 17.2 / 18.1; mid 16.9 / 15.5 / 15.4 /
+  15.5; low 20.3 / 22.0 / 22.3 / 22.2. Teff < 5300: 18.9 / 18.3 / 18.2 / 18.6; 5300-6200: 18.2 / 18.7 /
+  18.7 / 18.9 (no standard is hotter than 6200 K).
+- **Set-C visit scatter** (median per host, W / F / Fs / H): Teff < 5300 34 / 29 / 28 / 32; 5300-6200
+  22 / 22 / 21 / 22; > 6200 96 / 92 / 93 / 96; S/N low 52 / 69 / 69 / 73; mid 53 / 49 / 48 / 48;
+  high 21 / 22 / 21 / 22.
+- **The fitted floor is large everywhere:** sigma_sys(lambda) 33-46 m/s at 5100-5900 A, 79 m/s at
+  4500 A, 144 m/s at 4250 A (per order 17-58 m/s in the red, 39-142 m/s in the blue). Measured on the
+  standards' inferred-template order velocities against the red orders, it contains template and
+  telluric order noise as well as the HA drift. Applied as an additive floor it nearly equalises the
+  order weights: it helps where photon noise is small and costs the low-S/N stars, the reverse of the
+  intended effect.
+- **H:** fitted chromatic HA slopes (relative to the red orders, m/s per hour, bins red to blue):
+  CPT +5.1, +0.3, -3.4, -4.2, -9.3; ELP +4.1, +0.3, -3.8, -4.7, -11.6; LSC ~0; TLV -1.8, -0.5, +1.7,
+  +5.4, +12.6. The CPT and TLV signs disagree with nres5, which found both positive in the blue; the
+  hour-angle convention here (header RA, mean sidereal time) was not cross-checked against nres5's, so
+  H is reported as-is. H gives no held-out gain on q.
+- **Blue share of the photon RV information** (orders >= 96, PHOENIX blocks of the TOI hosts, median
+  per host): Teff < 5300 0.37, 5300-6200 0.38, > 6200 0.40 (16-84%: 0.32-0.49). The blue does not carry
+  most of the information even for the hot hosts here; per-order values are in the results directory (outside the repo).
+
+**Wrong-target fix** (D1 rule): all 11 toi1 wrong-target hosts stay flagged (TOI-260 by its systemic
+RV, the 7 set-P hosts); 32 frames recovered, 4 newly flagged. TOI-585.01: 0 of 10 frames flagged
+(toi1: 5); K 14271 +- 41 m/s on 10 frames (toi1: 14486 +- 55 on 5). TOI-1951.01: 0 of 8 (toi1: 1);
+K 10677 +- 802 (toi1: 10816 +- 1265). With W and the fixed flags the set-C validation still passes
+(0.984 [0.960, 1.195], pull rms 1.00).
+
+**Deliverable:** no variant won, so the per-exposure file (outside the repo) holds the 10 requested TOIs
+(131 frames, 121 usable) with W and the fixed wrong-target flags, labelled in a `variant` column.
