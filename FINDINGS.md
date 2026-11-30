@@ -5619,3 +5619,81 @@ guider frames. 354 exposures are measurable.
 
 Ledger rows have the prefix `nr8_` (in the results directory, not committed). The results README is mirrored in
 `studies/nres7/README.md`.
+
+## 2026-11-30: Iodine-strength history (starved or condensing cell?) and where I2_0.1's tau Cet gain comes from (testbed branches i2hist, atlasnl)
+
+Two questions, each pre-registered before any number was computed (`work/results/i2hist/README.md`,
+`work/results/atlasnl/README.md`; exploratory additions labelled there). MINERVA's iodine cell is a Yale-built cell
+(40 mm ID, AR-coated wedge windows) filled at 50 C and run at 55 C on its own controller, probe and heater on the
+body, so the windows are the likely cold spots. If a window falls below ~50 C the iodine condenses there and the
+column follows the vapour pressure of the coldest point; otherwise ("starved") the column is fixed.
+
+**Conversion used.** Solid-iodine vapour pressure, Gillespie & Fraser (1936): log10(p/Pa) = 18.37971 - 3512.830/T -
+2.013 log10 T (41 Pa at 25 C, 287 Pa at 50 C), so the column changes by 7.1% per K of the coldest point. The fitter's
+iodine model is 1 + istr (T - 1), a depth scale; computed from the atlas at R ~ 80k, d ln istr / d ln column = 0.66
+(orders 0.53-0.92). Fitted istr is ~1.00 in every order: the NIST scan's column matches the cell's.
+
+**1. Strength history (i2hist).** ln istr per trace from the frozen v5 per-trace fits (27 stars, NIST; tau Cet and
+sigma Dra also with I2_0.1 dispersion-corrected) and from new sigma-free fits of 509 B-star iodine frames (one per
+second night, 2016-2026, both atlases); per-(class, telescope, order, era) medians removed; eras split also at the
+three iodine-stage position changes.
+- The strength varies night to night far above its measurement noise (median exposure error 0.06-0.13%): excess rms
+  1.3% (B stars), 0.7% (stars), growing from 0.2% (2016) to 2.3% (2022-26, B stars). If all column: 0.28 K rms at the
+  coldest point (B stars).
+- Pooled within-era slope on the iodine-enclosure air temperature (PT100 B1), 30-day block CIs: B stars +0.44% per K
+  [+0.20, +0.65] (NIST) and +0.46% [+0.24, +0.66] (I2_0.1), r 0.5, circular-shift p 0.08-0.10; 27 stars +0.16%
+  [-0.07, +0.35]; tau Cet +0.52% [+0.30, +0.63]. Seasonal minimum of the strength (day 333) within 3 months of the
+  coldest season. **Pre-registered verdict: condensing.**
+- Exploratory, per era: the slope is entirely 2022-07 onward, when the room is uncontrolled. Then the enclosure air
+  ranged 20.9-33.1 C, the cell controller's own reading wandered 54.6-55.2 C with it (r 0.93), and the B-star strength
+  followed with r 0.91-0.95 (9% peak to peak; +0.77% per K of enclosure air, unchanged with the fitted LSF width as a
+  co-regressor). A fixed column cannot do that (Boltzmann redistribution is well under 1% per K); it is +1.2% column
+  per K, i.e. the coldest point moves ~0.16 K per K of enclosure air. In the controlled eras (enclosure 25.06 +-
+  0.002 C to 2019) there is no positive slope (2018-19 is negative, r -0.48), so the data cannot say whether the cell
+  was starved then. Steps common to B stars and stars: 2018-10 (+1.3%), 2019-10 (stage move, -0.6% / -2.0%), 2020-09
+  (+2.2% / +1.6%).
+- **No effect on tau Cet:** held-out (7-day blocks) prediction of tau Cet's nightly residuals from its own strength or
+  from the other stars' and B stars' strength that night changes the ML excess by +0.01 to +0.04 m/s (CIs include or
+  exceed 0); slopes -0.07 to +0.03 m/s per 1% strength, |b| < 0.3-0.5 at 95%. The per-trace free istr absorbs the
+  column change; the cell is not tau Cet's limiting factor.
+
+**2. Where the atlas gain comes from (atlasnl).** atlassym found the specfast linearised response to the atlas
+difference delta predicts the nightly NIST -> I2_0.1 shift (r 0.72) but only -0.09 of the -0.35 m/s gain in tau Cet's
+ML excess.
+- Level A (full set, 352 exposures / 214 nights, no new fits): the production I2_0.1 per-trace velocity changes pushed
+  through the NIST chain with clipping and error model frozen reproduce the gain (-0.37 [-0.79, -0.06], 1.06 of it);
+  re-clipping, error scale and the I2_0.1 errors move it by <= 0.03. Per trace the sim predicts the fitter's change
+  with slope 0.67, r 0.57; the linear part carries -0.11, the unpredicted remainder -0.26 [-0.50, -0.02] (0.74 of the
+  gain; with per-(telescope, order, era) means removed -0.20 [-0.42, 0.00]), in orders 6-15, on all four telescopes,
+  and mostly at BERV > -14 km/s (-0.16 [-0.33, -0.01]).
+- Level B (exact refits, 101 exposures / 59 nights, 11 effective atlases, production fitter, NIST sigma map;
+  base and production I2_0.1 reproduced bit-exactly): measured gain there -0.24 [-0.68, +0.10] (CI includes 0, so
+  fractions are descriptive). I2_0.1 with the NIST sigma map 0.83 of it; NIST minus delta only (r1) 0.88; the
+  linearised simulation of the same delta 0.17. Even part S 0.63, odd part A -0.33, gaps G 0.04. The response is
+  linear in the atlas (ladder curvature rms 1.2 m/s per trace of 12.1; r1 - 2 r05 -0.04); the chunk-level shift /
+  depth part of the swap moves traces by ~8 m/s but per (telescope, order) constants, no gain (+0.11); the sigma map
+  <= 0.04.
+- Exploratory (written after level B): the same refits on noise-free data (each trace's own NIST model as data)
+  reproduce the gain (0.88 / 0.92); the data-coupled part carries nothing (0.00 / -0.08). The fitter and the
+  linearised simulation agree per trace at r 0.87 but differ by ~4.5 m/s rms per trace, deterministically, and that
+  difference is what correlates with tau Cet's NIST residuals.
+- B stars refitted with NIST (107 frames) keep 83% [79, 87] of the odd (line-centroid) part of the atlas difference
+  in their residuals: atlassym's reading is confirmed -- the frames follow I2_0.1 in the line centroids (NIST has
+  small centroid errors relative to the cell, ~0.07% at R ~ 80k, carrying no RV share); the even and gap parts are
+  bracketed at 60-77% and 77-95% of the way to NIST.
+
+Verdicts:
+- Cell: condensing when its surroundings swing (2022-26); its column then varies by ~10% with the room. For the PI:
+  window heating or insulation would restore a fixed column. Keep istr free per trace until then; it costs tau Cet
+  nothing measurable.
+- Atlas gain: pre-registered rule "model mismatch" -- not chain clipping or weights, not the LSF map, not non-
+  linearity, not the chunk-level part, not data coupling. It is the production fitter's deterministic, configuration-
+  dependent response to the line-by-line (even) part of the atlas difference, which specfast's linearised model does
+  not reproduce. Until an ablation of the fitter's settings (iodine point sampling vs supersampling, D(p), telluric
+  mask, LSF sigma, template) finds which one differs, the specfast machinery's predictions of atlas effects are
+  incomplete for this fitter, and whether I2_0.1's gain is a better atlas or a fitter-specific cancellation stays
+  open. tau Cet's ~1.4 m/s unexplained excess is unchanged.
+
+Results: `work/results/i2hist/` (README.md, eval.out/json, kappa.json, series.npz, bstar_fits.fits) and
+`work/results/atlasnl/` (README.md, eval.out/json, chains/, fits/, synth/, bstar/). Ledger rows `ih_*`, `nl_*`
+(ledger_rows.csv in each; not added to ledger.csv).
