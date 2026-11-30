@@ -139,6 +139,53 @@ Kepler host with 4 frames in one visit); they are left to the robust fit, not re
 No new wavelength model was needed (the new arcs changed no e12 wavelength); 45 frames (ELP, two
 model eras with too few lines/arcs) have no wavelengths.
 
-## Results
+## Results (2026-11-30)
 
-(to follow)
+### Data and pipeline
+- 3326 frames downloaded (0 failures) plus 205 reused from earlier caches: 3531 sample frames.
+  148 master arcs selected for uncovered nights, 147 measured (143 new to the model set).
+- Frame flags: set C 2173 frames -> 1765 usable (S/N < 10: 344, no wavelengths: 37, wrong target: 35);
+  set P 1358 -> 1080 usable (S/N < 10: 198, no wavelengths: 11, wrong target: 69). 94% of usable frames
+  have a standards zero-point; the rest get their own offsets in the fit.
+- Hosts flagged wrong_target_host: 4 in C (incl. TOI-260, whose NEA systemic RV, +3.3 km/s, disagrees
+  with our -10.7 km/s), 7 in P. None carries a validation planet.
+- Standards (sample q) with the toi1 cells and blue weight 0.25: 18.49 m/s night to night.
+- Fit status per target TOI: C 77 ok / 54 insufficient (median 1 visit) / 145 no data / 6 no period;
+  P 52 ok / 65 insufficient (median 2 visits) / 6 no data / 3 no period.
+
+### Set C validation (pre-registered statistic): PASS
+- 46 CP/KP planets with published K and error, on 36 hosts.
+- Weighted mean K/K_pub = 0.985 [0.963, 1.199] (95%, host bootstrap). The weight is dominated by
+  TOI-1431 b (58%; K 290.7 +- 9.3 vs 294.1) and WASP-18 b (37%; 1763 +- 69 vs 1814).
+  Exploratory: without those two, 44 planets give 1.03 +- 0.10; the 10 with K_pub > 50 m/s give
+  0.985 +- 0.024.
+- Pull rms 1.00 [0.77, 1.21]; robust 0.94; mean -0.00; no |pull| > 3, 2 above 2.
+- Six planets are detected at K/sigma_K >= 3: TOI-1431 b, WASP-18 b, TOI-677 b (102 +- 15 vs 113),
+  TOI-2497 b (296 +- 64 vs 300), TOI-778 b (396 +- 81 vs 271), HAT-P-60 b (112 +- 30 vs 54).
+  The other 40 are small planets with K of a few m/s and sigma_K of 6-200 m/s.
+- Sensitivity (all PASS except one): blue weight 0 -> 0.988 [0.954, 1.236], pull rms 1.00; weight 1 ->
+  1.006 [0.933, 1.192], 1.02; no-zero-point frames excluded -> 0.985 [0.966, 1.232], 0.98;
+  position-loose matches excluded (38 planets) -> 0.996 [0.978, 1.535], 1.02, INCONCLUSIVE (CI too wide).
+
+### Set P
+- 52 TOIs on 52 hosts fitted. Median sigma_K 58 m/s.
+- 8 have K/sigma_K >= 3 (4 >= 5). Five are km/s signals, i.e. stellar or brown-dwarf companions at the
+  transit ephemeris, not planets: TOI-585.01 (14.5 km/s), TOI-1951.01 (10.8), TOI-4416.01 (7.2),
+  TOI-877.01 (5.8), TOI-121.01 (5.4). Three are planetary in amplitude: TOI-3460.01 (79 +- 16 m/s,
+  predicted 98), TOI-6564.01 (81 +- 19; independently published since the TOI list, K = 80.3 +- 2.0),
+  TOI-1719.01 (169 +- 50, predicted 28; worth a look, 11 visits, jitter 77 m/s).
+- One significant negative K: TOI-6074.01 (-62 +- 13 m/s; ephemeris or phase problem, or activity).
+- Useful upper limits (K_up95 < predicted K): 3 of 50 (TOI-4598.01, TOI-5148.01, TOI-6564.01);
+  none below half the prediction.
+- nres4 forecast: 29 (no excess) / 21 (35 m/s excess) at K/sigma_K >= 3. Realised: 3 planetary-amplitude
+  detections plus 5 stellar companions. The forecast counted every candidate with >= 4 exposures; most
+  have their exposures on 1-2 nights (65 of 126 P TOIs fail the >= parameters + 1 visits rule), and
+  the per-visit floor (17 m/s plus fitted jitter) makes exposures within a visit nearly redundant.
+
+### Achieved per-host scatter (set C fitted hosts, exploratory)
+Median fitted star jitter on top of the 17 m/s visit floor: 3 m/s at Tmag 5-8, 0 at 8-9, 48 at 9-10;
+median residual rms 24 / 43 / 94 m/s.
+
+### Files
+`toi_summary.csv` (this directory): one row per sample TOI with TOI/TIC identifiers and derived
+quantities only (K, sigma_K, upper limit, jitter, visits, published and predicted K, ratio, pull).
