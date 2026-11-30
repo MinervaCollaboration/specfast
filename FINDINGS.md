@@ -5412,3 +5412,85 @@ was committed separately (see below).
 
 Ledger rows have the prefix `nr6_`. The results README (with the per-order tables) is mirrored in
 `studies/nres5/README.md`.
+
+## 2026-11-29: NRES blue-only HA term: geometry, not background; the per-visit term is still unexplained (branch nres6)
+
+Two held-out tests on sample q (442 exposures, 19 quiet stars, E1+E2+E3, era `all` zero-points),
+pre-registered in `studies/nres6/README.md`. The pre-registration was committed before any fit;
+the results were appended afterwards. No new data were fetched.
+
+### Test A: why is the chromatic HA term blue-only?
+
+- **Two candidate explanations.**
+  - *Geometry:* dispersion moves blue light on the fibre face along the parallactic angle, which
+    predicts a term antisymmetric about the meridian.
+  - *Background/extinction:* BANZAI leaves the interorder pedestal in, and the blue loses flux
+    fastest with airmass. That predicts a term symmetric in airmass.
+- **Response.** The per-exposure chromatic index C = (absolute per-order residual, < 500 nm) minus
+  (530-600 nm), built as in chromA. Differencing removes the achromatic per-visit term.
+- **Why matching on airmass matters.** In this sample, east-of-meridian exposures sit at higher
+  airmass than west ones (median sec z - 1: 0.66/0.44 at CPT, 0.46/0.32 at TLV). So only an
+  airmass-matched comparison separates the two hypotheses.
+- **Pre-registered discriminator.** West minus east at matched airmass (side indicator + linear
+  airmass, star and era-cell effects). CPT+TLV pooled: **+16.5 [+4.5, +27.9] m/s**. CPT +29.2
+  [+11.6, +42.3], ELP +21.8 [+3.3, +39.3], LSC +1.0 [-7.7, +11.8], TLV +0.3 [-14.9, +19.7].
+  - The airmass coefficient is consistent with 0 everywhere (pooled -8 [-29, +14]).
+  - East-only and west-only airmass slopes have opposite signs at CPT (-31 / +34) and TLV
+    (-24 / +48), the antisymmetric signature. Only at LSC do they share a sign.
+  - **Verdict under the pre-registered rule: geometry-type (antisymmetric) favoured; background
+    rejected as the main cause.**
+- **Caveat: one variant does not agree.** The nearest-airmass west/east pair version gives CPT
+  +13 [-7, +35], ELP +21 [+3, +43], TLV -13 [-38, +13], CPT+TLV -7.5 [-27, +14]. The
+  antisymmetry is solid at CPT and in ELP's blue excess, and unconfirmed at TLV.
+- **Held out** (2-fold over stars x 50; chromatic visit rms 21.69 with no term):
+
+  | model | held out | CPT | TLV |
+  |---|---|---|---|
+  | linear HA | -1.07 [-2.36, +0.18] | -5.0 | -0.5 |
+  | geometry tan z (sin q, cos q) | -1.04 [-2.36, +0.35] | -4.9 | -0.0 |
+  | airmass | +0.35 | +0.4 | +0.3 |
+  | pedestal share | +0.46 | +0.8 | +0.2 |
+  | blue S/N | -0.02 | +0.5 | -0.3 |
+  | all three | +0.93 | +1.0 | +0.5 |
+
+  - Only the antisymmetric models beat their placebos. Adding any symmetric term to geometry makes
+    the held-out score worse.
+  - The measured 2-D pedestal share (61 frames, 3 stars) does not track C (Spearman -0.12).
+  - The blue pedestal share in sample q is only ~2% (median 2.2%).
+- **What this does and does not show.**
+  - Geometry and linear HA cannot be told apart here (corr 0.99). "Geometry" therefore means a
+    pointing-antisymmetric term: dispersion on the fibre face or feed flexure.
+  - A fixed per-unit direction could not be tested; the per-era fit overfits.
+  - What remains open is why only the blue responds. That fits the chromatic-defocus coupling
+    proposed in nres5.
+
+### Test B': the ~17 m/s achromatic per-visit term
+
+- **Checks.**
+  - The q RVs are from BANZAI e92-1d flux.
+  - Residual vs trace offset on the 61 q frames with a 2-D extraction: -8 [-144, +139] m/s/px, an
+    implied 0.1 m/s. Trace offset is excluded.
+- **Screen of 25 per-visit candidates**, held out (night to night 21.23 m/s): none passes the
+  pre-registered rule. The best is -0.25 [-0.91, +0.38]. The candidates:
+  - simultaneous ThAr flux, saturation proxy and line chi2;
+  - ThAr centroid error;
+  - E2 drift, error and rms;
+  - E3 value, error and gap;
+  - arc age;
+  - calibration-set identity (different-star visits on the same arc file: sigma_common -4.8 m/s);
+  - fibre and fibre switch;
+  - minutes since block start, time since the previous frame on the unit;
+  - NRES pressure, ND position;
+  - signed guide offsets, AGFWHM, guide sky;
+  - star colour x tan z (sin q, cos q).
+- **Small real effects.**
+  - The first exposure of a visit reads -1.8 [-3.1, -0.4] m/s below the later ones (settling).
+  - Exploratory: visits after a fibre switch scatter more (26.1 vs 17.9 m/s, CI of the difference
+    [+0.1, +16.4]). This is ELP-driven, and per-star fibre offsets do not explain it (no
+    leave-one-visit-out gain).
+- **HD 26965's double TLV visit.** Same fibre, arc and flat. Residuals +68/+31 and +34/+24 m/s; a
+  36 m/s jump between consecutive exposures; uncorrelated with a 33 m/s ThAr drift over the night.
+- **Verdict.** Nothing tested explains the achromatic per-visit term. Its cause remains unknown.
+
+Ledger rows have the prefix `nr7_` (in the results directory, not committed). The results README is
+mirrored in `studies/nres6/README.md`.
