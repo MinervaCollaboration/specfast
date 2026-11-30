@@ -5292,6 +5292,70 @@ Verdict:
 Results: `work/results/combo/` (README.md, fourway, patlas, wave, atlas, bstar, frozen, sigma_split, interp).
 Ledger rows `cb_*`.
 
+## 2026-11-30: Is the RV-relevant part of the NIST / I2_0.1 atlas difference symmetric or antisymmetric about the lines? (testbed branch atlassym)
+
+Question (from the combo feasibility note): does the part of delta = ln(T_NIST / T_I2_0.1) that moves tau Cet's
+nightly RVs sit in its even part about each FTS line centre (depth/width/strength: a centroid-preserving effective
+atlas could capture it) or in its odd part (line positions: it could not)? Both atlases are FTS scans of MINERVA's
+own starved iodine cell, so delta is a scan-to-scan difference. Pre-registered in `work/results/atlassym/README.md`
+before any statistic was computed (addendum A, physical fit of the even part, added before any RV-side number).
+Everything goes through combo's validated linear machinery: specfast linearised bias of a signed observer-frame
+absorber (`tellmf_sim.py --signed-dry`), injected per trace into the frozen v5 NIST chain. All combo baselines
+reproduced exactly first (chains max |dy| 0; tau Cet 1.78 / 1.46, sigma Dra 2.82 / 2.66; frozen C3 slope 0.75;
+B-star s_delta 0.615).
+
+**Decomposition.** At R ~ 255k (sigma 0.5 km/s), 19,413 NIST line centres (minima with prominence >= 0.002),
+windows of half the nearest spacing: delta = S (even, rms 0.0094) + A (odd, 0.0040) + G (gaps, 0.0035). About
+spacing-shuffled centres A is larger (0.0053): the scan difference is mostly depth/width/strength. Placebos:
+midpoint centres (P1) and spacing-shuffled centres (P2); control: the per-chunk shift+stretch part of A.
+
+**Shares of the measured nightly atlas shift** (tau Cet, 352 exposures / 214 nights; F_X = cov(shift, p_X) /
+cov(shift, p_S + p_A + p_G); 7-day blocks):
+
+| component | share F | predicted d ML excess |
+|---|---|---|
+| S (even) | 0.68 [0.45, 0.78] | -0.03 [-0.36, +0.26] |
+| A (odd) | 0.01 [-0.09, +0.08] | +0.00 |
+| G (gaps) | 0.31 [0.16, 0.61] | -0.02 |
+| scan shift/stretch | -0.02 [-0.04, -0.00] | +0.01 |
+| P2 placebo S / A | 0.98 / 0.05 | |
+| all (= p_atlas) | 1 (slope 0.74, r 0.72) | -0.09 [-0.43, +0.22] (measured -0.35 [-0.71, -0.05]) |
+
+- Pre-registered verdict: **uninformative** -- the placebo override fires: the odd fraction about the real lines
+  (0.02) is indistinguishable from random centres (0.05; difference -0.03 [-0.29, +0.05]). At R ~ 80k any even/odd
+  split on ~1 km/s windows puts the RV-relevant content in the even part; odd line-scale structure is smoothed away
+  before it reaches a velocity.
+- The antisymmetric branch is excluded at every resolution tried (sigma 0.5, 0.3 and the sim's 1.16 km/s: F_A <= 0.08
+  at 95%). I2_0.1's predictable RV change is not a line-position (centroid) difference between the scans; a new scan
+  or a centroid recalibration is not motivated.
+- **What the even part is.** Per 2 nm chunk, a smooth depth term plus a Gaussian width term explain 38% of S (random
+  centres 17%); I2_0.1 is the broader scan by 0.007 km^2/s^2 in sigma^2. That is instrumental (FTS resolution,
+  apodization or resampling): a Doppler change of that size would need a ~200 K scan-temperature difference. But
+  that physical part carries none of the RV change (share 0.00 [-0.05, +0.05]); the line-by-line remainder carries
+  all of S's share (0.68). A scan-temperature difference (Boltzmann redistribution of line strengths) would be
+  line-by-line; not testable without lower-state energies. A low-parameter cell fit would not reproduce the gain.
+- **Per-order mixtures.** RV-fitted mixtures w (in units of the full swap) per order group vs the B-star line-scale
+  preference (w_B 0.46 blue to 0.26 red): groups disagree marginally (chi2 p 0.04; orders 6-10 want w = 4.2
+  [0.9, 7.8]); per order the RV side is noise. In the machinery's predicted space a B-star mixture loses nothing
+  against the full swap (+0.02 [-0.12, +0.21]), but that space holds only ~0.1 of the 0.35 m/s measured gain.
+- B-star frames on the decomposition: they follow I2_0.1 in the odd part (s_A 0.05 [0.01, 0.10]) and are ~60% NIST in
+  the even part (0.59); the odd lever arm is small and the frames were fitted with I2_0.1, so this needs NIST-fitted
+  residuals before it is read as a NIST centroid error.
+- sigma Dra: descriptive only (its sim uses tau Cet's spectrum; calibration slope -0.26).
+
+Verdict:
+- The RV-relevant atlas difference is not centroid-level and not the resolution/depth part; it is line-by-line
+  strength/shape content. A centroid-preserving effective atlas is not ruled out, and the constraint costs nothing at
+  R ~ 80k, but its gain is bounded by what the linear response attributes to delta, -0.10 [-0.44, +0.19] m/s of
+  excess, and the B-star frames prefer a different mixture than the RVs.
+- New limiting factor: the linear response predicts the nightly atlas shift (r 0.72) but not the excess reduction
+  (-0.09 predicted vs -0.35 measured). The unpredicted ~half of the shift carries most of I2_0.1's gain. Next:
+  find it (non-linear sim response to delta on a subset; per-trace shift residual by order and BERV; NIST-fitted
+  B-star residuals) before building any atlas. tau Cet's ~1.4 m/s unexplained excess is unchanged.
+
+Results: `work/results/atlassym/` (README.md, repro.out, decomp.json, eval.out/json, bstar.out/json, phys.out/json).
+Ledger rows `as_*` (ledger_rows.csv; not added to ledger.csv).
+
 ## 2026-11-29: NRES chromatic hour-angle term: per-order slopes and a pre-registered red-order test (branch nres5)
 
 The nres4 entry found an hour-angle (HA) term in the chromatic index at CPT and ELP. This entry
