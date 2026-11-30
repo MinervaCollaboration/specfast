@@ -212,3 +212,12 @@ As A, with logg free in [3.0, 5.0].
   - A target has a usable rotation signal if the same period (within 10%), between 0.5 and 13 d,
     is found in >= 2 sectors with peak power > 0.1.
   - Recorded so that a later vsini / (2 pi R / Prot) analysis knows which targets it would help.
+
+## Deviations from the pre-registration (recorded before any parameter was computed)
+
+1. **Node pseudo-continuum (2026-11-30, before the grid was built).** A spline through the 97th
+   percentile in 5 A bins would follow the Balmer wings (H-beta lies in order ~95) and remove them
+   from the model. The observed spectrum keeps them, and the per-order cubic cannot absorb them.
+   That defeats the "conditioning only" intent. Each node is instead divided by a blackbody at its
+   own Teff, normalised to median 1. This is smooth and removes no spectral feature; the per-order
+   cubic absorbs the remaining slope.
