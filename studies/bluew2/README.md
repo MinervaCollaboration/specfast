@@ -60,5 +60,15 @@ If a variant wins: per-exposure RVs (toi1 format) for TOI-3460, 6564, 1719, 4597
 585 and 1951 in a new file, with the winning variant and the fixed wrong-target flags. If none wins:
 the same file with W and the fixed flags, labelled as such.
 
+## Deviations
+
+**D1 (wrong-target rule; before any blue-weight variant was computed).** The pre-registered rule
+failed its own check: with M1 allowed on as few as 3 frames, a circular orbit fitted any scatter and 4 of
+the 7 set-P wrong-target hosts lost their flag; the contrast criterion newly flagged ~90 frames whose
+absolute RVs agree with their host (contrast tracks S/N, not identity). Revised: M1 only with >= 4
+visits and >= n_par + 3 frames, contrast criterion dropped. Result: all 11 toi1 wrong-target hosts stay
+flagged (incl. TOI-260 and the 7 set-P hosts); TOI-585.01 0 of 10 frames flagged (toi1: 5),
+TOI-1951.01 0 of 8 (toi1: 1); 32 frames recovered and 4 newly flagged overall (`wt2.txt`).
+
 ## Results
 (to follow)
