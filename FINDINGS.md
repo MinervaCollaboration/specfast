@@ -5494,3 +5494,64 @@ the results were appended afterwards. No new data were fetched.
 
 Ledger rows have the prefix `nr7_` (in the results directory, not committed). The results README is
 mirrored in `studies/nres6/README.md`.
+
+## 2026-11-29: NRES star position on the fibre from the archived guider images (branch nres7)
+
+nres3-nres6 left a ~17 m/s achromatic per-visit term that behaves like a pure image shift, plus a blue-only
+hour-angle (HA) term that is antisymmetric about the meridian. Neither had been compared with where the star
+actually sits on the science fibre. The archived guider frames show it: the fibre hole in the guider mirror is a
+dark octagon, radius 6.4 px (3.1"), at 0.48"/px. Sample q (442 exposures, 19 quiet stars). Pre-registered in
+`studies/nres7/README.md` (commit 4aff849). The measurement was then frozen, with one deviation (D1), before any
+RV statistic (eb501df).
+
+**Data.** 18,697 guider frames (29 GB) from 192 of the 249 q requests. 57 requests, all from 2023-2025, have no
+guider frames. 354 exposures are measurable.
+
+**Measurement.**
+- The guider saturates on 99% of frames, so the star centre comes from the point symmetry of the unsaturated
+  wings. Frame-to-frame scatter is 0.22-0.25".
+- The hole is fitted precisely (0.04 px) only in sky-lit acquisition frames (73 requests).
+- **The hole is not fixed relative to the nominal fibre pixel (CRPIX).** Between requests it moves 0.3-0.4 px rms
+  at CPT and several px at TLV and LSC. CRPIX was reset 1-7 times per guider camera.
+  - RV-independent check: the spectrum count rate drops by ~half when the star is > 2" from the request's own hole
+    (Spearman -0.42).
+  - It barely tracks the offset when the hole is a CRPIX-setting or unit median.
+- So the primary offset (D1) is star minus the request's sky-lit hole (138 exposures). Otherwise it is star minus
+  the hole "island" inside the saturated core, linearly calibrated (r = 0.94-0.96 against the sky-lit offsets;
+  92 exposures).
+- Offsets: |d| median 0.66" (16-84%: 0.27-1.52"), within-star sd 0.50" / 0.91" (guider x / y). That is enough
+  leverage: 17 m/s would need only ~20-35 m/s per arcsec (a scrambling gain of ~60-100).
+
+**P, primary: visit residual follows the offset? Not supported.**
+- Held out (2-fold over stars x50, per-site 2-vector), night to night 21.23 -> 21.95 m/s, Delta +0.73
+  [+0.05, +1.54].
+- Every variant is also worse than no term: per site x camera, request-level holes only, island only, sky
+  east/north, (d_par, d_perp), offset scatter.
+- In sample, rms(a.d) is 2.4 / 4.0 / 7.4 m/s at CPT / LSC / TLV (95% upper 8-13).
+- ELP shows a_x = +45 [+20, +101] m/s per arcsec on only 14 visits, which fails held out. It is exploratory, and
+  ELP needs more offsets.
+- Star position on the fibre does not explain the 17 m/s term. It is bounded at <~ 10 m/s where it can be measured.
+
+**S: blue-only HA term along the parallactic angle? Not supported, but the geometry is real.**
+- The star's offset along the parallactic angle is antisymmetric about the meridian at matched airmass. West minus
+  east: CPT +0.72" [+0.36, +1.16], ELP +2.5" [+1.0, +4.3], TLV +0.88" [+0.11, +1.60]. LSC, the site without the HA
+  term, gives +0.20" [-0.07, +0.54]. This is a measured pointing-dependent feed offset.
+- It does not carry the chromatic term. Adding it reduces the CPT+TLV west-minus-east of the chromatic index by 7%
+  (>= 50% was required), and it does not predict the index held out.
+- That fits nres5/nres6: an image displacement along q exists, but the blue-only response needs another
+  coupling, not the star's position on the fibre face.
+
+**M: flux-weighted midpoint from guider flux.**
+- Flux weights are W1, star flux in unsaturated rings. FWHM is not measurable on saturated frames, so the coupling
+  variant is secondary.
+- Correction rms 0.37 m/s (95th percentile 0.54, max 3.0); midpoint shift rms 17 s.
+- Applied with no fitted parameter: night to night -0.011 [-0.027, +0.004] m/s, within night -0.026
+  [-0.053, +0.014]. Real but negligible here, as predicted.
+
+**For robofast and future NRES-like feeds:**
+- Log the fibre/hole position measured on sky every acquisition, and guide to it, not to a fixed pixel.
+- Keep an unsaturated guide image: bright targets need short guider exposures or an ND filter.
+- Log per-frame flux for the midpoint.
+
+Ledger rows have the prefix `nr8_` (in the results directory, not committed). The results README is mirrored in
+`studies/nres7/README.md`.

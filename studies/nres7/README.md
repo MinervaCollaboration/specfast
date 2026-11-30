@@ -146,3 +146,89 @@ exist for ELP after 2022, TLV after early 2023, or any site in 2025.
 ## Results
 
 (appended after the measurement is frozen and the tests are run)
+
+Run 2026-11-29 after the freeze commit. Scripts `rescue/v7/` (aguget7, meas7, run7, expo7, bary7, test7,
+ledger7). Outputs: `expo7.txt` (measurement and coverage), `throughput7.txt`, `test7.txt` (all tests),
+`test7_P.csv`, `test7_S.csv`, `test7_M*.csv`, `offsets7.csv`, `frames7_all.csv`, `holes7*.csv`,
+`ledger_rows.csv` (`nr8_`). Guider frames: `agu/<REQNUM>/` (18,697 frames, 29 GB, 192 of 249 requests; 57
+requests, all from 2023-2025, have none; kept).
+
+### Measurement
+
+- 18,697 frames, 0 download failures. 98.9% have saturated pixels (V 3.5-6.5 on an unfiltered guider). AGSTATE:
+  GUIDING_CLOSED_LOOP 89%, GUIDE_SOURCE_LOST_TEMP 3%, acquisition states 7%. Median 30 frames per exposure, 68%
+  time coverage.
+- Star centre from point symmetry of the unsaturated wings: frame-to-frame scatter within an exposure 0.22" / 0.25"
+  (x / y). The PSF is not point-symmetric at large radius: fits restricted to the outer wings (> rsat + 20 px)
+  differ from the full fit by up to 2 px. The fit is dominated by the ring just outside the saturated core, so a
+  star centre here means the centre of the inner wings.
+- Hole: see D1. The hole wanders relative to CRPIX: 0.3-0.4 px rms between requests on 1-10 night spacings at CPT,
+  and several px at TLV/LSC. Offsets (primary, 230 exposures): |d| median 0.66" (16-84%: 0.27-1.52"); 13% beyond
+  2". Within-star sd 0.50" (x), 0.91" (y). Per site: |d| median CPT 0.64, ELP 1.01, LSC 0.43, TLV 1.00".
+- Throughput: the spectrum count rate is flat for |d| < 2" and drops by ~half beyond (request-level holes).
+- Coverage of primary offsets: 127 of 250 visits (CPT 37/47, ELP 14/54, LSC 39/70, TLV 37/79).
+
+### P (primary): visit residual vs offset - NOT SUPPORTED
+
+Held out (2-fold over stars x50), night-to-night rms (m/s), Delta [95%], placebo median (2.5 pct):
+
+| model | all 250 visits | 127 visits with offsets | placebo |
+|---|---|---|---|
+| **primary (dx, dy) per site** | 21.23 -> 21.95, **+0.73 [+0.05, +1.54]** | 22.16 -> 23.40, +1.24 [+0.01, +2.88] | +1.66 (+0.86) |
+| (dx, dy) per site x guider camera | +0.82 [+0.11, +1.72] | +1.41 [+0.12, +3.20] | +1.30 (+0.49) |
+| request-level hole only | +0.53 [-0.14, +1.37] | +0.89 [-0.39, +2.63] | +0.96 (+0.30) |
+| star minus island | +0.45 [-0.17, +1.11] | +0.75 [-0.39, +2.01] | +1.90 (+0.64) |
+| sky (east, north) | +1.56 [+0.61, +2.58] | +2.78 [+1.10, +4.65] | +1.48 (+0.25) |
+| (d_par, d_perp) | +0.81 [+0.04, +1.68] | +1.52 [+0.14, +3.24] | +1.43 (+0.68) |
+| as written (all hole fallbacks, 354 exp.) | +57.9 (outlier-driven blow-up) | +7.2 [-0.3, +21.9] | +3.67 (+0.41) |
+| offset scatter (sd x, sd y) | +0.86 [+0.17, +1.84] | +0.48 [-0.16, +1.19] | +1.24 (+0.09) |
+
+- No variant beats no term, and none is better than its placebo by the rule. Under the pre-registered rule the
+  verdict is **not supported** (variance explained held out: none).
+- In sample (within-star centred, per site, 95% night-block CIs), with rms(a.d) and its 95% upper bound:
+  - CPT a = (-2.2 [-12, +7], +3.3 [-2, +15]) m/s/", rms 2.4 (< 10.8).
+  - LSC (+11.8 [0, +24], -4.6 [-11, +4]), rms 4.0 (< 8.3).
+  - TLV (+4.1 [-6, +13], -6.0 [-11, +5]), rms 7.4 (< 12.8).
+  - ELP (+44.8 [+20, +101], +6.4 [-13, +39]), rms 21.8 (< 58). This rests on 14 visits (Spearman with dx +0.71)
+    and does not survive holding out. It is exploratory and should be rechecked when more ELP offsets exist.
+- Within a visit, the residual on the offset is consistent with 0 at every site. Within-visit offsets change by
+  only 0.03-0.09", so this test has little power.
+- |residual| vs |offset|: Spearman +0.12. vs guiding / saturation / lost fractions: |rho| <= 0.12.
+- Bound: at CPT, LSC and TLV, star position on the fibre contributes <= 8-13 m/s (95%, in sample) and nothing
+  measurable held out. Physically, the fitted slopes (|a| <~ 10-25 m/s per arcsec) mean a scrambling gain of
+  >~ 100 on 2.2 km/s per arcsec, against ~40 needed for 17 m/s from these offsets.
+
+### S: blue-only HA term vs the offset along the parallactic angle - NOT SUPPORTED
+
+- Prediction 1 **holds**: d_par is antisymmetric about the meridian at matched airmass. West minus east:
+  CPT +0.72" [+0.36, +1.16], ELP +2.5" [+1.0, +4.3], TLV +0.88" [+0.11, +1.60], LSC +0.20" [-0.07, +0.54]. The star
+  sits further toward the zenith on the fibre-hole after the meridian, at the three sites with the HA term and not
+  at LSC.
+- Prediction 3 **fails**: adding d_par changes the CPT+TLV pooled west-minus-east of C from +22.5 [+10.8, +34.9] to
+  +21.0 [+6.4, +35.9] m/s (7%; >= 50% required). The d_par coefficient of C is -8.8 [-16.6, +6.1] m/s per arcsec at
+  CPT and consistent with 0 elsewhere.
+- Prediction 2 **fails**: held out, C on (d_par, d_perp) gives +1.80 [-0.97, +4.22], on d_par +3.71, on (dx, dy)
+  -0.02 [-3.09, +2.79], against placebo medians of +0.25 to +0.58. The linear-HA control also fails on this
+  230-exposure subset (+4.76), so S2 has little power here.
+- So the pointing-dependent feed offset along q is real, but it does not carry the blue-only term.
+
+### M: flux-weighted midpoint (W1 primary, star flux; no fitted parameter)
+
+- Correction (flux-weighted v_bary minus header-midpoint v_bary): rms 0.37 m/s over 354 exposures; median |.| 0.05;
+  95th percentile 0.54; max 3.0 m/s. Flux-weighted midpoint shift rms 16.6 s. W2 (Gaussian coupling, fixed 2"
+  FWHM): rms 0.45.
+- Applied: night to night 21.229 -> 21.219 (-0.011 [-0.027, +0.004]); within night 6.765 -> 6.739 (-0.026
+  [-0.053, +0.014]). Predicted -> observed within-visit slope +1.9 [-0.9, +4.9], consistent with 1 and
+  uninformative. As expected: a sub-m/s term, not detectable against 7-21 m/s. It is worth applying for
+  completeness (it cannot hurt at this level) but it is not a lever.
+
+### Caveats
+
+- Saturation: 99% of frames are saturated; centres come from the wings, and the PSF wings are not point-symmetric
+  at the 1-2 px level. A constant bias drops out (within-star centring, era cells); one that varies with seeing or
+  saturation radius does not.
+- The hole is visible only in sky-lit acquisition frames (73 requests) or as an island in the saturated core. Where
+  neither exists (212 exposures, including all of ELP 2022), no offset is used. ELP has 14 visits with offsets.
+- The hole is ~6.4 px (3.1") in radius, larger than a 2.6" fibre. Coupling stays flat for |d| < 2". Whether the
+  fibre is centred in the hole cannot be checked from the archive.
+- d_par uses the frame WCS orientation; ROTSKYPA is fixed per configuration.
