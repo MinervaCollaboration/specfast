@@ -5873,3 +5873,99 @@ which had cost 4 genuine host flags. Results:
 - TOI-585.01 keeps 10 of 10 frames (K 14271 +- 41 m/s); TOI-1951.01 keeps 8 of 8 (10677 +- 802).
 
 Ledger rows have the prefix `bw2_` (in the results directory, not committed).
+
+## 2026-11-30: Spectroscopic [M/H], Teff and vsini of 10 TOI hosts from archival NRES spectra, calibrated on the RV standards (branch feh1)
+
+**Purpose.** Priors on metallicity (and Teff, vsini) for global fits of 10 TOI hosts. The method
+was pre-registered in `studies/feh1/README.md` before any parameter was computed, with three
+recorded deviations. The tables are in `studies/feh1/`.
+
+**Data.**
+- Rest-frame coadds of BANZAI-NRES e92-1d spectra, orders 78-112, telluric-masked.
+- Each frame is shifted by its own absolute RV, so SB1 hosts coadd correctly.
+- Calibrators: the 19 quiet RV standards of nres3 (sample q), and 7 further NRES standards (q+).
+- Literature values come from catalogue files, not memory: Gaia benchmarks (Heiter+2015 /
+  Jofre+2014), then Brewer+2016, Valenti & Fischer 2005 and PASTEL.
+- [alpha/Fe] for each standard comes from Brewer+2016 or Valenti & Fischer.
+- [M/H]_lit = [Fe/H] + log10(0.694 x 10^[alpha/Fe] + 0.306) (Salaris+1993).
+
+**Model.**
+- PHOENIX-ACES, solar-scaled: Teff 4600-8200, logg 3-5, [M/H] -1.5 to +0.5.
+- Cubic interpolation of the spectra; LSF R = 53,000.
+- Rotation convolved with radial-tangential macroturbulence; zeta from Doyle+2014.
+- Per-order cubic continuum.
+- Variants:
+  - **A:** logg fixed at TIC v8.2;
+  - **B:** all free;
+  - **C:** SPC-style normalised CCF peak height on a (Teff, logg, [M/H], vsini) grid. The surface
+    is spline-interpolated and maximised at the TIC logg. Mg b region (C-Mgb) or orders 78-104
+    (C-multi).
+- The solar-scaled fit measures an overall metallicity, called [M/H]_fit here.
+
+**Calibration** (leave-one-out over the standards; constant offset, as registered).
+
+| variant | sigma_cal [M/H] vs [M/H]_lit (vs [Fe/H]_lit) | sigma_cal Teff | note |
+|---|---|---|---|
+| A | 0.061 dex (0.092) | 111 K | offset -0.25 dex; Teff trend -213 K per 1000 K |
+| B | 0.102 (0.124) | 147 K | logg sigma 0.30 |
+| C-Mgb | 0.079 (0.091) | 69 K | HD 103095 ([Fe/H] -1.46) outside C's window |
+| C-multi | 0.087 (0.111) | 83 K | |
+| C, logg free | 0.12-0.14 | 133-194 K | logg biased by -0.5 to -0.9 |
+| A, orders 78-112 (sensitivity) | 0.038 (0.077) | 59 K | no significant trend |
+
+- **The pre-registered rule passes:** A, 0.061 <= 0.15 dex.
+- **Every variant calibrates tighter against [M/H]_lit than against [Fe/H]_lit.** The grid
+  measures overall metallicity. The [M/H]-calibrated number is what MIST's solar-scaled `star.feh`
+  should take.
+- **C reproduces SPC's quoted floors** (~50 K, 0.08-0.10 dex): 69 K and 0.079 dex. Without the
+  logg prior it degrades 2-3x. The logg prior is what breaks the Teff-logg-[M/H] degeneracy, in
+  SPC as in A.
+- **A's residuals trend with Teff.** K dwarfs come out ~100 K too hot and only ~0.15 dex low; G
+  dwarfs ~150 K too cool and ~0.29 dex low.
+  - Adding the bluest orders (78-112: H-gamma and the dense blue line forest) removes the trend and
+    halves the scatter. This was a registered sensitivity run, so it is not the primary. It is the
+    configuration to use next time.
+- **Small effects:**
+  - [alpha/M] = +0.2 on tau Cet: +0.03 dex (with a 10% better chi^2).
+  - Leave-one-node-out interpolation error: <= 0.017 dex.
+  - Benchmark stars swapped to Brewer values: 0.056.
+- **vsini** exceeds Brewer et al. 2016 by +2.0 km/s for slow rotators. Probably the true resolution
+  is below the assumed 53,000, or zeta is underestimated. Below ~4 km/s, vsini is an upper limit.
+
+**Targets** (calibrated; [M/H] is the MIST input):
+
+| TOI | recommended [M/H] | Teff (K) | vsini (km/s) | note |
+|---|---|---|---|---|
+| 3460 | +0.20 +/- 0.12 | 6364 +/- 122 | 4.6 | TRES SPC +0.28 +/- 0.08: consistent |
+| 6564 | -0.05 +/- 0.07 | 5835 +/- 86 | 3.5 | |
+| 1719 | -0.17 +/- 0.09 | 5807 +/- 80 | 9.0 | A -0.24, widened for the blend (15% veiling +0.13); FIES SPC -0.10 +/- 0.08: consistent |
+| 4597 | not measured | 7759 +/- 154 | 153 | delta Scuti; vsini > 100 |
+| 6260 | not measured | 7269 +/- 131 | 103 | vsini > 100 |
+| 877 | none | - | - | wrong star observed (below) |
+| 4416 | -0.27 +/- 0.29 | 6487 +/- 150 | 19.6 | A (-0.51) and C (-0.03) disagree; A is unstable across order sets |
+| 6074 | -0.04 +/- 0.07 | 5789 +/- 92 | 2.7 | |
+| 585 | -0.02 +/- 0.07 | 6080 +/- 91 | 11.8 | its flagged frames are orbital motion: same answer with them |
+| 1951 | +0.22 +/- 0.12 | 7061 +/- 155 | 26.6 | A by rule; B and C lower by 0.3; Teff near Gaia's 7229, not the TOI catalogue's 5877 |
+
+- **Does C beat A on hot or fast rotators? Not demonstrably.** No standard rotates faster than
+  10 km/s, so neither method is calibrated there.
+  - TOI-585 (12 km/s): A and C agree to 0.06.
+  - TOI-4416 (20 km/s): C is self-consistent (Mgb and multi agree), while A moves 0.4 dex between
+    order sets.
+  - TOI-1951 (27 km/s, 7000 K, S/N 18): C-Mgb is unmeasurable (jackknife 0.47 dex) and A and
+    C-multi differ by 0.34.
+  - TOI-4597 (153 km/s): unmeasurable by every method.
+  - On the standards, A beats C in [M/H] (0.061 vs 0.079) and C-Mgb beats A in Teff (69 vs 111 K).
+- **TOI-877: the archival "TOI-877" spectra are of another star.** All 7 frames point ~90" south
+  of TOI-877, at Gaia DR3 5502795117060216192, and were matched to the TOI only loosely by
+  position. That star is a sharp-lined ~5550 K G star whose RV ranges over 63.7-78.8 km/s; the TOI
+  host is a 7700 K star.
+  - Neither our parameters nor the toi1 RVs of "TOI-877" describe the TOI host.
+  - The other nine targets point within 1.6".
+- **SB2 search:** the 3-sigma CCF side peaks sit at fixed +-25-40 km/s lags, whatever the
+  primary's velocity, so they are sidelobes. No moving secondary is seen.
+- **TESS rotation** (quick look, information only): no target shows the same period in >= 2
+  sectors at the registered power. TOI-1951 (2.41 d twice, weak) is the only repeated period.
+
+Tables: `studies/feh1/` (targets_table.csv, calibration.csv, standards_fits.csv). Ledger rows `feh1_*`
+(241; ledger_rows.csv with the NRES results, not added to ledger.csv; 0 validation errors).
