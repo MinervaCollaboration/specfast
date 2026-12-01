@@ -62,21 +62,28 @@ wherever K rests on comparing cells.
   the robust pull (1.0-1.3) says the core is right and the tail is not.
 
 ### Set P (model A)
-- 126 TOIs: 93 fitted (1 on a wrong-target host, excluded: 92), 24 with one visit, 6 no data, 3 no period.
-  40 of the fitted were insufficient in toi1 (median sigma_K 70 m/s; 28 for the 52 already fitted).
-- K/sigma_K >= 3: 16 (8 with |K| < 1 km/s). New among the previously insufficient: 3, all km/s:
+
+**Correction (match2, 2026-11-30):** TOI-877.01, 6066.01, 3052.01 and 3063.01 were fitted on frames
+of other stars (HD 47540, the TOI-6065 host, HD 106906 and the Be star QY Car); with the header-pointing
+match (`studies/match2/README.md`) they have no data. The counts and lists below are corrected; the
+corrected table is `studies/match2/vet_table.csv`. Set C is unchanged.
+
+- 126 TOIs: 89 fitted (1 on a wrong-target host, excluded: 88), 23 with one visit, 11 no data, 3 no period
+  (corrected from 93 / 24 / 6). 39 of the fitted were insufficient in toi1 (median sigma_K 70 m/s; 28 for the 49 already fitted).
+- K/sigma_K >= 3: 15 (8 with |K| < 1 km/s; corrected from 16, TOI-877.01 removed). New among the previously insufficient: 3, all km/s:
   TOI-1784.01 (17.6 km/s), TOI-4597.01 (2.6 km/s, 2 visits), TOI-6260.01 (4.7 km/s, 2 visits in 2
   cells, confounded).
 - Planetary-amplitude detections (all were fitted in toi1): TOI-2463.01 (817 +- 59), TOI-4494.01
   (600 +- 44, sign flips with free cell offsets: -557 +- 59), TOI-5099.01 (311 +- 59, predicted 6.6),
   TOI-1719.01 (152 +- 26), TOI-3460.01 (79 +- 15), TOI-831.01 (94 +- 22, confounded),
   TOI-6564.01 (81 +- 19), TOI-1302.01 (169 +- 48).
-- K/sigma_K <= -3: 7 (4 new: TOI-3063.01, 4361.01, 5088.01, 6062.01).
-- K_up95 < K_pred: 3 of 88 (TOI-4598.01, 5148.01, 6564.01), none new; TOI-4598.01's limit comes with a
+- K/sigma_K <= -3: 6 (3 new: TOI-4361.01, 5088.01, 6062.01; corrected from 7, TOI-3063.01 removed: its
+  frames are QY Car).
+- K_up95 < K_pred: 3 of 85 (TOI-4598.01, 5148.01, 6564.01), none new; TOI-4598.01's limit comes with a
   significant negative K (-59 +- 18), so it is not a clean limit.
-- Given the set-C pull rms of ~2, only K/sigma_K >= 6 is safe under model A: 8 TOIs, all with K >= 600
-  m/s (TOI-585.01, 877.01, 1951.01, 121.01, 4416.01, 1784.01, 2463.01, 4494.01).
-- Geometry: degen_same 13 (11 new), degen_node 1. Multi-TOI hosts: 4 joint, 4 separate.
+- Given the set-C pull rms of ~2, only K/sigma_K >= 6 is safe under model A: 7 TOIs, all with K >= 600
+  m/s (TOI-585.01, 1951.01, 121.01, 4416.01, 1784.01, 2463.01, 4494.01; corrected from 8, TOI-877.01 removed).
+- Geometry: degen_same 12 (10 new; corrected from 13 / 11), degen_node 1. Multi-TOI hosts: 4 joint, 4 separate.
 
 ### Confounding (model B, free offset per era cell)
 Detections (|K/sigma_K| >= 3 in A) whose significance vanishes with free cell offsets: TOI-6260.01,

@@ -141,6 +141,12 @@ model eras with too few lines/arcs) have no wavelengths.
 
 ## Results (2026-11-30)
 
+**Correction (match2, 2026-11-30):** 70 frames (14 hosts) were of other stars; the frame-to-TOI
+match now requires the header pointing to be on the TOI host (`studies/match2/README.md`). The set-P
+km/s-companion list and counts below are corrected; TOI-877.01 (the star observed is HD 47540),
+6066.01 and 3052.01 are retracted, and the corrected per-TOI table is `studies/match2/toi_summary.csv`.
+The set-C validation statistic is unchanged.
+
 ### Data and pipeline
 - 3326 frames downloaded (0 failures) plus 205 reused from earlier caches: 3531 sample frames.
   148 master arcs selected for uncovered nights, 147 measured (143 new to the model set).
@@ -168,17 +174,18 @@ model eras with too few lines/arcs) have no wavelengths.
   position-loose matches excluded (38 planets) -> 0.996 [0.978, 1.535], 1.02, INCONCLUSIVE (CI too wide).
 
 ### Set P
-- 52 TOIs on 52 hosts fitted. Median sigma_K 58 m/s.
-- 8 have K/sigma_K >= 3 (4 >= 5). Five are km/s signals, i.e. stellar or brown-dwarf companions at the
+- 49 TOIs on 49 hosts fitted (corrected from 52: TOI-877.01, 6066.01 and 3052.01 were fits to other
+  stars). Median sigma_K 58 m/s.
+- 7 have K/sigma_K >= 3 (4 >= 5). Four are km/s signals, i.e. stellar or brown-dwarf companions at the
   transit ephemeris, not planets: TOI-585.01 (14.5 km/s), TOI-1951.01 (10.8), TOI-4416.01 (7.2),
-  TOI-877.01 (5.8), TOI-121.01 (5.4). Three are planetary in amplitude: TOI-3460.01 (79 +- 16 m/s,
+  TOI-121.01 (5.4). (TOI-877.01, 5.8 km/s, was removed: its frames are of HD 47540.) Three are planetary in amplitude: TOI-3460.01 (79 +- 16 m/s,
   predicted 98), TOI-6564.01 (81 +- 19; independently published since the TOI list, K = 80.3 +- 2.0),
   TOI-1719.01 (169 +- 50, predicted 28; worth a look, 11 visits, jitter 77 m/s).
 - One significant negative K: TOI-6074.01 (-62 +- 13 m/s; ephemeris or phase problem, or activity).
-- Useful upper limits (K_up95 < predicted K): 3 of 50 (TOI-4598.01, TOI-5148.01, TOI-6564.01);
+- Useful upper limits (K_up95 < predicted K): 3 of 47 (TOI-4598.01, TOI-5148.01, TOI-6564.01);
   none below half the prediction.
 - nres4 forecast: 29 (no excess) / 21 (35 m/s excess) at K/sigma_K >= 3. Realised: 3 planetary-amplitude
-  detections plus 5 stellar companions. The forecast counted every candidate with >= 4 exposures; most
+  detections plus 4 stellar companions. The forecast counted every candidate with >= 4 exposures; most
   have their exposures on 1-2 nights (65 of 126 P TOIs fail the >= parameters + 1 visits rule), and
   the per-visit floor (17 m/s plus fitted jitter) makes exposures within a visit nearly redundant.
 

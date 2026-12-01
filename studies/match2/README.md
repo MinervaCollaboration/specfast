@@ -72,3 +72,77 @@ frames excluded, position-loose excluded) are not rerun.
 - Set C counts: toi1 insufficient 54 -> 52, no_data 145 -> 147; toi2 one_visit 32 -> 30, no_data
   145 -> 147.
 - No other row of toi_summary.csv or vet_table.csv changes. Any other change will be explained.
+
+## Results (2026-11-30)
+
+Every pre-registered expectation held, and no other TOI row changed.
+
+### Frames
+- 3461 frames on target, 70 off target (43 position_loose, 27 name_only), on 14 hosts. The rule
+  reproduces the audit frame by frame.
+- Header separation of the on-target frames (median / 95th percentile): position 0.04" / 0.72",
+  name+position 0.24" / 1.57", name_only 0.42" / 2.04", position_loose 0.74" / 1.60".
+- OBJECT name cross-check: 3132 frames have a resolved name. For 27 frames the name points at the
+  TOI host but the pointing does not: all 9 TOI-6066 frames (OBJECT is the TOI-6066 TIC, but the
+  pointing is the TOI-6065 host) and the off-target frames of the partial hosts TOI-5125, 144, 677
+  and 1227. In every case the pointing decides.
+- Usable frames: set C 1765 -> 1759, set P 1080 -> 1042. Frames flagged by the absolute-RV
+  wrong-target test: C 35 -> 31, P 69 -> 64. All 9 frames that changed flag are off-target frames,
+  which now carry the off_target flag instead.
+- wrong_target_host: C 4 -> 6, P 7 -> 12. The 7 new ones are the 7 all-off-target hosts
+  (TOI-877, 6066, 3052, 3063, 7909, 5982, 1943).
+
+### toi1 (toi_summary.csv; 9 TOIs changed)
+- Retracted: TOI-877.01 (ok, 5778 +- 1272 m/s), TOI-6066.01 (ok, 26 +- 62), TOI-3052.01 (ok,
+  -258 +- 711). All three are now no_data with wrong_target_host True.
+- To no_data, from insufficient: TOI-3063.01, 7909.01, 5982.01, 1943.01.
+- TOI-2459.01: n_exp 2 -> 1, still insufficient.
+- TOI-5125.01: still insufficient (one visit). Only med_err changed, 166 -> 530 m/s (explained below).
+- Status counts: C 77 ok / 52 insufficient / 147 no data / 6 no period; P 49 / 63 / 11 / 3.
+- Set C validation: 46 planets on 36 hosts, 0.985 [0.963, 1.199], pull rms 1.00 [0.77, 1.21],
+  PASS. Identical to toi1.
+- Set P: 49 fitted; 7 with K/sigma_K >= 3 (4 >= 5); 1 with K/sigma_K <= -3; useful upper limits
+  3 of 47.
+
+### toi2 (vet_table.csv; 7 TOIs changed)
+- Retracted: TOI-877.01 (5725 +- 23, K/sigma 250), TOI-6066.01 (29 +- 16), TOI-3052.01
+  (99 +- 107) and TOI-3063.01 (-16309 +- 2675, -6.1 sigma). All four are now no_data.
+- To no_data, from one_visit: TOI-7909.01, 5982.01, 1943.01.
+- TOI-2459.01 stays one_visit. Its row is unchanged, because vet_table has no exposure count for
+  one-visit TOIs.
+- Set P: 89 fitted (88 excluding the one wrong-target host), 23 one_visit, 11 no_data. Signs:
+  K/sigma_K >= 3: 15; <= -3: 6; >= 6: 7; K_up95 < K_pred: 3 of 85. The confounded list is the same
+  6 TOIs.
+- Set C: models A and Z are unchanged (0.899 [0.674, 0.987], pull rms 1.99; Z 1.84). Both FAIL, as
+  before.
+
+### Changes not named in the pre-registration (explained)
+- **TOI-5125 (TIC 247906954).** Its off-target frame (the TOI-5140 host, S/N 191) had set the
+  template broadening. After the rerun on the 3 on-target frames, the best broadening is 40 km/s,
+  not 5 km/s.
+  - Absolute RVs are now self-consistent: 19.6-21.4 km/s, against 33.7, 33.4 and 22.2 km/s before.
+  - Exposure RVs and their errors changed (median error 166 -> 530 m/s), as expected for a
+    broad-lined 6700 K star.
+  - No K before or after (one visit).
+- **TOI-2459 (TIC 192790476).** Its single remaining frame's RV changed (335 -> 493 m/s), because
+  block velocities are centred on the star's mean over its frames. No K before or after.
+- **TOI-1227 (TIC 360156606).** Rerun with its one on-target frame. That frame has S/N < 10, so it
+  is unused before and after, and nothing downstream changed.
+- **rv_exposures.csv.** The rows of all 70 off-target frames now carry an `off_target` flag and no
+  RV.
+
+### Not investigated (noted for follow-up)
+- **TOI-5394 (TIC 61109252).** toi1 flagged all 6 frames as wrong target from the absolute RV, but
+  the pointing and the name are both on the host. The star is probably a spectroscopic binary, or
+  SIMBAD's RV is wrong. The frames stay flagged (rule unchanged).
+- **TOI-2048.** On 2 frames, the absolute RV is 55 km/s from SIMBAD's, though the pointing is on
+  target.
+- **TOI-1643.** A neighbour 2 mag fainter (TESS) lies 3.1" away, so the fibre may be
+  contaminated.
+
+### Files
+- `toi_summary.csv` and `vet_table.csv` (this directory): corrected versions of the toi1 and toi2
+  tables, with the same columns.
+- `changed_rows.csv`: every changed cell of those two tables (table, TOI, TIC, column, old, new).
+- Ledger rows have the prefix `match2_` (11, in the results directories). They are not added to
+  ledger.csv and give 0 validation errors.
