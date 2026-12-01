@@ -5969,3 +5969,44 @@ recorded deviations. The tables are in `studies/feh1/`.
 
 Tables: `studies/feh1/` (targets_table.csv, calibration.csv, standards_fits.csv). Ledger rows `feh1_*`
 (241; ledger_rows.csv with the NRES results, not added to ledger.csv; 0 validation errors).
+
+## 2026-11-30: NRES TOI frames matched by header pointing: 4 fits retracted, validation unchanged (branch match2)
+
+Pre-registered in `studies/match2/README.md` (46fcfd2) before the toi1 and toi2 tables were
+recomputed.
+
+**What was wrong.** toi1 matched archival frames to TOI hosts by OBJECT name or by position. The
+position separation was measured from the archive's search-area centre, which is often 1-5' off the
+pointing, so frames of other stars passed as "loose" matches.
+
+**The fix.** The BANZAI header RA/DEC is the requested J2000 position. On exact matches it agrees
+with the TOI catalogue to a median of 0.2-0.4".
+- A frame is used only if its header pointing is within 5" + 30 yr x |PM| of the TOI host.
+- The archive separation is kept for reference. The OBJECT name is recorded as a cross-check.
+- 70 of 3531 frames are off target, on 14 hosts.
+
+**Effect** (every change was pre-registered except two explained hosts without a K):
+- **Retracted fits to other stars:**
+  - TOI-877.01 (HD 47540; toi2 K 5725 +- 23 m/s).
+  - TOI-6066.01 (the TOI-6065 host).
+  - TOI-3052.01 (HD 106906).
+  - TOI-3063.01 (the Be star QY Car; toi2 -16309 +- 2675 m/s, -6.1 sigma).
+- **Now no_data:** TOI-7909.01, 5982.01 and 1943.01.
+- **TOI-2459.01:** loses a frame of its wide co-moving companion HD 36223.
+- **Corrected toi1 lists:**
+  - The set-P km/s-companion list is TOI-585.01, 1951.01, 4416.01 and 121.01.
+  - 7 TOIs reach K/sigma_K >= 3 (was 8).
+- **Corrected toi2 lists:**
+  - K/sigma_K >= 3: 15 TOIs (was 16).
+  - K/sigma_K <= -3: 6 (was 7).
+  - The "safe" K/sigma_K >= 6 list: 7 (was 8).
+- **Unchanged:** the set-C validation statistic is identical (toi1 0.985 [0.963, 1.199], pull rms
+  1.00, PASS; toi2 FAIL as before). No off-target host carries a validation planet.
+- **Not followed up:**
+  - TOI-5394: all 6 frames are flagged wrong-target by RV, but the pointing is right. Probably an SB
+    or a wrong SIMBAD RV.
+  - TOI-2048: 55 km/s from SIMBAD on 2 frames.
+  - TOI-1643: a neighbour 2 mag fainter lies 3.1" away.
+
+Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
+(11, with the NRES results; not added to ledger.csv; 0 validation errors).
