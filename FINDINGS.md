@@ -5933,3 +5933,6 @@ recorded deviations. The tables are in `studies/feh1/`.
   primary's velocity, so they are sidelobes. No moving secondary is seen.
 - **TESS rotation** (quick look, information only): no target shows the same period in >= 2
   sectors at the registered power. TOI-1951 (2.41 d twice, weak) is the only repeated period.
+
+Tables: `studies/feh1/` (targets_table.csv, calibration.csv, standards_fits.csv). Ledger rows `feh1_*`
+(241; ledger_rows.csv with the NRES results, not added to ledger.csv; 0 validation errors).
