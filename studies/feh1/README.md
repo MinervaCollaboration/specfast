@@ -230,3 +230,58 @@ As A, with logg free in [3.0, 5.0].
    - No standard is flagged in A, so A's calibration is unchanged by this.
 3. **Correction of a description.** Order 104 reaches ~4444 A, not ~4540 A. The primary orders are
    78-104 as registered; only the wavelength quoted beside them was wrong.
+
+## Results (2026-11-30)
+
+Tables in this directory:
+- `targets_table.csv`: every variant per target, plus the recommended priors.
+- `calibration.csv`: the leave-one-out calibration of every variant, sample and quantity.
+- `standards_fits.csv`: the fit of each standard next to its literature values.
+
+The FINDINGS entry of the same date gives the narrative.
+
+### Calibration on sample q (19 standards; leave-one-out; 95% bootstrap interval)
+
+| variant | [M/H]_fit - [M/H]_lit: offset, sigma_cal | sigma_cal vs [Fe/H]_lit | Teff: offset, sigma_cal |
+|---|---|---|---|
+| A (primary) | -0.248, 0.061 [0.038, 0.075] | 0.092 | -34 K, 111 K |
+| B | -0.289, 0.102 | 0.124 | -86 K, 147 K (logg sigma 0.30) |
+| C-Mgb | -0.322, 0.079 [0.035, 0.112] | 0.091 | +47 K, 69 K |
+| C-multi | -0.368, 0.087 | 0.111 | -83 K, 83 K |
+| C-Mgb, logg free | -0.503, 0.135 | 0.150 | -289 K, 194 K (logg offset -0.90) |
+| A, orders 78-112 (sensitivity) | -0.172, 0.038 [0.026, 0.046] | 0.077 | +52 K, 59 K |
+
+- **Pass rule (A, sigma_cal <= 0.15 dex): PASS (0.061).**
+- [M/H]_lit calibrates tighter than [Fe/H]_lit in every variant.
+- A shows a Teff trend of -213 +/- 29 K per 1000 K and an [M/H] trend of -0.095 +/- 0.023 dex per
+  1000 K. These are reported, not applied.
+- Robustness:
+  - q+ (26 stars): A 0.058.
+  - Benchmarks with Brewer values: A 0.056.
+- Checks:
+  - Leave-one-node-out interpolation: <= 0.017 dex.
+  - [alpha/M] = +0.2 on tau Cet: Delta [M/H]_fit = +0.03 dex.
+- **vsini** exceeds Brewer et al. 2016 by +2.0 km/s (scatter 1.3). Below ~4 km/s it is an upper
+  limit.
+
+### Targets: recommended priors
+
+The [M/H] values below are calibrated against [M/H]_lit and are the overall metallicity, for MIST
+`star.feh`.
+
+| TOI | [M/H] | Teff (K) | vsini (km/s) | basis |
+|---|---|---|---|---|
+| 3460 | +0.20 +/- 0.12 | 6364 +/- 122 | 4.6 | A (hot term included); TRES SPC +0.28 +/- 0.08, consistent |
+| 6564 | -0.05 +/- 0.07 | 5835 +/- 86 | 3.5 | A |
+| 1719 | -0.17 +/- 0.09 | 5807 +/- 80 | 9.0 | A = -0.24 +/- 0.06, widened up to A + 15% veiling (+0.13) for the blended companion; FIES SPC -0.10 +/- 0.08, consistent |
+| 4597 | not measured | 7759 +/- 154 | 153 | vsini > 100 (pre-registered rule) |
+| 6260 | not measured | 7269 +/- 131 | 103 | vsini > 100 (pre-registered rule) |
+| 877 | none | none | - | the NRES frames point ~90" from TOI-877, at Gaia DR3 5502795117060216192 (a ~5550 K star whose RV varies by 15 km/s), so they are not the TOI host |
+| 4416 | -0.27 +/- 0.29 | 6487 +/- 150 | 19.6 | vsini beyond the calibrated range; A (-0.51) and C (-0.03) disagree; midpoint |
+| 6074 | -0.04 +/- 0.07 | 5789 +/- 92 | 2.7 | A |
+| 585 | -0.02 +/- 0.07 | 6080 +/- 91 | 11.8 | A (C agrees: +0.04) |
+| 1951 | +0.22 +/- 0.12 | 7061 +/- 155 | 26.6 | A by rule. B (-0.06) and C-multi (-0.12) are lower, at 1.7 sigma; +0.05 +/- 0.22 would be cautious |
+
+- The midpoint and Teff selection rules were written after the results were seen.
+- No target shows a moving secondary in the CCFs.
+- No target has a usable TESS rotation signal by the registered rule.
