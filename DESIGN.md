@@ -147,6 +147,21 @@ through priors and airmass/water scaling. Optics and detector separate
 through optical changes (remounts, drifts) and, on a comb instrument,
 through comb lines sampling every pixel phase.
 
+Observatory-frame components are shared across targets (JDE 2026-11-25).
+The iodine model (atlas plus any learned correction) and the telluric
+species spectra are the same for every star. They are fitted once,
+jointly, from every spectrum of every target, with only the
+per-exposure scalings (water column, airmass) free per exposure. They
+are not re-derived per star. Each target adds its own template and
+barycentric track, so the shared terms are seen against many stellar
+line patterns at many barycentric velocities. That breaks the
+template/observatory degeneracy a single star leaves open (51 Peg's
+BERV trend on a 9 km/s baseline; the tau Cet iodine-correction drift
+that the template gauge projected out). Iodine-only B-star frames pin
+the iodine terms with no stellar lines at all. A star with little
+barycentric coverage then needs no gauge of its own: it inherits the
+shared terms.
+
 Optics parameters are not only per era (JDE 2026-11-24). Eras capture
 discrete events (remounts, recabling, cleanings); between them the optics
 follow the environment continuously: temperature (focus, flexure, grating
@@ -163,7 +178,23 @@ not filled.
 
 The model is evaluated on a fine uniform grid in ln(lambda) (step about
 0.05 km/s below 30 cm/s: a 0.25 km/s grid with the raw iodine scan
-leaves 0.69 m/s; FINDINGS 2026-11-24, iodinfo), convolved,
+leaves 0.69 m/s; FINDINGS 2026-11-24, iodinfo). The iodine atlas is
+interpolated linearly in transmission from its native samples, which
+behave like bin averages (a cubic spline through them doubles chi2;
+FINDINGS 2026-11-25, specfast joint model), and convergence is
+tested by shifting the grid phase and changing the interpolation, not only
+the step: at 0.25 km/s those choices move a trace by 3-5 m/s and an
+exposure by ~1 m/s (FINDINGS 2026-11-25, cross-start). Requirement: < 0.1
+m/s per exposure under both. The atlas is cell-averaged, never
+point-sampled: its transmission is averaged over each grid cell from
+several sub-samples. Point sampling at 0.25 km/s moves exposures by
+2 m/s under a half-step phase shift, and still ~0.9 m/s per block at
+0.0625. Grid 0.125 km/s with 4 sub-samples meets the requirement
+(0.07 m/s; FINDINGS 2026-11-25, M1 follow-up). An external stellar
+template coarser than the grid (DSST, 0.33 km/s) is cell-averaged the same
+way: in the test bed, iodine and template both cell-averaged with cubic
+pixel resampling reach 0.03 m/s at 0.25 km/s, while iodine alone leaves
+0.33 (FINDINGS 2026-11-25, test-bed sampling). The model is then convolved,
 then integrated onto pixels. Without a gas cell (G-CLEF) `I2 = 1`, and
 `lam(x)` is the calibration solution shifted by the drift measured from
 the simultaneous reference channels.
@@ -186,7 +217,7 @@ Each factor is a component behind one small interface. A component:
 | Component | First implementation | Later implementations |
 |---|---|---|
 | Wavelength | polynomial in pixel, per (exposure, fibre, order); degree configurable (default > 2) | optical model: grating equation plus a camera/distortion map derived from the Zemax design, with a few low-order perturbation terms shared by all orders and fibres, per exposure or night |
-| LSF | (with a resolution matrix in the product: apply it, no free LSF) Gaussian, sigma per (fibre, order) frozen from the B-star calibration, constant in km/s (a static along-order width gradient was tested 2026-11-22 and gains nothing; see FINDINGS) | Gauss-Hermite or sum of Gaussians; shape from the optical model times a fitted perturbation. Required for 1 m/s and below: a per-exposure h3 shared smoothly across orders (an unfitted h3 change of 0.01 is 17 m/s; fitting it costs 8-14% in sigma); static shape pooled over exposures to ~0.002 (30 cm/s) |
+| LSF | (with a resolution matrix in the product: apply it, no free LSF) Gaussian, sigma per (fibre, order) frozen from the B-star calibration, constant in km/s (a static along-order width gradient was tested 2026-11-22 and gains nothing; see FINDINGS) | Gauss-Hermite or sum of Gaussians; shape from the optical model times a fitted perturbation. Required for 1 m/s and below: a per-exposure h3 shared smoothly across orders (an unfitted h3 change of 0.01 is 17 m/s; fitting it costs 8-14% in sigma); static shape pooled over exposures to ~0.002 (30 cm/s). Static per-era Gauss-Hermite maps from the B stars beat every per-exposure variant on the uncorrected baseline, but are neutral to worse in the full v5 chain (FINDINGS 2026-11-25, threeway); the default stays the frozen B-star sigma until a map passes the full chain. A per-exposure kernel fitted on star frames absorbs BERV/season template mismatch, so it runs only under a hierarchical per (telescope, era) prior, with enough traces, and is switched on where a feed problem is known |
 | Iodine | NIST 2018-08 FTS scan (exact vacuum, native wavenumber grid; 4950-6450 A), optical-depth strength. Never I2_0.1 uncorrected (+/-300 m/s air-dispersion error) | per-era atlas, cell temperature term; optional learned observer-frame correction (halves chi2, no RV gain so far) |
 | Telluric | static mask from the atlas at T < 0.98-0.99 (threshold barely matters); orders 18-20 (590 nm water band) masked harder or down-weighted; per-exposure spectral water column saved as a diagnostic | fitted H2O columns from a line-by-line model (TAPAS / molecfit style) with its own line shapes; an atlas raised to a power fails (atlas noise, and one column can't fit the water band) |
 | Star | DSST template; inferred template | Korg synthetic spectrum from (Teff, logg, abundances, vsini, macroturbulence) |
@@ -312,6 +343,26 @@ activity):
   Wilson window and on the full baseline.
 - Unit tests for every component (normalization, Doppler sign,
   convolution width, pixel integration).
+
+### Evaluation protocol (2026-11-25; FINDINGS "how much of the chain is tuned to noise")
+
+A choice made by looking at RV residuals is a fitted parameter. Rules:
+
+1. Compare versions only by paired differences on identical exposures,
+   with night-block bootstrap CIs. Never compare two separate CIs.
+2. One pre-registered primary metric: the ML nightly excess, plus the
+   weighted rms, reported by era (2016, 2017, 2018-19, 2020+). Unweighted
+   nightly rms is a secondary metric; a pure-noise search improves it by
+   ~0.15 m/s.
+3. Tune on a fixed random half of the tuning star's nights. Other stars
+   (sigma Dra, HD 122064, 51 Peg) and the other half are evaluation-only.
+4. Freeze knob choices before comparing extractions or models; refit only
+   their fitted parameters.
+5. Every data-driven knob must beat the null gain for its search size and
+   survive cross-validation; every look at the residuals is counted.
+6. A correction with a physical prediction (timing, CTI, count slope)
+   enters only if the residuals regressed on it give a slope near 1, per
+   star and era, on held-out data.
 
 ## EXOZIPPy
 
@@ -439,6 +490,13 @@ Wavelength component, production form:
   (best cross-era match at the ~68 px remount shift), so it is optical.
 - D(x) is a per-era calibration product. A detector map stays possible
   if better data (a comb) ever demands it.
+- A static per-era table S(tel, era, order, p) from B-star iodine frames
+  goes on top of D: position = p + D(p) + S(p). It halves the remaining
+  wavelength residual (0.036 -> 0.018 px per 32-px window), is ~90% common
+  to all telescopes, fixed in wavelength across optical changes, and has
+  no per-exposure variation beyond noise; per exposure a quadratic
+  suffices (FINDINGS 2026-11-25, bstarwave). No CCD stitching steps above
+  ~0.01 px.
 - Fixing D(x) cuts the spectral chi2_r by 2-5% (4-5x the quartic's gain)
   and leaves the RVs unchanged; the quartic gains nothing once D is in
   and can hurt. So: quadratic per (exposure, fibre, order), no quartic

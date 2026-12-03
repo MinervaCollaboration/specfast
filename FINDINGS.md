@@ -5,13 +5,14 @@ bed). Each entry: what was tested, the result, what it means for the
 design, and where the code and data live. DESIGN.md holds the current
 architecture; this file holds the evidence behind it. Newest last.
 
-Paths: test-bed repo `/pool/radish1/minerva-rv/charlie` (branches named
-below, local only); results `/pool/radish1/minerva-rv/work/results/`.
+Paths below are relative to the project's private local workspace
+(`minerva-rv/`): test-bed repo `charlie/` (branches named below, local
+only); results `work/results/`.
 
 ## 2026-11-20 Reproduction and review of Charlie's code
 
 - Reproduced 51 Peg: K = 54.0 +/- 1.9 m/s (DSST), against Charlie's 52.6 +/- 3.6.
-- Review: `/pool/radish1/minerva-rv/review/review.md`. Verdict: (c),
+- Review: `minerva-rv/review/review.md`. Verdict: (c),
   inspiration only. JDE: keep the code as the test bed; specfast is the
   replacement.
 - Per-exposure errors are formal weighted-mean errors (1/sqrt(sum w)),
@@ -51,7 +52,7 @@ below, local only); results `/pool/radish1/minerva-rv/work/results/`.
 ## 2026-11-20 Era breaks and global zero-points (branch standards)
 
 - Era starts from the vacuum and thermometer logs: listed in DESIGN.md.
-  Work in `/pool/radish1/minerva-rv/work/eras/`.
+  Work in `minerva-rv/work/eras/`.
 - Multi-star zero-points (y_s = gamma_s + Z[era]):
   - The realignment step is +9.4 +/- 1.0 m/s (delta chi^2 88).
   - 2019-09-18: +2.3 +/- 0.9 m/s, marginal.
@@ -300,14 +301,33 @@ No published RV error budget table: checked Seifahrt+2018 (arXiv:1805.09276),
 
 ## Open threads
 
+- **Theoretical iodine atlas: shelved (JDE 2026-11-24).** Idea: replace or
+  check the NIST FTS scan with a synthetic atlas from theoretical I2 B-X
+  line positions (MHz-level) and strengths, forward-modelled through the
+  LSF (observed iodine features at R ~ 80k are blends of many transitions
+  with hyperfine structure, so centroids can't be mapped to line positions
+  directly). Why shelved: the NIST scan's wavelength scale only shifts the
+  zero point; its noise (0.3%/sample, ~0.18 m/s) and per-feature depth
+  errors (1%, ~0.25 m/s) are far below the 1.75 m/s common excess. The one
+  open atlas question is an ~8% static line-shape disagreement between the
+  NIST scan and I2_0.1 at R = 80k. Revisit if the B-star local-window
+  wavelength residuals show structure that follows iodine features rather
+  than the detector or the optics. Public sources: no machine-readable B-X
+  line list for 500-630 nm was found; options are a PGOPHER synthetic
+  atlas from published constants, the Knoeckel, Bodermann & Tiemann (2004,
+  EPJ D) line-position model (< 30 MHz, 2 sigma; distributed as IodineSpec,
+  likely commercial), or the Ross & Salami (2005) Doppler-limited FTS atlas
+  (14500-20000 cm-1, available from the authors on request).
+
 - **B-star coverage caveat (2026-11-24).** Every B-star result so far
   (frozen LSF sigma per (telescope, order), the iodine and lsfgrad
   branches, the lsfillum static map) used 107 frames from 2017-03 to
   2018-02: a partial copy, not a data limit. The archive's pipeline
   products hold ~1,870 B-star frames over 2016-2026 in the same
   extraction as the star frames (2016: 831; 2019: 314; 2023-26 thin: 44,
-  27, 25, 5). Per-era LSF maps are being built (lsfillum, variant B-era);
-  conclusions that rest on one B-star year should be rechecked.
+  27, 25, 5). Per-era LSF maps are now built from 1,136 of them (lsfillum,
+  2026-11-25); other conclusions that rest on one B-star year should be
+  rechecked.
 
 - Per-telescope nightly scatter (tels 1 and 2 worst): fibre illumination,
   guiding, modal noise, scrambling. Check FAU guide logs and fibre position.
@@ -443,7 +463,7 @@ for the two stars; wait for specfast's extraction (see DESIGN "Extraction").
 
 Originals verified unchanged (sha256 of 1,423 local files; size, mtime and
 inode of 741 archive files). Products and README:
-`/pool/radish1/minerva-rv/data/reextract_v1/`; RV results:
+`minerva-rv/data/reextract_v1/`; RV results:
 `work/results/reextract/`; Charlie branch `reextract` (f35bb48, 8595a84).
 
 ## 2026-11-22: Iodine atlas and learned observer-frame correction (branch iodine)
@@ -664,7 +684,7 @@ streamed from the archive (~18 h); ~73 GB of products; ~1 day of wall time
 at 8 processes.
 
 Code: Charlie branch `extract2` (ee8441b..4e256fd, local). Data:
-`/pool/radish1/minerva-rv/data/extract2/` (README); results:
+`minerva-rv/data/extract2/` (README); results:
 `work/results/extract2/` (README has every table). Originals verified by
 sha256.
 
@@ -688,7 +708,7 @@ sha256.
 
 Frozen as tag x2-0.2 (Charlie branch extract2, 0d548b9). The full
 pre-mid-2018 run started 2026-11-22: 10,435 frames over 501 nights, to
-`/pool/radish1/minerva-rv/data/extract2/full/`, with a manifest and failure
+`minerva-rv/data/extract2/full/`, with a manifest and failure
 log.
 
 ### Full run result (2026-11-23)
@@ -724,7 +744,7 @@ log.
   the full products (x2-0.3 would be another ~17 h).
 - Coverage note: only pre-2018-07 frames were re-extracted; later data are
   still the original v1.0.0 products.
-- Products: `/pool/radish1/minerva-rv/data/extract2/full/` (manifest,
+- Products: `minerva-rv/data/extract2/full/` (manifest,
   failures, run log); results `work/results/extract2/`; code Charlie branch
   `extract2` (e69a5cd, local). `reextract_v1/raw/` deleted; originals'
   checksums re-verified.
@@ -805,6 +825,58 @@ Base nightly rms: tau Cet / sigma Dra / HD 122064 = 4.63 / 11.24 / 9.23 m/s.
 - Limits: only tau Cet, sigma Dra and HD 122064 were tested, and the last two
   end in early 2020, so post-2020 per-telescope breaks are untestable. Static
   h3 at the 2018-12-17 break (T2 h3 +0.008) is plausible but untested.
+
+### Held-out test (2026-11-26, testbed branch telbreak-holdout)
+
+Asked: the overfit study found the frozen breaks help only tau Cet (-0.30).
+Are they real or tuned to tau Cet? Frozen v5 set: T2 and T3 at
+2018-12-17, T3 2024-11-20, T2 2025-12-10; exclusions T2 2019-05-08..07-14
+and T3 2019-11-05..12-04. Full v5 chain (x2-0.4, timing from 2018, CTI,
+floor 100, era zero-points) on 34 stars. Splits were fixed in advance.
+
+- **The T2 2018-12-17 break (the site trip) is real.**
+  - It is reselected in 7 of 8 half-splits (night or season, tau Cet
+    alone or with sigma Dra and HD 122064). No other knob is chosen
+    consistently.
+  - Held out on tau Cet, alone: -0.23 [-0.47, +0.01], -0.45 [-0.76,
+    -0.14], -0.59 [-0.83, -0.34], +0.00 [-0.11, +0.12] m/s ML excess
+    (night A->B, B->A, season A->B, B->A).
+  - It is far outside a null of 500 random-date draws: in-sample tau
+    Cet gain -0.42 for the fixed set vs null 5-95% [-0.22, +0.01],
+    P < 0.002.
+  - **It improves stars never used to choose it**, paired, all data:
+    HD 19373 -0.49 [-0.68, -0.29], HD 26965 -0.35 [-0.62, -0.13],
+    HD 34411 -0.39 [-0.68, -0.07], HD 84737 -0.99 [-1.67, -0.57];
+    sigma Dra -0.29 [-0.52, -0.08] in 2018-19. Over 16 other stars
+    that span the break, 2018-19: 6 significant improvements, 1
+    significant worsening (HD 62613 +0.12); median -0.06. Overall,
+    HD 62613 +0.21 and 55 Cnc +0.48 get worse.
+  - "Only tau Cet benefits" was sample size: HD 122064 has 4 nights of
+    T2 after the trip.
+  - Reservation: fitted on seasons B and scored on seasons A, the T2
+    step gives nothing. The pre-trip T2 level was probably not constant
+    (episode E1, 2018-10..12, sits inside it); untested.
+- **The other knobs are not supported.**
+  - T3 2018-12-17: about 0 in ML excess, slightly worse nightly rms.
+  - T3 2024-11-20: no star has T3 data after it.
+  - T2 2025-12-10: only tau Cet can test it; held out 0 to +0.14.
+  - Both exclusions: about 0 on tau Cet. HD 190360 gets worse by +1.32
+    [+0.88, +2.20] (19 of its 50 nights are in the T2 2019 window).
+  - Recommendation: keep T2 2018-12-17; drop T3 2018-12-17, T2
+    2025-12-10 and both exclusions unless an independent diagnostic
+    supports them.
+- **The original selection procedure could not tell real breaks from
+  noise:** its 3-star nightly-rms objective is not unusual against the
+  null (P = 0.21). Random exclusions alone cut sigma Dra's nightly rms by
+  up to 1.9 m/s. ML excess discriminates; nightly rms does not.
+- Caveats: HD 161797 (-3.7) and HD 95128 (-3.1) move in ML excess but
+  not in weighted rms; do not use them as evidence. HD 93148 failed
+  (ZeroDivisionError at level 1). The per-star era zero-point fit
+  returns NaN for stars missing an adopted era; the holdout driver
+  refits on the eras each star spans.
+- Ledger: run ids `tbho_*`, `v5_x04_notelbrk` (baseline),
+  `v5_x04_brkonly`, `v5_x04_tbh`. Test-3 rows hold the real gain in
+  value and the null's 2.5-97.5% range in ci_lo/ci_hi.
 
 ## 2026-11-22: Fibre feed (JDE) and what it implies
 
@@ -1240,6 +1312,3027 @@ content. Attainable per trace at S/N 200: ~1.1 m/s (Sun-like), ~0.9 m/s
 Caveats: synthetic and noise-free, one trace, Gaussian LSF as truth,
 scaled-solar K dwarf, iodine atlas exactly known in (d). The 0.25 km/s
 grid artefact should be checked on real data before sub-30 cm/s work.
+
+## 2026-11-25: specfast joint model: the iodine gauge, 51 Peg, the port deficit, and iodine depth vs time (PR #10, 92c6a80)
+
+**Gauge (`iodine.gauge: template`) changes nothing measurable on tau Cet:**
+- Every metric is within ±0.02 m/s of the ungauged joint run (ML excess
+  2.29 -> 2.29).
+- Convergence still plateaus at about 1.35 m/s of offset change per
+  sweep, so the drift is not along the iodine-correction/template
+  direction.
+- Untested guess: per-order zero points vs template shift under the
+  modify-mode prior.
+
+**The learned iodine correction is essential.** Switching it off (warm
+start) raises tau Cet's ML excess to 14.2 m/s (+11.9 [10.1, 12.9]) and
+chi2 by 18%. The atlas's optical-depth errors (~0.02) then go into the
+modify-mode template as ~10 m/s errors that follow BERV.
+
+**51 Peg (17 frames, 2017, 9.3 km/s BERV range):**
+
+| Run | K (m/s) | rms (m/s) | BERV slope (m/s per km/s) |
+|---|---|---|---|
+| test-bed copy (v5eq) | 56.1 ± 1.3 | 3.4 | +0.3 |
+| joint, own iodine correction | 57.3 ± 3.6 | 10.0 | +3.2 |
+| joint, correction off | 58.1 ± 7.3 | 18.0 | +5.8 |
+| joint, fixed template | 57.2 ± 1.9 | 5.1 | 0.0 |
+| joint, modify template + tau Cet's correction frozen | 56.4 ± 1.5 | 4.6 | +0.2 |
+
+- Carrying the correction over from a star with wide BERV coverage
+  removes the BERV trend.
+- This supports one observatory-frame correction shared by all targets
+  (DESIGN, 03af581). A multi-star fit (M1) is next: 4 standards plus
+  3 B stars, ~750 frames.
+
+**Port deficit confirmed.** specfast's copy of the chain (v5eq) vs the
+test bed's own x2-0.4 fits, identical exposures:
+- ML excess +0.36 [0.14, 0.56] m/s, and +0.70 [0.31, 1.35] in 2020+.
+- wrms +0.29 [0.15, 0.42].
+- The same without timing (+0.34).
+
+Where it comes from:
+- specfast drops more traces (1968 test-bed-only vs 412 specfast-only),
+  not because of the count floor.
+- The per-(exposure, telescope) difference in 2020+ is 0.6 m/s for T1,
+  T2 and T4 but **2.35 m/s for T3**.
+- Per-order mean offsets reach ±12-16 m/s in 2020+ (orders 9, 10, 12).
+- Next: atlas interpolation and grid phase on 2020+ T3.
+
+**Water column vs residuals:** r = -0.27 [-0.38, -0.18] over all eras
+(2016 -0.57, 2018-19 -0.37, 2020+ -0.05), about 0 within nights. This
+may be seasonal confounding (water vs BERV season); it is not shown to
+be a cause.
+
+**Iodine depth falls with the cell temperature since 2020 (tau Cet).**
+The per-exposure iodine scale k, normalised by its (telescope, order)
+median, by period:
+
+| 2016 | 2017 | 2018-19 | 2020 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|
+| 1.03 | 1.00 | 1.04 | 0.97 | 0.94 | 0.925 | 0.92 |
+
+- **The cell temperature is a real reading, recorded in 0.1 C steps.**
+  The setpoint is always 55.0. The reading is 55.0 ± 0.1 C through
+  2022, so the cell held its setpoint until then.
+  - In 2024 it reads 54.8-54.9, in 2025 54.6-54.9 (mostly 54.7-54.8),
+    and in 2026 54.6-54.8.
+  - The cell has drifted 0.2-0.4 C below its setpoint since sometime
+    in 2023-24. There are almost no tau Cet frames in 2021-23.
+- Within 2020+, k tracks the temperature (r 0.85, 0.17 per K).
+- The temperature does not explain all of the decline. 2020 is
+  slightly warm (55.1) but already has k 0.97, compared with 1.04 in
+  2018-19 at 55.0. So there is probably a slow decline in addition to
+  the temperature effect.
+- **The independent iodine-cell PT100 does not measure the cell
+  itself.** It read 27-31 C, so it sat on the housing or mount, not at
+  the cell's 55 C. It is cell-related only until it lost contact in
+  2023-06.
+  - Yearly means: 2016-18 27.5-28.0, 2019 28.5, 2020 30.4, 2021 29.7,
+    2022 26.8.
+  - The warm housing in 2020 coincides with the cell reading 55.1. The
+    later cold period coincides with the cell reading below its
+    setpoint (the room/bench probe is ~23 C in 2024-26).
+  - Suggestion (not tested): the cell's control loop does not fully
+    reject ambient temperature, so the cell follows the room by
+    roughly 0.1-0.4 C.
+- The absolute median k is 0.934: the NIST atlas is 5-7% too deep.
+- k could also absorb LSF-width changes; the B-star test in the M1
+  follow-up below rules that out.
+- Earlier: the cell temperature does not correlate with the nightly RV
+  residuals, so the fitted k absorbs the depth change.
+
+### Follow-up: one iodine correction shared by all targets (M1; PR #10, 1ac0f54)
+
+The joint model now takes a list of targets. The learned iodine
+correction is solved once per order from every target's normal
+equations, and each target keeps its own template and zero points.
+
+**Synthetic test:** two stars with different BERV, plus a featureless
+star, observed through a wrong iodine atlas. The learned correction
+recovers the injected error (r 0.885) and the RVs are photon-limited.
+
+**M1 data:** 428 frames from 2017 on, chi2r-weighted:
+- tau Cet, sigma Dra and HD 122064 (up to 150 each);
+- 51 Peg (17);
+- 6 B stars (25 each, featureless).
+
+2016 is excluded because sigma Dra's 2016-02 frames fit at chi2r 24.
+
+Results:
+- **Who constrains the shared correction.** Information shares: B
+  stars 0.39, tau Cet 0.35, sigma Dra 0.22, HD 122064 0.03, 51 Peg
+  0.01. The multi-star correction agrees with the tau-Cet-only one at
+  median r 0.78 over orders (red orders 21-23 ~0.37).
+- **51 Peg's BERV trend is gone with its own adjusted template:**
+  slope -0.02 m/s per km/s, K 56.1 ± 1.7, rms 4.7. Learned on 51 Peg
+  alone it was +3.2 and 57.3 ± 3.6.
+- **The gauge is unnecessary with several targets:** gauge on vs off
+  gives r 0.999 between corrections and a tau Cet excess change of
+  -0.01.
+- **tau Cet's excess does not move:** 2.40 -> 2.34, d -0.06 [-0.34,
+  +0.25], 97 exposures, 2017+. The shared correction fixes
+  short-baseline stars, not the ~1.4 m/s per-exposure term. The
+  convergence plateau (offset increments of a few m/s per sweep) also
+  remains.
+
+**The iodine-depth drop since 2024 is the cell.** All B-star frames
+from 2022 on, with the correction fixed and the depth k free per
+exposure:
+
+| Year | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|
+| B stars | 1.006 | 1.017 | 0.949 | 0.921 | 0.912 |
+| tau Cet | 0.996 | - | 0.931 | 0.921 | 0.916 |
+
+- The B stars have no stellar lines, yet they show the same 8-9% drop.
+- Within 2020+, k follows the cell temperature: B stars r 0.88,
+  0.22 per K; tau Cet r 0.84, 0.21 per K.
+- An LSF-width change would not follow the cell temperature within an
+  era. The cause is the cell running ~0.3 C cold.
+- In 2017-23 k is flat at 0.98-1.02 for every star.
+
+**The 2020+ T3 port deficit is the iodine grid.** specfast's copy of
+the chain vs the test bed on 2020+ T3 (32 exposures):
+
+| Variant | per-exposure difference, robust sd (m/s) |
+|---|---|
+| base | 2.11 |
+| atlas interpolated in transmission | 1.34 |
+| grid shifted by half a step | 1.12 |
+| both | 0.93 |
+
+- The worst orders fall from 17-22 to 4-6 m/s.
+- A half-step shift of the 0.25 km/s grid moving per-exposure
+  velocities by 1-2 m/s means **the grid undersamples the iodine.**
+  This violates DESIGN's < 0.1 m/s per exposure convergence
+  requirement. specfast needs a finer grid, or a sampling-invariant
+  atlas representation, before the port comparison means anything.
+
+**Fix: average the iodine over each grid cell (PR #10, 322e50a).**
+- Cause: the NIST atlas was point-sampled at the grid nodes, and its
+  lines are narrower than 0.25 km/s.
+  - A half-step phase changes the iodine factor by up to 5% and a
+    block's velocity by 10-15 m/s.
+  - Point sampling at 0.0625 km/s still leaves ~0.9 m/s per block.
+    That is why grid refinement alone had appeared converged.
+- `iodine.supersample: n` averages the transmission over n sub-samples
+  per cell.
+- Grid-phase test (phase 0 vs 0.5) on tau Cet 2018+, 393
+  exposure-telescopes. Robust sd of the per-(exposure, telescope)
+  difference:
+
+| Setting | per exposure-telescope (m/s) | per block (m/s) |
+|---|---|---|
+| 0.25 km/s, point-sampled (old default) | 2.05 | 4.3 |
+| 0.25 km/s, supersample 4 | 0.14 | 0.72 |
+| 0.125 km/s, supersample 4 (adopted) | **0.068** | 0.27 |
+
+  The adopted setting meets the < 0.1 m/s requirement at ~2x the CPU.
+- **The shared correction saturates at a few hundred frames.** Using
+  the 219 highest-S/N frames instead of M1's 428 gives the same
+  correction (r 0.999, difference 5% of its rms). Fewer frames do cost
+  the per-star templates: tau Cet's excess +0.28 [+0.12, +0.43], and
+  51 Peg K 60.7 with BERV slope +1.1. More data is for the templates,
+  not the shared term.
+- **The port deficit closes over all eras** with the adopted setting.
+  specfast's copy of the chain, paired on identical exposures:
+  - vs its old point-sampled self: ML excess -0.30 [-0.52, -0.11],
+    wrms -0.20 [-0.32, -0.08]. The aliasing was costing real precision.
+  - vs the test bed: ML excess +0.04 [-0.22, +0.29] (was +0.35); tau
+    Cet's ML excess is 1.75 m/s, the same as the test bed's.
+  - **Still worse in 2020+:** +0.65 [+0.24, +1.39], wrms +0.36. The T3
+    outlier is gone (per-exposure difference 1.0 m/s, like T1/T2).
+  - **Explained: 2020+, paired vs the test bed** (118 exposures, 58
+    nights):
+
+    | Switch | ML excess d | wrms d |
+    |---|---|---|
+    | base (interpolation in optical depth) | +0.65 [+0.24, +1.39] | +0.36 |
+    | + common traces only | +0.55 | +0.32 |
+    | + interpolation in transmission | +0.37 [+0.04, +0.90] | +0.06 |
+    | + both | **+0.07 [-0.18, +0.41]** | +0.03 |
+
+    - Calibration inputs were already identical.
+    - Interpolating the atlas linearly in optical depth vs in
+      transmission halves the per-trace difference (4.8 -> 2.5 m/s).
+      It accounts for most of the wrms and about half of the excess.
+    - The trace gates account for the rest. Restricting the test bed
+      to the common traces raises its own 2020+ excess, 1.39 -> 1.66.
+  - **Why the interpolation choice matters:** the NIST atlas is
+    sampled every 0.227 km/s, about the width of a line core. So
+    linear interpolation in optical depth and in transmission differ
+    at the percent level in the cores, at any model grid. Neither is
+    exact: the atlas is under-resolved for linear interpolation.
+  - **Linear in transmission is the right choice (c7d2bef, all 371 tau
+    Cet frames, phase-invariant grid).**
+
+    | Interpolation | chi2/ndata | median chi2r | median iodine k |
+    |---|---|---|---|
+    | linear in optical depth | 6.587 | 4.632 | 0.935 |
+    | linear in transmission | 6.381 | 4.474 | 1.001 |
+    | cubic spline in optical depth | 13.207 | 7.234 | 0.956 |
+
+    - The cubic spline sharpens the line cores and doubles chi2. The
+      NIST samples behave like bin averages, not point samples of a
+      band-limited function, so a band-limited interpolant through them
+      is the wrong reconstruction. Linear in transmission is close to
+      preserving the bin averages.
+    - With transmission, k is 1.00: the "NIST is 5-7% too deep" seen
+      with optical-depth interpolation was partly that interpolation.
+    - Paired tau Cet, timing from 2018:
+
+      | Comparison | ML excess d | wrms d |
+      |---|---|---|
+      | optical depth -> transmission, all (326 exp, 195 nights) | -0.13 [-0.29, +0.07] | -0.14 [-0.24, -0.03] |
+      | optical depth -> transmission, 2020+ | -0.49 [-0.96, -0.22] | -0.30 [-0.44, -0.16] |
+      | transmission -> cubic, all | +3.50 [+2.78, +4.26] | |
+      | test bed v5 -> specfast v5eq (transmission), all | **-0.09 [-0.21, +0.04]** | -0.06 [-0.13, +0.02] |
+      | same, 2020+ | +0.16 [-0.09, +0.61] | |
+
+    - **The v5eq port is closed:** specfast matches or slightly beats
+      the test bed in every era. Its tau Cet ML excess is 1.62 m/s.
+    - **The interpolation choice alone moves RVs by 0.71 m/s per
+      (exposure, telescope), and 0.76 m/s in the part common to all
+      telescopes** (258 exposures). An iodine-model error is shared by
+      every telescope, so this is a candidate contributor to the
+      unexplained common per-exposure term. Whether the learned
+      correction (M1) absorbs it is running.
+- **The multi-star joint model is unchanged by the grid fix**
+  (tau Cet 0.00 [-0.05, +0.05]).
+  - The aliasing is a static observed-frame error, and the learned
+    iodine correction and depth absorb it: the correction moves (r
+    0.969 vs before) while the RVs do not.
+  - The v5-equivalent chain has no learned correction, so the error
+    leaks into its velocities through each exposure's wavelength shift.
+  - On the 97-exposure subset, the joint model still does not beat the
+    v5-equivalent chain: +0.57 [-0.28, +1.62] m/s.
+  - 51 Peg: K 56.0 ± 1.6, BERV slope +0.12.
+- **The multi-star joint model with transmission interpolation**
+  (`sf_m1_g0125ss4_tinterp`, 5 sweeps, still not converged: dv_p95 2.2):
+  - tau Cet vs M1 at the grid fix: -0.07 [-0.18, +0.04]. vs v5eq with
+    transmission (97 exposures): +0.64 [-0.20, +1.62]. The joint model
+    still does not beat v5eq.
+  - **The learned correction absorbs about half of the interpolation
+    sensitivity for tau Cet:** per (exposure, telescope) and
+    telescope-common robust sd 0.34 / 0.34 m/s (v5eq: 0.71 / 0.76). The
+    correction itself moves by 0.009 rms, about 40% of its size. Absorption
+    is weaker for sigma Dra (1.25 / 1.49) and 51 Peg (1.22).
+  - So an iodine-model error of this kind is not removed by learning the
+    correction; at most half of it is. The model of the iodine must be
+    right in the first place, not learned around.
+- **Water column** correlates with the joint model's level-1 residual (r
+  -0.27 [-0.38, -0.18]) and with joint minus v5eq (-0.24). It may be
+  seasonal; not yet separated from season.
+- **Not done:** single-component ablations of the joint model (LSF,
+  wavelength, telluric, CTI, BERV function, illumination kernel, infer
+  mode). The convergence plateau (per-order zero-point increments of
+  1.3-4.6 m/s per sweep in every joint and M1 run) is unresolved; a
+  trade between the per-order zero point and a template shift is the
+  working guess, untested.
+- **The test bed's sampling (testbed branch i2super, 72386b6): the
+  representation error is real but is not the 1.4 m/s term.**
+  - Half-step grid-phase shift, tau Cet, 868 exposure-telescopes, robust
+    sd per exposure-telescope / telescope-common, m/s:
+
+    | Setting | per exp-tel | telescope-common |
+    |---|---|---|
+    | 0.25 km/s point-sampled (production) | 0.94 | 0.57 |
+    | 0.25, iodine cell-averaged x4 | 0.33 | 0.23 |
+    | 0.125, iodine cell-averaged x4 (specfast's setting) | 0.14 | 0.11 |
+    | 0.25, iodine and stellar template cell-averaged x4, cubic pixel resampling | **0.03** | **0.03** |
+
+  - The leftover after the iodine fix is the stellar template: DSST's
+    native step (0.33 km/s) is coarser than the grid, so point-sampling it
+    is phase-sensitive too. Cell-averaging both meets the < 0.1 m/s
+    requirement at 0.25 km/s, at 2.5-3.5x the CPU.
+  - **The converged model leaves the excess unchanged.** Full frozen v5
+    chain (timing from 2018, CTI, breaks, T2 count slope, 100 e- floor),
+    all three stars refit, paired: tau Cet 1.80 -> 1.80, +0.00 [-0.07,
+    +0.07] m/s, and no era moves significantly (2020+ +0.11 [-0.05,
+    +0.43]). sigma Dra all -0.03 [-0.06, +0.00]; 2016 **-0.18 [-0.23,
+    -0.11]**. HD 122064 +0.00 [-0.06, +0.06].
+  - The ~0.4 m/s rms per-exposure representation error mostly averages
+    out within nights or is absorbed by the zero-points. The 1.4 m/s
+    common term comes from outside the model-grid representation.
+  - Point sampling at 0.0625 km/s is already close to converged in the
+    test bed (0.11 / 0.07 m/s from the converged setting), which explains
+    the earlier unchanged excess at 0.0625.
+  - The half-step phase alone moves the excess by up to 0.1 m/s at the
+    old setting, so single-run differences below ~0.1 are not significant
+    there.
+  - Ledger: baseline `v5_x04_cti_t18f100` (not the overfit `v5_x04_cti`,
+    which has timing everywhere and no floor); `v5_x04_cti_i2ss4cs`
+    (converged), `v5_x04_cti_i2ss4`, `v5_x04_cti_i2ss4g125`,
+    `v5_x04_cti_g0625pt`.
+
+## 2026-11-27: All stars, Charlie's chain as left vs frozen v5 (testbed branch allstars, 1b208d5)
+
+Form A is Charlie's code as he left it (pristine checkout, paths only).
+Form B is the frozen v5 chain: timing from 2018, CTI, floor 100, frozen
+breaks, era zero-points. Both run on x2-0.4. The timing term exists only
+for tau Cet, sigma Dra and HD 122064 (no FAU or exposure-meter curves for
+the others). 135 targets have frames; scored A on 55 stars, B on 44; 47
+targets Charlie never registered were added (configuration only).
+Unusable, excluded: HD 16160 (80-110 m/s, cause unknown), HD 219834
+(binary?), Procyon (solar atlas), HD 97601, eta Cas A, HD 9407, HD 93148
+and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
+
+- **ML nightly excess, A -> B, all eras:** tau Cet 2.51 -> **1.80
+  [1.4, 2.2]**; sigma Dra 7.22 -> 3.00; HD 122064 5.00 -> 3.62; iota Per
+  4.45 -> 2.85; HD 62613 4.72 -> 3.30; o2 Eri 4.86 -> 4.19; rho CrB 6.48 ->
+  4.52; HD 127334 2.22 -> 2.02; HD 84737 1.59 -> 1.36. Quiet stars without
+  timing (HD 48682, HD 34411, HD 55575) are unchanged at 2.6-2.8.
+- **Paired chain effect (B - A, x04):** tau Cet -0.71 [-1.26, -0.15]
+  (2018-19 -1.14); sigma Dra -4.26; HD 122064 -1.41. Most of the gain is
+  in 2018-19. **B is worse than A in 2017** for tau Cet (0.27 -> 1.85) and
+  HD 62613 (+1.90), and for HD 62613 also in 2018-19 and 2020+.
+- **Paired extraction effect (x04 - original):** tau Cet none (A -0.01, B
+  -0.06). sigma Dra B +0.37, all in 2016 (+0.86); HD 122064 B +0.94 (2016
+  +1.21). **Charlie's unmodified code shows the same 2016 shift** (sigma
+  Dra +0.89 [+0.17, +1.48]), so the 2016 deficit is the extraction, not
+  our corrections. HD 62613 is better on x04 (-0.37).
+- **Planet K recovered** (B / A vs literature): 51 Peg b 55.3 / 55.7
+  (55.9); 55 Cnc b 71.8 / 71.4 (71.4), e 6.3 / 6.8 (6.0), f 5.2 / 2.9
+  (5.1); rho CrB b 67.8 / 64.5 (67.4); HD 217107 b 139.7 / 139.6 (140).
+  Periods longer than 1.5x the span are fitted as a quadratic trend.
+- **A nightly term shared between stars exists, but it is not most of
+  tau Cet's excess.** Random-night-effect model over 44 stars, form B,
+  shuffled-night null: all-telescope shared term 0.84 [0.50, 1.10] m/s
+  (null 95th percentile 0.61); same-telescope 1.14 [1.0, 1.3]. It
+  survives a 30-day running-mean removal (0.81). By era: 2016 2.3
+  (provisional), 2017 below 0.8, 2018-19 0.7-1.0. tau Cet's nightly
+  residual vs the mean of other stars that night: covariance +0.15
+  (null [-0.76, +0.71]), +0.46 detrended, so at most ~0.7 m/s of tau
+  Cet's excess is shared with other stars; the rest is per star or per
+  pointing. The shared term correlates weakly with enclosure humidity
+  (r -0.14 / -0.18, p < 0.002; about 80 covariates tested, only this
+  survives); not with iodine-cell, bench, CCD temperature or pressure.
+  This supersedes the thermal study's "no shared term".
+- Ledger: `as_charlie_x04`, `as_charlie_orig`, `as_v5_x04`, `as_v5_orig`
+  (renamed from the agent's ids to avoid clashing with the overfit runs).
+  Flagged stars carry "FLAGGED unusable" in notes.
+
+## 2026-11-27: Independent review (read-only, a second model)
+
+A reviewer read FINDINGS, DESIGN, the ledger and the code review and
+spot-checked numbers in the result files. Its new results are not yet
+reproduced by us; they set the next experiments.
+
+- **tau Cet's excess is coherent over days, not random night to
+  night.** Nightly-residual covariance vs lag (excess variance 3.14
+  m/s^2): <= 1.5 d +3.36 +/- 0.62; 1.5-4.5 d +1.72 +/- 0.37; 4.5-15 d
+  +0.04 +/- 0.20. The noise-only simulation gives +0.18 at the shortest
+  lag. At short lag the covariance is positive only for |dBERV| < 1.5
+  km/s. The full e2esim shows the same lag structure (its error is a
+  function of BERV) but repeats across years at equal BERV far more than
+  the data do (same-BERV cross-season covariance +3.4 simulated vs +0.66
+  real). The "already full at a 1-day lag" statement in the diagnosis
+  section predates v5 and is stale.
+- **The excess falls by era:** 2017 2.2, 2018-19 1.74, 2020+ 1.31 m/s.
+  The "1.4 m/s unexplained" is an era average and uses a simulation whose
+  template mismatch is known to be inflated; for 2020+ about 0.9 is left.
+- **A 2016 drift is shared by sigma Dra and HD 122064** (-2.5 to -4.9 m/s
+  in 2016-05..06, at the enclosure set-point step). The thermal study's
+  +/-15-day running median removed it. tau Cet vs sigma Dra stays null.
+- **The formal errors overstate within-night scatter by ~20%**
+  (within-night chi2r 0.65), so "within-night excess 0" is censored; the
+  excess runs 2.00 -> 1.48 as the error scale goes x0.85 -> x1.18.
+- **Weaker than stated:** "tellurics ruled out" (a linear test against a
+  noisy proxy; the 0.995 mask lowered common excess 2.61 -> 2.21 at L0 and
+  was never rerun under v5; a crude dry/wet split of the spectral water
+  column gives 1.32 vs 2.07, unverified); the night-block bootstrap
+  assumes independent nights, so CIs are too narrow given multi-day
+  coherence (use blocks of a week or more); several pre-protocol
+  conclusions were scored on nightly rms; the photon floor is quoted
+  three ways.
+- **Missing control:** the per-order common nightly scatter of 8-10 m/s
+  divided by sqrt(23) is 1.7-2.1 m/s, the size of the excess. Untested:
+  whether the excess is just the average of order-specific errors.
+- **Ranked next experiments:** (1) order-split covariance (interleaved
+  halves, blue vs red); (2) lag and BERV covariance on all stars: does the
+  coherence time scale as 1/(dBERV/dt)?; (3) paired v5 rerun with
+  stricter telluric masks (0.995, clean-model mask, orders 18-20 dropped),
+  scored on ML excess and lag-1 covariance, plus calibrated PWV; (4)
+  simulation variants that reproduce strong short-lag and weak
+  annual-repeat covariance; (5) the same simulation for sigma Dra; (6) a
+  2016-04 zero-point for sigma Dra and HD 122064.
+- Recommended stopping: 2016 extraction forensics, more per-exposure LSF
+  kernels, per-telescope break tuning, atlas work, G-CLEF extraction-mode
+  simulations; fix the joint model's convergence before adding physics.
+- **PI answers (2026-11-27):** there is no ADC. Atmospheric pressure may
+  be in the FITS headers and is in the nightly logs; spectrograph pressure
+  is in both. Spectrograph focus was never intentionally changed. Hour
+  angle and B-star cadence are to be read from the data. External RVs for
+  2017-19 probably exist (archive search running). An on-sky alternating
+  two-standard test is approved in principle, about a month from
+  resuming observing. Calibrated CAMAL PWV is not readily available; the
+  route is to rerun the CAMAL team's public reduction code on the archived
+  raw images (running).
+
+## 2026-11-27: Structure of the excess: order split, lag vs BERV, stricter masks (testbed branch structure, eae31db)
+
+The structure rerun of the frozen v5 chain reproduces the allstars tau
+Cet series exactly (1.80; maximum difference 0 m/s on 352 exposures).
+
+- **tau Cet's excess is mostly order-specific.** Nightly residuals from
+  two order halves (odd/even; blue = orders 1-9 vs red = 10-23, equal
+  information) share only 0.37 [-0.26, 0.80] and 0.21 [-0.53, 0.72] of
+  the full excess variance. Each half's excess is 1.86-2.90 m/s, as
+  expected for independent order errors (sqrt(2) x 1.80 = 2.55).
+- **The other stars' excess is mostly common to all orders:** sigma Dra
+  0.94 [0.69, 1.21] (odd/even) and 0.87 (blue/red); HD 122064 0.65-0.79;
+  quiet stars HD 127334, HD 55575 0.65-1.06. So their excess is an
+  achromatic shift of unknown origin (star, timing or instrument), unlike
+  tau Cet's. HD 84737's covariance is 3x its excess squared: its formal
+  errors are overstated, so ML excess understates it.
+- **The coherence follows BERV, not elapsed time** (22 stars, each
+  normalised by its excess variance, 30-day-block CIs, within-star
+  permutation null):
+  - lag <= 1.5 d +0.70 [0.49, 0.84]; 1.5-4.5 d +0.55; 4.5-15 d +0.22;
+    > 45 d -0.07.
+  - At 4.5-15 d lag: |dBERV| < 0.7 km/s +0.67 [0.24, 0.89], 0.7-1.5
+    +0.34, 1.5-3 +0.07. At <= 4.5 d lag: +0.69 / +0.47 / +0.19 for the
+    same |dBERV| bins.
+  - Same BERV, lag > 200 d: +0.28 [-0.04, 0.50]; different BERV (> 3
+    km/s): -0.12. Repeat across seasons is weak.
+  - Coherence time: tau Cet 2.2 d (BERV rate 0.32 km/s/d), sigma Dra 34
+    d (0.07; 17 d without 2016), HD 122064 40 d (0.08), HD 143761 1.6 d
+    (0.26). Log-log slope of coherence time vs BERV rate over 14 stars
+    -1.04 [-1.84, +1.53] (-1 = BERV mismatch, 0 = fixed days); wide.
+  - The same picture holds without 2016. tau Cet alone has too few pairs
+    in the deciding cells (4.5-15 d, |dBERV| < 0.7: +0.08 [-0.93, +0.86]);
+    the pooled result is driven by the slow-BERV stars.
+- **Interpretation for tau Cet:** static observed-frame spectral
+  structure that the star's lines cross as BERV changes, leaving a
+  different error in each order: template mismatch (DSST, already
+  suspected in 2016), iodine-model mismatch, or a residual
+  detector/wavelength pattern. Not an instrument drift common to all
+  orders, not the atmosphere, not a telescope. The weak cross-season
+  repeat means the structure is not fixed for all time (era-dependent LSF
+  or wavelength, or a template-iodine interaction), which the e2esim
+  (+3.4 same-BERV cross-season) does not reproduce.
+- **No hour-angle or airmass dependence:** tau Cet split at median |HA|
+  +0.01 [-0.74, +0.83], at median airmass +0.31 [-0.41, +1.09]; across 17
+  stars no consistent sign. (No ADC on MINERVA.) An iodine B-star frame was
+  taken on 199 of tau Cet's 214 dates; on the other 15 the excess is 3.29
+  vs 1.69 (-1.60 [-3.13, +0.33]).
+- **Stricter telluric masks do not help** (paired, 352 exp / 214 nights):
+  0.995 refit +0.12 [-0.13, +0.36], with multi-day coherence rising;
+  orders 18-20 dropped -0.07 [-0.21, +0.07]; both -0.04. No independent
+  clean telluric model exists in the test bed (its "clean" variant equals
+  the production mask); NEID's L2 telluric model is the only candidate.
+- **Water (spectral column; frame-name join, 332/352 matched, mid-times
+  agree to 0.00 min):** dry vs wet nights 1.40 vs 2.09, +0.69 [-0.11,
+  +1.49]; airmass-corrected +0.52; against the +/-15-day local median
+  +0.35 [-0.48, +1.12]; variance model g = +0.35 per sd, p = 0.10. A
+  floor(MJD) night key drops half the nights and exaggerates the split
+  (1.04 vs 1.87). Water stays a weak suspect, not significant.
+- **Week-long bootstrap blocks widen CIs 1.05-1.6x.** With 7-day blocks:
+  Charlie -> v5 on x04 -0.71 [-1.38, +0.04] (no longer significant;
+  2018-19 -1.14 [-2.06, +0.09]); no timing -> timing18 -0.61 [-1.09,
+  -0.13] (survives; marginal on the original extraction). tau Cet level
+  1.80 [1.31, 2.24]. Adopt 7-day blocks for headline comparisons.
+- Ledger: `st_split_*`, `st_lagcov`, `st_absha_high`, `st_am_high`,
+  `st_blk7`, `st_blk14`, `st_tell0995`, `st_drop1820`,
+  `st_tell0995_drop1820`, `st_water_wet_*`.
+
+## 2026-11-27: Instrument history from the project's meeting records
+
+A timeline of ~1200 dated events (private) was compiled from the
+project's meeting records. Facts that bear on the RV analysis:
+
+- **Templates were already suspected in 2016:** the Keck DSST
+  deconvolution was called the dominant error, adding ~1 m/s scatter
+  correlated with the barycentric correction, and Keck-MINERVA template
+  mismatch was raised again in 2017. This is the BERV-dependent mismatch
+  the independent review points to.
+- **No set-point step in 2016-04/05.** The only recorded 2016 enclosure
+  set-point change is +2 C in late January (with the slit removed and the
+  clock and DATE-OBS conventions fixed then). Candidates for the shared
+  2016-05..06 drift: an extraction update (~04-08, older data left on the
+  old reduction), exposure-meter-terminated exposures (~04-26), an NTP
+  outage (03-29..04-15, +/-20 s), a second instrument's heat load and
+  coupling to the vacuum chamber, and 2 C peak-to-peak room cycling.
+- **Feed:** no scrambler, double scrambler or agitator was ever
+  installed. The fibre assembly fitted at installation (2015-12, poor FRD,
+  round-to-octagonal splices) appears to be the feed for the whole data
+  set; it was re-polished and re-routed in early 2017 (throughput ~10x,
+  telescope balance changed).
+- **2017:** fibres re-polished; B-star cadence cut to one per night (B+I2
+  frames absent 2017-03..09); a vacuum leak after an April outage with a
+  2 px cross-dispersion shift and an IP change that did not recover; CCD
+  to -80 C and chiller replaced in September. These explain why 2017
+  behaves differently.
+- **2018-09 trip** (not 2018-12): iodine cell back after an FTS rescan
+  (the NIST 2018-08 atlas), all telescopes recollimated, mirrors cleaned,
+  guide units refocused. The 2018-12 trip replaced guide cameras and
+  repaired T3.
+- **2019-09-18 and 2019-10-20 steps:** a guide-unit race condition fixed
+  (one-image lag, wrong fibre position), room HVAC failure with a +1 C
+  set-point change, then the iodine stage controller swapped with its home
+  reversed.
+- **Likely zero-point step not yet in the era list: 2021-05** (outage
+  killed the thermal-control PDU; baseline temperatures shifted). Thermal
+  control was degraded 2020-06..10 and 2021-05..09, and the room HVAC was
+  dead 2023-06..2024-03.
+- **The exposure meter was retired in 2021-09**; flux-weighted timing
+  after that rests on guide images only.
+- Air vs vacuum wavelengths were already flagged in 2016 (cf. the atlas
+  air-dispersion finding).
+
+## 2026-11-27: External precise RVs for 2016-2020 (stellar bound in MINERVA's worst era)
+
+Public tables only, no spectra. Night-to-night = rms of nightly-mean
+differences < 3 d apart / sqrt(2), not detrended: an upper bound on
+star + instrument.
+
+| Source | Star | Nights 2017-19 | Night-to-night 2017-19 (m/s) |
+|---|---|---|---|
+| HARPS RVBank v2 (Perdelwitz+2024, VizieR J/A+A/683/A125) | tau Cet | 33 | 1.1 |
+| APF / HIRES, California Legacy Survey (Rosenthal+2021, J/ApJS/255/8) | tau Cet | 83 / 43 | 1.8 / 1.5 |
+| same | sigma Dra | 154 / 23 | 2.2 / 1.0 (3 pairs) |
+| same | HD 122064 | 69 / 4 | 1.7 |
+| SONG iodine (Heeren+2023, J/A+A/674/A164) | sigma Dra | 375 | 2.5 |
+| CORALIE (ESO reprocessing) | tau Cet | 113 | 2.2 |
+| ESPRESSO GTO (Figueira+2025, arXiv 2507.07514) | tau Cet | 50 (2018-22: nightly rms 0.7 over 3.5 yr) | not computed |
+
+- **tau Cet's stellar nightly term in 2017-19 is at most about 1 m/s
+  (HARPS), and ESPRESSO's 0.7 m/s nightly rms over 2018-22 bounds it
+  further.** With NEID's <= 0.6 for 2023-25, the star cannot supply most
+  of MINERVA's 1.75 m/s excess in 2018-19.
+- For sigma Dra and HD 122064 the bounds (1.7-2.2 m/s) include the other
+  instruments' own floors, so they do not yet separate stellar from
+  instrumental.
+- Not obtained: ESPRESSO nightly RVs (DACE, manual download); the ESO
+  HARPS DRS catalogue holds 69 tau Cet nights 2016-20 without spectra.
+- Next: put HARPS / ESPRESSO / APF nightly means on MINERVA's nights and
+  test whether MINERVA's nightly residual correlates with them (shared
+  stellar signal) on overlapping or adjacent nights.
+
+## 2026-11-27: CAMAL PWV from the CAMAL team's own reduction code (testbed branch camal-orig, 1c0cf56)
+
+This replaces the crude reduction withdrawn on 2026-11-24. We reran the
+CAMAL team's public reduction code (the code behind arXiv:1706.01798) on
+the archived raw frames. The port to Python 3 is mechanical and scripted:
+exact, asserted substitutions on the untouched originals (syntax, library
+API moves, paths; upload/email/backup code removed). The algorithm is
+unchanged, including a Python 2 dict-order bug that sometimes fits a star
+with another star's temperature grid (13 nights, ~0.1 mm; flagged).
+
+- **Coverage:** PWV for 128 of 143 archived nights (2017-05-12 to
+  2018-06-09), 90,948 triplets; PWV 0.23-24.6 mm (5/50/95th percentiles
+  1.25 / 3.91 / 12.3 mm). Every point carries flags for what had to be
+  guessed or repaired: star temperatures from the target list (34
+  nights), schedules rebuilt from frame names (56 nights the team never
+  reduced), an opt-in fix for truncated triplets or unreadable files (46
+  nights), a reseed on one night. 22 nights are entirely unflagged. No
+  original output survives, so there is no direct check against the
+  team's own numbers.
+- **Against GPS:** Kitt Peak (53 nights, 2017): r = 0.45 per sample, 0.63
+  for night means; CAMAL reads lower by a median 2.4 mm (Sep-Dec 2017
+  -0.8 mm, robust rms 2.0 mm; May-Jul 2017 -3.8 mm, the nights with
+  guessed temperatures and monsoon onset). Amado, at the foot of the
+  mountain (8 nights): r = 0.70, reads ~4 mm above CAMAL as expected for
+  the lower site. Kitt Peak has no 2018 Jan-Jun data.
+- **Against our spectral water column:** r = 0.88 (Spearman 0.95; slant
+  vs CAMAL x airmass 0.91; night means 0.90), but on only 19 exposures,
+  11 nights. The spectral column tracks water after all; the earlier
+  r ~ 0.3 was our photometry.
+- **Against RV residuals (quick look, frozen v5 on x2-0.4):** 203
+  exposures of 7 quiet or slow-orbit stars on 83 CAMAL nights (only 12 of
+  tau Cet), 143 star-nights, residuals about each star-season median.
+  r(night PWV, nightly residual) = +0.02 [-0.12, +0.15];
+  r(PWV, |residual|) = -0.17 [-0.32, -0.02] (marginal; likely leftover orbits/offsets, not evidence that wet nights are better);
+  wet-minus-dry excess +0.3 [-11, +12] m/s (useless: season-median
+  residuals leave orbits and offsets in). Within nights (28 exposures
+  with PWV within 30 min): slope -0.8 m/s per mm, r = -0.19. Night-block
+  bootstrap CIs. Not ledgered: not an ML-excess run.
+
+Verdict: CAMAL now exists as a calibrated-in-shape PWV series for
+2017-05..2018-06, but its overlap with MINERVA RV exposures is small
+(162 of 826 era exposures within 20 min) and the RV test is
+underpowered. It neither confirms nor refutes a water effect; the earlier
+tau Cet dry/wet split (wet 2.09 vs dry 1.40 m/s, +0.69 [-0.11, +1.49],
+spectral column) remains the better-powered test: wetter looks worse, at
+p ~ 0.1. The spectral column is
+reinstated as a usable water proxy for the full baseline.
+
+## 2026-11-27: Spectrograph thermal state and fibre illumination (testbed branch thermalillum, 9d95c8c)
+
+Neither explains the excess. CIs are 7-day night-block bootstraps with all
+stars resampled together; "per sd" means per standard deviation of the
+covariate. Responses: exposure, nightly, within-night and order-differential
+(odd-even, blue-red) residuals of 16 quiet stars, frozen v5 on x2-0.4.
+
+**Thermal and pressure.** Enclosure logs (2020-2026), PT100 logs
+(detector mount, camera, CCD coolant supply/return, optics) and
+spectrograph/pump pressure, reduced to 1-minute means; atmospheric
+pressure and humidity from headers. No channel is labelled G10.
+- Positive control: the cross-dispersion trace centroid follows the
+  detector-mount sensor at +0.34 [+0.25, +0.41] px/C (nightly r = +0.70),
+  as the 4.4 um/C mount expansion predicts. Sensors and timing are right.
+- But the RVs do not follow it: detector mount vs nightly residual
+  +0.15 [-0.06, +0.65] m/s/C (tau Cet), +0.18 [-0.09, +0.64] (pooled).
+  The iodine lines move with the stellar lines, so the predicted ~10 m/s
+  for 0.03 C does not appear in the RVs (<0.02 m/s).
+- 2,086 single tests (31 channels x mean / within-exposure change / rate,
+  plus header values): 6.2% nominal p<0.05, none past Bonferroni. Joint
+  6-PC model with week-wise 10-fold CV: held-out R^2 -0.008 pooled (null
+  median -0.009, p = 0.44); tau Cet p = 0.73; order differentials
+  p = 0.70-0.93.
+- 95% bounds per channel: pooled nightly median 0.32, 90th pct 0.49 m/s;
+  tau Cet nightly median 0.56, 90th pct 0.83 m/s.
+- Weak leads, none surviving correction: enclosure humidity
+  -0.28 [-0.44, -0.13] m/s per sd (same sign as the shared-term finding);
+  sigma Dra alone joint p = 0.035 (held-out R^2 ~ 0).
+- Wavelength-solution drift is not recoverable from the per-trace fits.
+
+**Fibre illumination / scrambling.** Each telescope's RV minus the mean
+of the other telescopes in the same exposure (cancels star, template and
+BERV), demeaned per star x telescope x feed era, against per-telescope
+illumination diagnostics from the extraction and guiding/seeing/focus/LSF
+covariates.
+- Real per-telescope effects: profile core excess vs the era profile
+  -0.62 [-0.77, -0.50] m/s per sd (same sign on every telescope and star,
+  strongest on T3; survives a throughput control); T3 fibre position
+  -1.15 [-1.59, -0.77] (a nightly state); relative throughput
+  +0.32 [+0.14, +0.49]. Higher throughput goes with less halo and a
+  narrower LSF. Guide offset, guide rms, seeing and focus: |effect| <= 0.3,
+  mostly consistent with zero, and they do not move the halo.
+- Payoff (correction cross-fitted on alternate weeks, paired): tau Cet
+  +0.00 [-0.05, +0.05] m/s; sigma Dra -0.05 [-0.16, +0.03]; HD 122064
+  -0.05 [-0.17, +0.03]; pooled 16 stars -0.03 [-0.05, -0.00]. The
+  per-telescope effects average down across telescopes; a six-term
+  correction makes tau Cet worse (+0.23 [+0.00, +0.54]).
+
+Verdict: thermal state is ruled out at the ~0.5 m/s level per channel.
+Fibre illumination is real per telescope (fibre alignment and near-field
+state, clearest on T3) and argues for a mode scrambler / cladding-mode
+stripper on hardware grounds, but it is not the ~1.7 m/s excess.
+Humidity remains a weak lead.
+
+## 2026-11-27: Humidity (testbed branch humidity, 632bf62 pre-registration, 0f45659 code)
+
+The vacuum tank is dry, but the fibres and camera see the room air. Sources:
+outside RH from the site weather station (2016-02..2026-03, 99% of
+exposures), spectrograph-room RH from the clean-room HVAC return air
+(integer %, 2019-04..2024-03, 28% of exposures; clock drift fitted),
+telescope-enclosure RH from headers. The header spectrograph-humidity
+keyword is never filled. Correction to the thermalillum entry: its
+"enclosure humidity" is the telescope enclosure 1 sensor, not the
+spectrograph room.
+
+- Room RH follows outside within ~1 h (peak r = 0.63) and is 93%
+  explained by the outside water content at room temperature: the room
+  has no humidity control.
+- Seven tests were pre-registered (each needs p < 0.0071). CIs are 7-day
+  night-block bootstraps; because humidity varies on months, each was
+  also checked against the humidity series shifted by 30-365 d.
+
+| Test | Effect | p (boot) | time-shift p |
+|---|---|---|---|
+| 16 quiet stars nightly vs 24-h outside RH | -0.23 [-0.39, -0.06] m/s per sd | 0.006 | 0.11 |
+| tau Cet nightly vs 24-h outside RH | -0.30 [-0.61, +0.10] | 0.08 | |
+| shared nightly term vs 24-h outside RH | r = -0.14 | 7e-4 | 0.01-0.03 |
+| 16 quiet stars nightly vs 24-h room RH | -0.56 [-0.84, -0.26]; -1.07 per 10% RH | 1e-4 | 0.10 |
+| per-telescope minus other telescopes | all within +-0.10 | 0.97 | |
+| per-telescope profile core excess | r = +0.047 | 0.011 (fails) | |
+| wet minus dry nightly excess | -0.10 [-0.46, +0.33] | 0.77 | |
+
+- Best single predictor: outside RH at the exposure, -0.38 [-0.54, -0.20]
+  m/s per sd (-0.26 per 10% RH, r = -0.11), time-shift p = 0.007; 14 of 15
+  stars negative; also within nights. Longer leads are weaker.
+- Room RH result is almost all 2019 (402 of 443 nights) and driven by
+  tau Cet and sigma Dra; fitted with outside RH, they share it.
+- No fibre-specific effect (excluded at ~0.3 m/s per sd); no sign of
+  humidity-driven focal-ratio degradation; order differentials null.
+- Not simple telluric water: same sign in all BERV terciles, and RH beats a
+  slant water proxy when both are fitted.
+- tau Cet wet/dry by outside RH: dry 1.68, wet 1.40 m/s, so it does not
+  reproduce the spectral-water split (that column tracks slant water and
+  room RH, r = 0.75 / 0.69, not outside RH, r = 0.36).
+- Payoff (alternate-week cross-fit, paired): outside RH -0.011
+  [-0.050, +0.026] m/s pooled, tau Cet -0.02 [-0.13, +0.12], sigma Dra
+  -0.15 [-0.27, -0.03]; room RH (2019-24 only) -0.11 [-0.20, -0.00],
+  probably one 2019 episode.
+
+Verdict: a real but small common-mode humidity term (more humid, lower RV;
+~1% of nightly variance), acting within about an hour on all telescopes
+alike. It is not tau Cet's excess. If it matters for G-CLEF it argues for
+humidity control around the fibre exit and camera.
+
+## 2026-11-28: Chunk-by-chunk analysis (testbed branch chunks, 6a5762c)
+
+A chunk is one telescope trace x one order (4 x 23 = 92), fixed in the
+observer frame; its RV is the residual of the chain's level-1 joint fit
+relative to the exposure RV (so it sees only chunk-specific error, not the
+part common to all chunks). Base chain reproduces structure's series
+exactly. CIs: 7-day night-block bootstrap; selections cross-fitted.
+
+- **Chunk-specific error is a small part of the excess.** Errors
+  independent across chunks add 0.30 [0.14, 0.35] (m/s)^2 for tau Cet
+  against a chain excess^2 of 3.24 (9%, at most ~0.55 m/s in quadrature);
+  1-5% for the other stars. That caps any mask.
+- **It is real and shared at the order (wavelength) level.** Every star
+  rejects equal chunks (p <= 0.023); split-half rho 0.3-0.65. Orders 17-20
+  (Na D, water band) are worst for every star (order 19: 10-29 m/s chunk
+  excess). Badness agrees between tau Cet and each solar-type star
+  (Spearman +0.29..+0.48 against a ceiling of 0.57-0.75); shuffling traces
+  within an order keeps it, so it is wavelength, not detector or fibre.
+  HD 122064 (K4V) agrees with no one.
+- **Chromatic slope in every star:** nightly RV-vs-wavelength slope excess
+  4.9 [2.6, 6.1] m/s per 1000 A for tau Cet, 3.3-6.1 for the others.
+- **BERV structure is strong, repeatable and wavelength-located** for
+  tau Cet (cross-season Z +34.6; null 95% [-4.8, 5.7]; 75 of 92 chunks at
+  q < 0.1) and sigma Dra (+19.4); weak elsewhere. Curves agree across the
+  four traces of an order (0.47) and not across orders of one trace
+  (-0.03). It does not transfer between stars, and on the same night
+  chunk residuals of different stars are uncorrelated. Feature map:
+  peaks are not enriched on telluric lines; features that persist under
+  both templates include a shallow telluric line at 5077.24 A
+  (T = 0.983, just above the 0.98 mask) and the window edges of orders
+  19, 20 and 23, where stellar lines cross the fixed window.
+- **No out-of-sample payoff** (tau Cet, season split): weight by chunk
+  excess +0.00 [-0.08, +0.12]; mask 9 worst +0.14 [-0.04, +0.32];
+  spline-correct 9 worst BERV chunks -0.06 [-0.23, +0.14]; mask 9 worst
+  BERV chunks +0.04 [-0.11, +0.22]. Transfers between stars null both
+  ways. In-sample greedy dropping of 20 chunks gives 1.80 -> 1.15
+  (-0.65 [-1.01, -0.27]) but +0.09 [-0.23, +0.48] held out: the size of
+  the overfitting trap.
+- **NEID template (dsst_cs vs neid_cs):** chain excess 1.79 -> 1.76;
+  chunk-specific variance falls ~40% (0.27 -> 0.16) and the chromatic
+  slope 5.0 -> 3.1, but the bad chunks stay (per-chunk excess rho 0.88,
+  BERV strength rho 0.87, at the reliability ceiling) and ~88% of the
+  repeatable BERV structure survives (Z 32.8 -> 28.8). The
+  template-dependent part is ~16% of the BERV-curve variance.
+
+Verdict: the bad chunks are fixed in wavelength and common to the G/K
+dwarfs, not tau Cet's DSST template; the BERV structure is mostly
+template-independent. But chunk-specific error is only ~9% of tau Cet's
+excess, so masks and weights cannot recover it; the rest is common to all
+chunks (possibly chromatic). The 5077 A line was already inside the 0.995
+mask test (structure entry: +0.12, no gain).
+
+## 2026-11-28: NRES rescue, first pass (branch nres, 9b31c79)
+
+LCO's NRES (R ~ 53,000, simultaneous ThAr fibre, 1-m telescopes at four
+sites) stopped operating on 2026-08-01; it is specfast's third instrument,
+an archival test bed for the no-gas-cell calibration path. Scoping found
+that the public BANZAI-NRES pipeline never uses the simultaneous ThAr
+fibre (each frame takes the nearest afternoon arc's wavelengths), fits each
+arc from scratch as one unweighted 2-D polynomial per fibre, uses a
+logg 5.5 PHOENIX template for every dwarf (sometimes misclassified),
+uses 21 of 67 orders, and takes each order's CCF maximum without a peak
+fit. Its quoted errors do not describe the night-to-night term.
+
+**E0, cleaned archive RVs** (tau Cet, sigma Dra, HD 26965, 2020-2025; 157
+spectra; flags fixed in advance: wrong template 6, S/N < 30 8, stale arc
+> 3 d 35, calibration failure 24; 96 clean on 51 star-nights; zero-points
+per site and science fibre; 7-day block bootstrap):
+night-to-night 29.1 [19.1, 35.3] m/s (CPT 18, ELP 34, LSC 24, TLV 37);
+within-night 12.2 [8.5, 15.2]; fibre 0 - fibre 2: CPT -51, ELP +156,
+LSC -182 m/s.
+
+**E1 + E2 pilot** (tau Cet, LSC 2022, 10 exposures on 5 nights, both
+fibres; RVs from the template module in infer mode, wavelengths fixed per
+variant). E1: static reference line positions, a low-order per-arc shift
+shared by all lit fibres, one dispersion law m*lambda = P(x, m) on the
+ThAr fibre and a static offset map per science fibre (0.059 px per line
+arc to arc, 1.5-2 m/s per arc). E2: frame-to-frame drift from the ~900
+simultaneous ThAr lines (5-6 m/s per 143-s frame), relative to a static
+science-vs-arc offset per unit, era and fibre.
+
+| method | night-to-night | paired vs archive | within-night | fibre 0 - 2 |
+|---|---|---|---|---|
+| archive (BANZAI CCF) | 18.3 | | 10.3 | -153 |
+| specfast, BANZAI wavelengths | 14.3 | -4.0 [-5.9, -0.7] | 3.2 | -159 |
+| E1 | 13.7 | -4.7 [-15.2, +1.9] | 3.2 | -396 |
+| E1 + E2, drift averaged per night | 4.9 | -13.4 [-18.6, -1.0] | 3.2 | -395 |
+
+- Night-to-night: promising (18 -> 5 m/s, paired) but five nights at one
+  site; the network go/no-go waits for the full three-star run.
+- The fibre split grows, not vanishes, once both fibres are on one
+  ThAr-consistent scale: BANZAI's arc solutions are biased by +66 to +230
+  m/s depending on fibre and era, which partly cancelled a real ~-395 m/s
+  displacement of starlight relative to lamp light. In the pilot, fibre 0
+  and fibre 2 were used in different months, so fibre and era are
+  confounded; the two-fibre sites can separate them.
+- Re-extraction from raw was not needed for the pilot.
+
+**TESS inventory (partial, 2016-01..2020-10 only):** 27,975 public NRES
+science exposures, 6,494 matching 443 TOI hosts; 219 targets with >= 5
+nights, 59 with >= 10; 5,425 matched exposures have raw frames but no
+BANZAI product (mostly 2018-19). Counts are lower bounds.
+
+The archive rate-limited anonymous access mid-download; the full E0-E2
+run on all three stars and sites is scripted to resume.
+
+## 2026-11-28: NRES rescue, full run (3 stars, 4 sites)
+
+Same chain as the first pass, now on tau Cet, sigma Dra and HD 26965 at
+all four sites. Paired set: 60 E0-clean exposures on 31 star-nights
+present in every method. Zero-points per (site, science fibre), one mean
+per star (no era breaks), 7-day night-block bootstrap.
+
+| night-to-night rms, m/s | all | CPT | ELP | LSC | TLV |
+|---|---|---|---|---|---|
+| archive (BANZAI CCF), E0 | 32.3 | 8.3 | 36.6 | 22.6 | 37.4 |
+| specfast, BANZAI wavelengths | 19.9 | 12.3 | 32.5 | 9.5 | 16.3 |
+| E1 | 60.8 | 15.8 | 24.7 | 132.9 | 15.8 |
+| E1 + E2 | 22.5 | 12.1 | 13.0 | 11.4 | 30.6 |
+| nights / exposures | 31 / 60 | 4 / 6 | 7 / 13 | 6 / 12 | 14 / 29 |
+
+- **The pilot's 4.9 m/s does not generalise.** Network-wide, specfast
+  template matching on BANZAI's own wavelengths beats the archive (-12.4
+  [-21.1, -3.0] m/s paired); E1 + E2 does no better than that (-9.8
+  [-23.9, +4.7] vs the archive). No site reaches the 10 m/s go
+  criterion with confidence; per-site CIs are wide (4-14 nights).
+- **Within-night, E1 + E2 is good:** 0.9 m/s at CPT, 3.8 at LSC, 4.3 at
+  ELP (archive 3.3 / 8.8 / 4.7). The limit is night-to-night, i.e. the
+  wavelength solution from one night to the next, not photon noise or
+  the per-exposure drift.
+- **E1 alone is unstable** (LSC 133 m/s): the one-scale ThAr solution
+  fails on some nights without the simultaneous fibre.
+- **The fibre offset is real and stable, not an era artefact:** fibre 0 -
+  fibre 2 = -382 [-405, -370] m/s at LSC and +241 [+224, +253] at ELP
+  with E1 + E2, opposite signs at the two two-fibre sites, tighter than
+  with BANZAI wavelengths (-182, +170). It is a per-(site, fibre)
+  constant that a zero-point absorbs; it does not limit precision.
+- Era breaks were not fitted; the first pass found BANZAI's arc bias
+  changes by era, so a per-era zero-point is the next thing to try, as is
+  more stars (the TESS inventory gives 317 targets with >= 5 nights).
+
+TESS inventory, now complete (2016-01..2026-11, token-authenticated
+listing): 55,979 public NRES science exposures, 10,557 on 828 TESS
+targets (698 TOIs); 317 targets with >= 5 nights, 108 with >= 10, 31
+with >= 20. 5,380 matched exposures (mostly 2018-19) have raw frames but
+no BANZAI product. 149 targets are matched only by position (<= 5'),
+because the 2018-20 archive coordinates are often arcminutes off.
+
+## 2026-11-28: NEID-built template for tau Cet (testbed branch neidtemplate, 99cf2b9)
+
+Template: 48 public NEID L2 HR spectra of tau Cet (extsnr >= 280, one per
+night, BERV -27..+18 km/s), telluric-corrected and masked, shifted to rest,
+co-added, continuum from DSST on scales > 10 A only, deconvolved by the
+width fitted against DSST (relative sigma 0.896 km/s; NEID's nominal LSF
+is 1.14, so DSST looks under-deconvolved by ~0.7 km/s in quadrature),
+placed on DSST's frame and cell-averaged as in the chain. Co-add vs DSST
+0.76% rms (Mg b 2.4%); DSST has a ~0.2 km/s velocity tilt across the band
+against NEID's comb wavelengths (absorbed by per-order zero-points).
+
+Frozen v5 on x2-0.4, 352 exposures, 214 nights, paired 7-day block CIs:
+- **ML nightly excess: 1.79 -> 1.76 m/s, -0.03 [-0.22, +0.18].** No era
+  moves; point-sampled pair the same; dropping Na D changes nothing.
+- Lag <= 1.5 d covariance -0.19 [-0.42, +0.03]; BERV-matched and
+  cross-season covariances, BERV slope and cubic-in-BERV rms
+  (0.46 -> 0.37) all unchanged within CIs.
+- **The order split changes:** common/total excess variance rises
+  odd/even 0.41 -> 0.69 (+0.29 [+0.02, +0.70]) and blue/red 0.19 -> 0.63
+  (+0.44 [+0.01, +1.29]); each half's excess drops while the full excess
+  stays. DSST added order-specific errors that average out across orders;
+  what remains is closer to achromatic. This weakens the structure
+  entry's "tau Cet's excess is order-specific".
+- Per-trace fits: lower reduced chi2 on 96% of 19,558 traces (median
+  4.51 -> 3.92); Mg b order 11.3 -> 4.2 (a DSST defect).
+- **Residual stack** (persistent rms, 1e-3 of continuum, DSST / NEID):
+  observer frame 5.2 / 5.4; detector 3.6 / 3.6; stellar 3.6 / 2.5. The
+  observer-frame pattern is the same in all four telescopes (between-
+  telescope covariance equals within-telescope persistence) and is not on
+  the detector (the pixel-wavelength mapping moves 6 km/s per trace, yet
+  detector-frame persistence is lower). The template error is the stellar-
+  frame part and falls with NEID, mainly in orders 14-20. What remains
+  fixed in wavelength points to the iodine model/LSF or telluric residuals;
+  its RV impact is not established (residuals are orthogonal to the
+  velocity derivative).
+
+Verdict: the stellar template is not what limits tau Cet. NEID fits better
+and removes the template's order-specific errors, but the excess is
+unchanged at ~1.8 m/s, now closer to achromatic. Together with the chunk
+analysis, the remaining excess is common across orders and telescopes.
+
+## 2026-11-28: Stable-line atlas from NEID solar data (specfast branch lineatlas)
+
+Question: are some solar absorption lines individually stable (in both
+NEID eras and at low and high activity), and does restricting to or
+weighting by them lower RV scatter on the Sun and on tau Ceti?
+
+**Literature first.** Line selection in Sun-like stars typically buys a
+factor ~1.5-2 in rms on HARPS alpha Cen B (Dumusque 2018; Cretignier et
+al. 2020: uncorrelated lines 0.89 vs ~2.1 m/s; Siegel et al. 2022: 2.67 ->
+1.29 m/s) and 44% on the NEID Sun with an aggressive scatter-minimising
+selection of 24 of 3830 line/order pairs (Pandey et al. 2026, FLARES,
+2.01 -> 1.12 m/s). Activity sensitivity scales inversely with line depth
+and with formation temperature (Cretignier 2020; Al Moulla et al. 2022,
+2024). Only FLARES publishes a per-line solar table (Zenodo
+10.5281/zenodo.20937741, CC BY 4.0); the Geneva and Siegel line tags are
+not public. ESPRESSO masks ship with the ESO pipeline; the NEID DRP masks
+are not publicly hosted.
+
+**Data.** 120 new NEID solar days, 2021-01 to 2026-11 (two per month,
+chosen from archive metadata by frame count and span only; 10 frames
+spread over each day), plus the six 40-frame days of the earlier test,
+streamed into compact caches (orders m = 154-79). RV-blind cuts: comb
+wavelength calibration only (eight "ThAr-only" days sit ~30 m/s off in
+NEID's own CCFs as well), S/N >= 150, exposure-meter flux variability
+<= 0.27 (clear sky 0.245-0.255) and S/N >= 0.8 x the day's best (clouds),
+>= 4 good frames, and NEID's CCF velocities consistent within the day
+(robust sd <= 3 m/s; catches feed or instrument glitches such as
+2021-10-24 at +150 m/s, independently of any line choice). 767 frames on
+77 days remain (25 pre-fire, 52 post-fire). One template per NEID master
+wavelength file (pre-fire; post-fire 20201216, 20240902, 20260130 and
+20260920 / DRP v1.5.4), per-line zero points per template era plus a
+break at 2024-03-01.
+
+**Method.** `specfast.doppler.lbl`: median co-add template per order with
+per-frame continua; 17,331 line windows between the template's maxima;
+per-line velocity = projection of the residual on dT/dv (Bouchy 2001,
+Dumusque 2018, Artigau 2022). Clean lines: NEID telluric model < 1%
+anywhere in the window in every frame, measured in >= 90% of frames,
+FWHM >= 4 km/s, median per-frame error <= 100 m/s (8,370). Lines combine
+per frame with 5-sigma clipping. The robust combination matters: on tau
+Ceti a plain weighted mean of all lines gave 2.75 m/s nightly in a first run, because a
+few red-order lines (sky emission, tellurics) are off by tens of m/s.
+Per line: an unbiased day-to-day excess variance (mean of D^2 - E^2 over
+era-centred daily means), on pre-fire, post-fire, low- and high-sunspot
+days separately; within-day excess; slopes against the common daily RV
+(beta) and the sunspot number. "Universal" stable: excess below the
+clean-line median in all four subsets. Cross-fit: alternate days in each
+era form two halves; select on one, evaluate on the other, both ways;
+2000 day-bootstrap resamples, paired.
+
+**The LBL velocities.** Daily rms 2.11 m/s with all clean lines (NEID DRP
+CCF 2.94 on the same days); per exposure the LBL matched the CCF to
+0.25 m/s on three clean 2021 days (first test). Within eras the daily RV tracks the sunspot
+number (r = 0.48, 2.7 m/s per 100 SN; 2.11 -> 1.85 m/s after regression).
+
+**Per-line statistics.**
+- Per-line excess is large and repeatable. The median clean line
+  scatters 11 m/s day to day beyond photon noise; 44% have an excess
+  above 3 sigma, 22% are consistent with zero. Spearman of per-line excess
+  between disjoint day halves 0.78, pre- vs post-fire 0.63, low vs high
+  activity 0.76. Universal sets chosen on the two halves share 2,092 lines
+  against 869 by chance. **So some lines are "universally" more stable.**
+- What predicts stability: depth above all (photon-weighted mean excess
+  1475 (m/s)^2 at depth 0.03-0.1, 404 at 0.1-0.2, 143 at 0.2-0.4, 57 at
+  0.4-0.6, 38 above 0.6), then width (broader is better) and blending; it
+  is higher at 4500-5500 A, rises weakly with excitation potential
+  (Spearman +0.13) and does not depend on the Lande factor (atomic data
+  from VALD via FLARES, 2,950 matched lines).
+- Per-line activity response is not measurable line by line here: beta
+  and the sunspot slope are not repeatable between halves (Spearman 0.13,
+  0.10). Binned by depth, shallow lines follow the common daily RV less
+  (beta 0.62 at depth < 0.1, 0.81 at 0.1-0.2, ~0.9 deeper).
+- The universal set (all days) is 3,065 of 8,370 clean lines (37%) but
+  carries 81% of the photon weight: the unstable lines are mostly the
+  shallow ones that photon weighting already down-weights.
+
+**Payoff (m/s, 95% CIs).**
+
+| | Sun, daily rms (cross-fit, 77 days) | diff vs all | tau Cet, nightly rms (25 nights) | diff vs all |
+|---|---|---|---|---|
+| all clean lines | 2.01 [1.61, 2.38] | | 0.647 [0.45, 0.81] | |
+| universal stable set | 1.96 | -0.05 [-0.15, +0.05] | 0.605 | -0.04 [-0.10, +0.04] |
+| lowest-excess 50% | 1.98 | -0.04 [-0.11, +0.03] | 0.610 | -0.04 [-0.10, +0.04] |
+| lowest-|beta| 50% | 1.99 | -0.02 [-0.08, +0.05] | 0.621 | -0.03 [-0.07, +0.03] |
+| excess-variance weights | 1.99 | -0.022 [-0.042, -0.005] | 0.662 | +0.01 [-0.00, +0.04] |
+| FLARES top 24 (40 windows) | 2.21 (all days) | +0.10 [-0.24, +0.51] | 0.965 | +0.32 [+0.04, +0.58] |
+| FLARES top 10% (467) | 1.97 (all days) | -0.14 [-0.26, -0.03] | 0.679 | +0.03 [-0.10, +0.17] |
+| NEID DRP CCF | 2.94 | | 0.717 | |
+
+tau Ceti uses the solar selection from all solar days (no tau data in the
+choice). The FLARES rows on the Sun are not out of sample: FLARES was
+selected on 2021-2025 NEID solar data that overlap these days.
+
+- **The stable subset buys 2-7% at most, not significant on either star.**
+  Per-line excess is mostly independent between lines, so it averages
+  down over thousands of lines (~0.1 m/s), while the 2 m/s daily scatter
+  is common to all lines and about half of it tracks solar activity. A
+  selection only helps if lines differ in their response to the common
+  term, and that response cannot be measured line by line at this S/N.
+- Published lists do not transfer cleanly: FLARES's 24 lines are
+  photon-limited on tau Ceti and not better on the independent part of
+  the solar data; its top 10% helps on the Sun (partly in sample) and not
+  on tau Ceti.
+
+**MINERVA.** Every line in 500-620 nm carries its MINERVA order (tau Cet
+frame). Per order, the share of stable-line information against tau Cet's
+chunk-specific excess (chunk-by-chunk entry): Spearman +0.36 (p 0.09; a
+benefit would be negative), stable fraction +0.24 (p 0.27). Stable lines
+do not explain MINERVA's bad chunks, consistent with that entry's finding
+that chunk-specific error is ~9% of tau Cet's excess.
+
+Verdict: individually stable solar lines exist and are the same in both
+eras and at both activity levels, but restricting or weighting to them
+does not lower the daily or nightly RV scatter measurably; the remaining
+stellar term is common to all lines. For NEID, NRES and G-CLEF the useful
+products are the line windows and the robust LBL combination (0.65 m/s
+nightly on tau Ceti vs 0.72 for the DRP CCF), not a stable-line mask.
+
+Atlas: `data/neid_solar_line_atlas.csv` (10,265 rows: clean lines and
+resolved telluric-flagged lines). Columns: NEID order m; rest vacuum
+wavelength in the solar template frame and window edges (A); depth; FWHM
+(km/s); blend (1 - lower flanking maximum / continuum); `tell_max` (max
+NEID telluric absorption in the window over all solar frames); `clean`;
+median per-frame error (m/s); day-to-day excess variance ((m/s)^2,
+unbiased, can be negative) on pre-fire, post-fire, low- and high-activity
+days and all days, with its standard error; within-day excess variance;
+`beta` (slope vs the common daily RV) and the slope vs sunspot number
+(m/s per 100), with errors; excitation energy, log gf and Lande factor
+where a FLARES line matches within 1 km/s (VALD via Pandey et al. 2026,
+CC BY 4.0); MINERVA order (1-23, -1 outside); `stable` (universal set on
+all days); `flares_top24`. Species identifications are not included.
+Code: `scripts/neid_lbl_cache.py`, `scripts/neid_lbl.py`,
+`scripts/neid_lineatlas.py`; ledger rows `la_*`.
+
+## 2026-11-28: Weak lines and collective bias (specfast branch weaklines)
+
+Question (PI): lines that are individually too noisy, or too weak to see in
+one frame, could still shift together and bias the velocity in a
+time-variable way. Addenda (PI, same day, before results): test it through
+theory, i.e. variable blending (a blend component changing depth moves the
+centroid by ~ w d s) and a temperature nuisance parameter
+(v_line = v_common + a_line dT [+ b_line B]); rule out an instrumental
+origin of the atlas's per-line excess first (coordinator: the relative
+excess rises to the red with a step near 4500 A); and say what all of it
+predicts for tau Ceti with KiwiSpec. Tests and decision rules were
+pre-registered in `studies/weaklines/README.md` (39a2fdd; instrumental
+addendum 64316d7) before any statistic was computed.
+
+**Literature.** LBL activity response against line depth and formation
+height: Dumusque 2018; Cretignier et al. 2020; Al Moulla et al. 2022, 2024;
+Siegel et al. 2022. Solar convective blueshift against depth ("third
+signature"): Reiners et al. 2016 (IAG atlas; about -500 m/s for lines
+shallower than ~0.3, rising toward zero for the deepest); Liebing et al.
+2021 for other stars. Disk-averaged temperature from the template's
+temperature derivative ("dTemp"): Artigau et al. 2024 (AJ 168), built on the
+LBL framework of Artigau et al. 2022. Nothing below is a new estimator
+except the group N test and the window-level depth leakage kappa.
+
+**Data and method.** The atlas's 767 NEID solar frames on 77 days, its
+templates, cuts and per-era zero points (8,370 clean lines, identical to
+the atlas). The 2021 reference coadd searched down to depth 0.002 gives
+60,219 windows; those with depth >= 0.03 are exactly the atlas's 17,331.
+New per-line measurements (`lbl.line_velocities(depth=True)`): each
+window's fractional depth change per frame, the joint (velocity, depth)
+velocity, and kappa, the velocity a pure depth change of the window leaks
+into its LBL velocity. Group test: per frame, the robust mean velocity of a
+bin of lines and of the other clean lines; daily means; ML excess of the
+difference beyond photon noise (day and 7-day block bootstraps). The "N
+test" fits the excess variance of random subsets of the bin as
+c^2 + s^2/N: c does not average down (coherent), s is the independent
+per-line part. Null: line-to-bin assignment shuffled. Code:
+`scripts/neid_weaklines.py`, `scripts/weaklines_sim.py`,
+`scripts/neid_cah_index.py`.
+
+**I. The per-line excess is mostly instrumental and line-local.**
+- The step is an order boundary: the relative day-to-day excess is
+  0.07-0.16 in every order bluer than m = 134 (<= 4575 A) and 0.35-0.9 in
+  orders 133-121 (4607-5070 A), ~0.25-0.3 in 120-104 and 0.3-1.6 redder.
+  The within-day relative excess has no step there (0.11 vs 0.13 either
+  side) but rises smoothly to the red (0.07 at 4000 A, ~2 at 7700 A).
+- So there are two terms: within-day scatter above photon noise that grows
+  to the red (a photon-error model or an unmodelled within-day term such as
+  weak tellurics or sky; not stellar day-to-day variability), and a
+  day-to-day term that starts at one order and is strongest in orders
+  133-121. The cached data carry no calibration-source map; a start at one
+  order points at the daily wavelength calibration, not the Sun.
+- It is not order-wide: removing each order's daily offset (relative to all
+  lines) takes out 5% of the photon-weighted per-line excess variance (2%
+  of the median), quarter-order segments 18% (14%). Most of the excess is
+  line-local, independent between lines, which is why it averages down and
+  does not reach the daily RV.
+- Orders 121-133 do carry order-coherent daily offsets of ~3.3 m/s (median
+  per-order ML excess; 0.6-0.8 m/s elsewhere in the blue and green, 1.9 in
+  the red), coherent within the order in the N test (order 126:
+  c^2 = 11 [1, 31] (m/s)^2) and uncorrelated with activity. Being relative
+  to all lines, removing them leaves the daily RV unchanged (2.18 -> 2.16
+  m/s).
+- Pre-registered decision (detrend if order offsets carry > 50%): not met.
+  The stellar tests ran on raw and on order-detrended residuals; none of
+  their conclusions changes.
+
+**1. Coherent groups.** Depth bins: the bin's daily RV minus that of the other
+clean lines; ML excess beyond photon noise with day-bootstrap 95% CIs (7-day
+blocks give the same); shuffle null = random bins of the same size (100
+for depth, 25 for the other properties; the pre-registration said 200, cut
+for run time).
+
+| depth | lines | photon weight | excess (m/s) | shuffle 95th pct | coherent c^2 ((m/s)^2) | r with sunspots |
+|---|---|---|---|---|---|---|
+| 0.03-0.06 | 412 | 0.2% | 3.77 [2.64, 5.00] | 0.67 | 5.0 [-3.1, 17.4] | -0.06 |
+| 0.06-0.1 | 736 | 0.5% | 3.16 [1.05, 5.21] | 0.46 | 7.8 [-1.6, 24.6] | -0.31 |
+| 0.1-0.2 | 1365 | 2.5% | 2.34 [0.62, 3.88] | 0.35 | 5.3 [-0.0, 15.3] | -0.29 |
+| 0.2-0.4 | 1973 | 12.7% | 0.65 [0.40, 0.85] | 0.33 | 0.37 [0.15, 0.64] | -0.04 |
+| 0.4-0.6 | 1740 | 27.9% | 0.42 [0.30, 0.52] | 0.30 | 0.14 [0.05, 0.23] | +0.35 [+0.12, +0.56] |
+| >= 0.6 | 2144 | 56.2% | 0.60 [0.39, 0.79] | 0.30 | 0.35 [0.14, 0.60] | -0.02 |
+
+- Every depth bin beats all 100 shuffles (p = 0.01, the smallest 100
+  shuffles can give; the pre-registered p < 0.0017 could not be reached
+  with 100 shuffles, a design slip). The weak bins exceed the null 5-10x:
+  lines shallower than 0.2 move day to day relative to the rest by
+  2-4 m/s.
+- Coherent or independent? The N test puts most of the weak-bin excess in
+  the coherent term (c ~ 2.2-2.8 m/s), but with per-line noise of
+  20-60 m/s its 95% intervals include zero for depth < 0.2. For depth
+  >= 0.2 the coherent part is significant and small (c = 0.4-0.6 m/s).
+- Not activity: the weak-bin differences do not track the sunspot number
+  (r -0.06 to -0.31, all CIs include zero), CaHK (-0.15 to -0.34), the
+  common RV or S/N. The only activity-correlated bin is depth 0.4-0.6
+  (sunspots +0.35, CaHK +0.47), in line with the depth dependence of the
+  activity response (Cretignier et al. 2020). Order detrending changes
+  nothing (weak bins 3.41, 2.96, 2.18 m/s).
+- Weight decides: lines shallower than 0.2 carry 3.2% of the photon
+  weight, so even fully coherent they move the all-line daily RV by
+  0.006 + 0.017 + 0.058 = 0.08 m/s.
+- Error quintiles say the same: the best-measured fifth (78% of the
+  weight) and the rest differ by 1.3 m/s [0.6, 2.0] day to day (c^2 = 1.8
+  [0.4, 4.0]); the worst fifths by 2.4-3.5 m/s.
+- Excitation potential, Lande g and blend bins: differences of 0.2-0.7 m/s,
+  at the shuffle null (p 0.04-0.8), coherent parts consistent with zero
+  except blend 0.15-0.4 (c^2 = 0.12 [0.04, 0.26]). Telluric proximity:
+  lines with 0-1% telluric absorption differ by 0.5-0.6 m/s (like the clean
+  bins), 1-5% by 1.2 m/s, > 5% by 265 m/s (those lines are in no RV here;
+  their shuffle null is not meaningful because its pool contains them).
+- Pre-registered decision (depth < 0.1: lower limit of c > 0 and shuffle
+  p < 0.0017): not met as written. The weak-line differential is real; its
+  coherence is not established at 95%; its weight bounds its effect on
+  NEID's RV to <= 0.08 m/s.
+
+**2. Microlines from the deep coadds.** The era coadds reach ~5e-4 per
+pixel (median over orders, from the difference of two independent era
+coadds), so a 0.5%-deep line is detected at S/N ~30. 5,157 windows with
+depth 0.002-0.03 in the reference coadd are resolved, telluric-free and
+measured in >= 90% of frames; 5,151 are also found, with depth within a
+factor 2, in an independent era coadd (2024 or 2026), so they are real
+(median depth 0.0125, 10-90% 0.005-0.026). 1,312 are below 3 sigma in one
+frame. As a group they move day to day against the clean lines by
+14.3 m/s [12.2, 16.0] (ML excess; 7-day blocks [12.1, 16.1]), nearly all
+coherent (c = 14.4 m/s, c^2 [153, 266]); the sub-threshold set by
+28 m/s [23, 32] (c = 25). Neither tracks the sunspot number (r = 0.03
+[-0.17, +0.27]), CaHK (-0.11), the common RV (-0.02) or S/N (-0.02). A
+14 m/s shift of a 1%-deep, 8 km/s-wide line is a flux asymmetry of ~2e-5 of
+the continuum, so these velocities are as sensitive to normalisation and
+scattered light as to the star. Their photon weight is 0.1% of all
+features: they move an all-feature daily RV by 0.016 m/s, and adding them
+to the clean lines leaves the daily rms at 2.18 m/s. Decision rule
+(contribution > 0.1 m/s): not met.
+
+**A. Variable blending.**
+- Line depths respond to activity: the per-line slope of depth against
+  sunspot number is repeatable between day halves (Spearman 0.26); lines
+  get shallower with activity (median -0.07% per 100 SN).
+- Leakage of a depth change into velocity (kappa): median |kappa| 43 m/s per
+  unit fractional depth change, 90th percentile 1.5 km/s (blends). For a
+  uniform deepening of a window kappa depends only on the heights of the
+  window edges (sum h dT/dv is a boundary term), so it captures a
+  neighbour's wing, not every blend geometry.
+- Prediction vs measurement: regressing the measured per-line velocity
+  slopes against sunspots on kappa x (depth slope) gives 0.92 [0.78, 1.06]:
+  the predicted leakage is there with the right size and sign, but it is 5%
+  of the excess variance of the slopes (0.35 of 7.0 (m/s per 100 SN)^2)
+  and 0.4% of the photon-weighted per-line excess variance. Summed over
+  lines it moves the daily RV by 0.012 m/s rms. The w d s scale agrees:
+  median daily depth change 0.23%, median blend 0.045, s = 3 km/s give
+  0.3 m/s per line and ~0.008 m/s after sqrt(N).
+- The joint (velocity, depth) fit removes it: daily rms 2.1793 -> 2.1758
+  m/s, -0.0035 [-0.0071, -0.0000]; relative excess per depth bin falls by
+  3-8%.
+- Ca II H (3969.6 A, cached order 154; K is outside the cached orders): the
+  core index tracks NEID's CaIIHK at r = 0.96 and the sunspot number at
+  0.58. The flux-weighted core centroid (+/- 0.6 A) moves by 6.3 [-3.8,
+  +18] km/s per unit core index (r = 0.12), not detected: the 95% upper
+  limit is ~23 m/s rms for the Sun's day-to-day activity, against a per-day
+  centroid precision of ~66 m/s. The centroid does not follow the H2V/H2R
+  asymmetry either (r = -0.17). Whatever the emission core and its
+  H-epsilon neighbour (1.6 A away) do to the shape, it is not a measurable
+  shift at this S/N, and Ca H carries no RV weight here.
+
+**B. Temperature nuisance parameter.**
+- Theory coefficients from PHOENIX-ACES (5700/5800/5900 K, log g 4.5,
+  [Fe/H] 0; broadened 2.5 km/s, the best match to the coadd): each window's
+  depth response per K and velocity leakage a_T per K (the coadd times
+  d ln F/dT, projected on the window's dT/dv). a_T scatters (median |a_T|
+  0.34 m/s per K) but averages to -0.018 m/s per K over the
+  photon-weighted clean lines: the sqrt(N) cancellation the PI expected.
+- The depth route works: per day, the clean lines' depth changes regressed
+  on PHOENIX's depth response give a PHOENIX-equivalent dT of 0.71 K rms
+  (median error 0.04 K; ML excess 0.71 K) that tracks NEID's CaIIHK at
+  r = 0.92, the sunspot number at 0.62 and the daily RV at 0.68. Its own
+  velocity leakage (a_T x dT) is 0.013 m/s rms.
+- As an activity regressor (slope fitted on one day half, applied to the
+  other) it lowers the daily RV rms 2.18 -> 1.62 m/s (-0.56 [-0.90,
+  -0.22]), as well as NEID's CaIIHK index (1.66; -0.52 [-0.83, -0.21]) and
+  better than the sunspot number (1.93; -0.25 [-0.48, -0.00]). It comes
+  from the same spectra and lines as the RV and needs no separate activity
+  channel.
+- The nuisance fit as specified (v_line = v_c + a_line x(day), a_line from
+  theory, x free per day, v_c the corrected RV) does not help:
+  convective-blueshift pattern -0.04 [-0.30, +0.22] m/s; PHOENIX a_T 0.000
+  [-0.002, +0.001]; both -0.04 [-0.30, +0.22]; cross-fit (variant chosen on
+  the other day half) +0.06 [-0.09, +0.28]. With a Lande-g term (2,428
+  matched lines) it is worse, +0.25 [+0.08, +0.42]. Pre-registered decision:
+  no. The convective pattern is the line-core velocity against PHOENIX (1D,
+  no convective shifts): -950 to -1010 m/s at depth 0.07-0.45, rising to
+  -635 m/s at 0.85, the third-signature shape (the zero point carries
+  PHOENIX's line-list offset; a_line is referenced to the deepest lines).
+  FLARES's tabulated wavelengths cannot serve: they sit 10 m/s from our
+  template centres with 110 m/s scatter, i.e. they are measured positions,
+  not laboratory ones.
+- Why the per-line nuisance fails while the dT regression works: activity
+  moves strong and weak lines nearly alike (simulated RV response to the
+  convective pattern: 231 m/s per unit suppression at KiwiSpec, 222 at NEID,
+  for tau Ceti, against a ~370 m/s spread across depths), so separating it
+  line by line means extrapolating to the deepest lines, which amplifies
+  noise; regressing on a precise external-like index does not.
+
+**C and 3. Simulation: what weak lines can do to MINERVA.** specfast
+forward model (`weaklines_sim.py`). Truth: the NEID coadd of the star
+(tau Ceti's own NEID template from 129 frames with its own windows; and
+the Sun). KiwiSpec: Gaussian LSF bringing it to R ~ 80,000, 1.3 km/s
+pixels, 128-pixel chunks, iodine cell (legacy 0.1 nm atlas), per-chunk
+velocity, quadratic wavelength, linear continuum and iodine strength
+fitted; 365 chunks over 5000-6200 A; photon weights at S/N 150 per pixel
+(1.5 m/s per exposure). NEID: no cell, known wavelengths, 0.6 km/s pixels.
+Biases are linearised in the mismatch and agree with full non-linear fits
+on six chunks to <= 10% (e.g. 15.7 vs 14.4, -6.49 vs -6.57, 20.18 vs
+20.18 m/s). BERV -28..+28 km/s; tau Ceti numbers, the Sun in brackets
+where it differs.
+
+| scenario | KiwiSpec | NEID |
+|---|---|---|
+| RV response to a 1 m/s shift of lines of depth < 0.03 / 0.03-0.06 / 0.06-0.1 / 0.1-0.2 | 0.0015 / 0.0036 / 0.0092 / 0.041 | 0.0012 / 0.0028 / 0.0070 / 0.031 |
+| same, depth 0.2-0.4 / 0.4-0.6 / >= 0.6 | 0.124 / 0.233 / 0.571 | 0.104 / 0.225 / 0.608 |
+| template lacks lines shallower than 0.01 / 0.02 / 0.03 / 0.05 (rms over BERV) | 0.05 / 0.10 / 0.21 / 0.29 | 0.01 / 0.03 / 0.05 / 0.14 |
+| template white noise, S/N 300 per NEID pixel (rms over BERV) | 0.16 | 0.11 |
+| temperature leakage, per K (Sun) | -0.013 | -0.013 |
+| convective-pattern suppression, per unit | 231 [247] | 222 [237] |
+| unmodelled tellurics (NEID model, PWV 10.7 mm), masked at 1% / 2% / unmasked (rms over BERV) | 0.23 / 0.42 / 0.95 | 0.19 / 0.23 / 0.51 |
+
+- KiwiSpec leans on weak lines ~30% more than NEID (lower resolution
+  blends them into stronger features), but lines shallower than 0.1 carry
+  only 1.4% of its velocity information (NEID 1.1%), depth < 0.2 5.5%.
+- Measured solar weak-line differentials times the KiwiSpec
+  responses: 3.77 x 0.0036 + 3.16 x 0.0092 + 2.34 x 0.041 + 14.3 x 0.0015
+  (microlines) = 0.16 m/s if all were coherent and of one sign (NEID 0.12).
+  If the term is stellar it scales with activity (tau Ceti ~6x lower,
+  ~0.03 m/s); if it is NEID-specific it does not transfer at all.
+- Missing weak lines in the template move with BERV: 0.05-0.10 m/s if the
+  template lacks lines below 1-2% (about DSST's 0.76% rms disagreement
+  with the NEID coadd), 0.2 m/s below 3%, plus 0.16 m/s from template noise
+  at S/N 300. This agrees with the NEID-template swap on real data
+  (FINDINGS "NEID-built template", -0.03 [-0.22, +0.18] m/s).
+- Unmodelled weak tellurics fixed in the observer frame are the largest
+  weak-line-type term: 0.2-0.4 m/s rms over BERV at 10.7 mm of water with a
+  1-2% mask, plus a 0.25 m/s offset that scales with water; with night-to-
+  night water variations of ~50% this is ~0.3-0.5 m/s night to night at
+  10.7 mm and about half that at 5-6 mm. It is BERV- and water-dependent,
+  hence testable on MINERVA residuals with a calibrated PWV.
+
+**tau Ceti.** NEID's CaIIHK index varies 0.00031 rms night to night for
+tau Ceti (25 nights, season-centred) against 0.0020 day to day for the Sun
+(77 days, era-centred): tau Ceti's activity signal is ~6x smaller. Scaled
+by that: variable-blending leakage ~0.002 m/s, temperature leakage
+~0.0015 m/s (dT ~0.1 K), and the activity RV term ~0.2 m/s (the Sun's
+activity-correlated 1.5 m/s / 6), which moves KiwiSpec and NEID alike (4%
+apart) and is inside NEID's 0.65 m/s nightly tau Ceti scatter. (Our own Ca
+II H core index gives a similar rms for both stars, 0.0011 vs 0.0013; for
+tau Ceti it is dominated by noise or normalisation at 3970 A, so the
+DRP index is used.) Measured directly on the same NEID tau Ceti data
+(129 frames, 25 nights, `neid_weaklines_tau.py`, solar PHOENIX
+coefficients): dT 0.10 K rms (ML excess 0.09 K, error 0.06 K), r with
+CaIIHK 0.75 but r with the nightly RV 0.00; leakage 0.003 m/s; regressing
+the nightly RV on dT does not help (0.645 -> 0.658 m/s). tau Ceti's
+0.64 m/s nightly NEID scatter is not temperature- or activity-like.
+
+**Verdict.** No: collective weak-line bias is real in the data but cannot be a
+material part of MINERVA's 1.5-1.8 m/s. On the Sun, lines shallower than
+0.2, and 5,151 microlines seen only in the deep coadds, move relative to
+the strong lines by 2-4 m/s (microlines 14 m/s) day to day, far beyond any
+shuffle. But the term is not tied to activity, and weak lines carry 1-5% of
+the velocity information at both NEID and KiwiSpec resolution, so it moves
+the RV by <= 0.08 m/s (NEID) and <= 0.16 m/s (KiwiSpec, simulated, all
+coherent), ~0.03 m/s scaled to tau Ceti. Theory says the same for tau
+Ceti: variable-blending leakage ~0.002 m/s, temperature leakage 0.003 m/s
+(dT measured at 0.10 K), and an activity term of ~0.2 m/s that every
+spectrograph shares. The weak-line-type terms that are MINERVA-specific
+come from the template and the atmosphere, not the star: weak lines
+missing from a DSST-like template (0.05-0.2 m/s, BERV-dependent;
+consistent with the real NEID-template swap) and unmodelled weak tellurics
+(0.2-0.5 m/s night to night, depending on water and on the mask). In
+quadrature these give <= ~0.5 m/s, at most ~10% of the excess variance.
+Most of the atlas's per-line excess is instrumental and line-local
+(calibration-like, starting at order 133). By-products worth keeping: a
+spectral dT index from the same spectra that decorrelates the solar daily
+RV as well as CaHK (2.18 -> 1.62 m/s), and the joint (velocity, depth)
+fit. Next: the telluric term is the one to test on MINERVA (residuals
+against calibrated, time-matched PWV times the simulated BERV pattern).
+
+Results: `work/results/weaklines/` (`full1`-`full3`:
+Test 1 by property; `full2`: I, 2, A, B; `sim/`: simulations; `run/`: LBL
+measurements). Ledger rows `wl_*`.
+
+## 2026-11-28: Surface-component mixture vs a single temperature shift (specfast branch spotmix)
+
+Question (PI): the Sun is not one temperature. Umbrae are ~3900-4500 K,
+penumbrae ~5000-5500 K, and plage and network are slightly hotter, with
+suppressed convective blueshift. Is the disk-integrated spectrum, modelled
+as a mixture of such components with daily covering fractions, a better
+activity-RV correction than the weak-line study's single depth-derived dT
+(2.18 -> 1.62 m/s, cross-fitted)? A single dT should fail where component
+spectra are non-linear in T, i.e. where molecular features appear only in
+umbrae. Tests and decision rules were pre-registered in
+`studies/spotmix/README.md` (6f58819) before any fit was run. Code:
+`scripts/neid_spotmix.py` (53a09cd).
+
+**Prior work.** Disk-resolved Sun-as-a-star studies find that the solar
+activity RV comes mostly from the suppression of convective blueshift in
+plage and network. The rotational spot term is small (Meunier et al. 2010;
+Haywood et al. 2016; Milbourne et al. 2019; Haywood et al. 2022).
+SDO/HMI-NEID comparisons find the same in the low-activity 2021 data
+(Ervin et al. 2022). Line-by-line activity responses depend on depth and
+formation temperature (Cretignier et al. 2020; Al Moulla et al. 2022,
+2024). A disk-averaged temperature from the template's temperature
+derivative is the "dTemp" of Artigau et al. 2024. Fitting PHOENIX
+components to the depth changes of individual lines, as done here, is a
+linearised filling-factor model in the spirit of these works. It is not a
+new estimator, and it uses no disk-resolved data.
+
+**Method.**
+- Data: the weak-line study's per-line measurements (767 frames, 77 days,
+  same cuts, era zero points and daily RV, 2.18 m/s rms).
+- Per day, the lines' fractional depth changes are fitted with a free
+  uniform depth offset plus sum_k df_k D_lk:
+  - df_k is the change of component k's disk fraction, relative to the
+    era mean;
+  - D_lk is the projection, on line l's depth basis, of template x c_k x
+    (S_k/S_q - 1), with S the broadened, continuum-normalised PHOENIX-ACES
+    spectra, S_q at 5800 K, and c_k the continuum ratio (0.20 at 5500 A
+    for 4300 K, 0.72 for 5400 K).
+- Components:
+  - U, umbra (4300 K);
+  - P, penumbra (5400 K);
+  - S, a two-temperature spot (U + P at a 1:4 area ratio);
+  - T, the weak-line study's dT basis (identical: r = 0.9999998);
+  - E, an empirical "activity spectrum": each line's depth slope against
+    NEID's CaIIHK, learnt on the training half only, because 1D models
+    cannot represent plage.
+- Each df_k series enters the daily RV through a constant effective
+  velocity, fitted on one day half and applied to the other (both ways,
+  pooled). The theory line-shape leakage is absorbed by that slope; it is
+  <= 0.011 m/s rms anyway.
+- Ridge priors are 10x the plausible daily range and do not bind.
+- Two depth-fit line sets:
+  - pre-registered main: resolved, telluric-free lines of any depth
+    (17,579, which includes weak and molecular features);
+  - clean atlas lines (8,370).
+- Validation: NOAA/SWPC daily Solar Region Summaries for every observing
+  day (median 470 MSH). From them come the projected, limb-darkened spot
+  disk fraction (4.9e-4 rms day to day, era-centred) and a predicted
+  rotational spot RV (contrast 0.32, differential rotation).
+
+**Identifiability.**
+- Daily fit errors: df_U 1.3e-4 of the disk, df_S 1.7e-4, dT 0.053 K.
+- The SRS areas imply umbral changes of only 1.0e-4 rms (umbra = 20% of
+  spot area), so an umbra is at best a 1-sigma-per-day signal.
+- The bases are not independent. Weighted cosines are S vs T -0.95, P vs
+  T -0.98, U vs T -0.61, and U vs P +0.72. To first order, a penumbra or
+  spot is a negative temperature shift.
+
+**Cross-fitted daily RV rms (m/s, 77 days).** "vs dT" is the paired
+difference against the dT row in the same line set, with a 95%
+day-bootstrap CI. The 7-day block bootstrap gives the same intervals to
++/-0.02.
+
+| model | rms, main set | vs dT | rms, clean set | vs dT |
+|---|---|---|---|---|
+| none | 2.179 | +0.45 [+0.13, +0.76] | 2.179 | +0.53 [+0.20, +0.86] |
+| CaHK | 1.658 | -0.07 [-0.22, +0.08] | 1.658 | +0.01 [-0.12, +0.13] |
+| sunspot number | 1.934 | +0.20 [-0.02, +0.43] | 1.934 | +0.28 [+0.05, +0.52] |
+| **dT (single)** | **1.731** | | **1.650** | |
+| E | 2.014 | +0.28 [+0.12, +0.44] | 1.802 | +0.15 [+0.02, +0.27] |
+| S (two-temperature spot) | 1.897 | +0.17 [+0.07, +0.25] | 1.715 | +0.07 [+0.01, +0.11] |
+| U | 2.110 | +0.38 [+0.16, +0.60] | 1.849 | +0.20 [+0.07, +0.33] |
+| S + E | 1.843 | +0.11 [+0.02, +0.19] | 1.679 | +0.03 [-0.03, +0.08] |
+| dT + U | 1.660 | -0.07 [-0.23, +0.11] | 1.661 | +0.01 [-0.13, +0.17] |
+| U + P + E | 1.655 | -0.08 [-0.23, +0.11] | 1.666 | +0.02 [-0.11, +0.16] |
+| best mixture, chosen on training half | 1.660 (dT+U both halves) | -0.07 [-0.24, +0.12] | 1.704 (S+E / dT+U) | +0.06 [-0.09, +0.22] |
+
+- **Pre-registered decision (best mixture vs dT, upper 95% limit < 0):
+  not met** in either line set. No single mixture meets it either.
+- Notes on the dT row and the main set:
+  - The clean-set dT row (1.650) uses the same basis as the weak-line
+    study's 1.62. The small gap comes from the line set (lines without a
+    finite umbral basis are dropped) and the robust weights. It was not
+    pursued.
+  - On the main set dT alone is worse (1.73), and adding U brings it back
+    to the clean-line dT (1.66). Over 20 random half-splits within eras,
+    dT + U beats main-set dT in 95% of splits (median -0.12 m/s). But
+    nothing beats clean-set dT. What U absorbs on the main set is the
+    weak features' noise, not umbrae (next paragraph).
+- Spot-only bases are worse than dT, and the empirical activity spectrum
+  is worse than the CaHK index it was learnt from. With 38 training days
+  per half, each line's CaHK slope is too noisy.
+
+**Validation: the fitted covering fractions are not spot filling
+factors.**
+- dT tracks the SRS projected spot fraction at r = 0.41 [0.23, 0.57] and
+  CaHK at 0.87.
+- The fitted spot fractions run the wrong way:
+  - S alone gives df_S of 1.9e-3 rms, 4x the SRS spot changes. It
+    correlates with the SRS spot fraction at -0.31 [-0.50, -0.11] and
+    with CaHK at -0.74, with a slope of -1.2 against the SRS fraction.
+    The fit uses the spot basis as an anti-temperature: the disk gets
+    hotter with activity, so the "spot" fraction goes negative.
+  - In dT + U, df_U has 1.4e-3 rms (10x its error, 15x the expected
+    umbral change) and r = 0.08 [-0.14, +0.28] with spot area.
+  - In U + P + E, df_U has r = 0.09 [-0.10, +0.29], and df_P is again
+    anti-correlated (-0.28).
+- Post hoc, umbra-only features: 712 features (182) whose umbral depth
+  response is >= 3 (>= 10) and > 5x their response to a 400 K shift
+  (molecular bands and low-excitation lines). Fitted alone, they give an
+  umbral fraction with 6.9e-3 (3.5e-3) rms, against 2.5e-4 noise and
+  1.0e-4 expected. Their r with spot area is 0.08 [-0.13, +0.31]; with
+  CaHK it is 0.24 [0.07, 0.40].
+  - Their scatter is the weak-feature systematics that the weak-line study
+    found (microlines moving 14 m/s against the strong lines, not tied to
+    activity; per-line excess mostly instrumental). That is 30-70x the
+    umbral signal. Correlations with S/N are <= 0.16.
+- Rotational spot RV from the SRS regions:
+  - predicted 0.14 m/s rms day to day, correlating with the daily RV at
+    r = 0.17 [-0.07, +0.40];
+  - subtracting it (no fit) moves the daily rms 2.18 -> 2.16 m/s (CI of
+    the change [-0.06, +0.01]);
+  - adding it to dT as a second regressor: 1.644 vs 1.731 m/s for main-set
+    dT, i.e. within the clean-set dT.
+  - Spots are a minor solar RV term here, as in the disk-resolved studies
+    cited above.
+
+**Transfer to other stars.**
+- On the Sun the activity signal in line depths is warming (plage and
+  network), and 1D PHOENIX captures it as well as anything: dT. The spot
+  component is ~1e-3 of the disk, ~2e-4 of the flux, and its specific
+  non-linear signature (molecular features) is 1e-4. That is below what
+  any line set reaches with NEID's systematics.
+- For spot-dominated stars (young or active K and M dwarfs; spot
+  fractions of several percent) that signature is 30-100x larger. It
+  would rise to or above this floor, and a cool component's
+  molecular-band depths would then constrain the spot fraction and
+  temperature directly. That is where a mixture should beat dT. It is
+  untested here.
+- For quiet, plage-dominated Sun-like stars, dT or CaHK is the right
+  regressor. For tau Ceti even that does not correlate with the RV
+  (weak-line study: dT 0.10 K, r = 0.00).
+- Unlike a solar stable-line list, the PHOENIX component bases are
+  physics. They can be computed for any template and Teff, so they
+  transfer. The empirical activity spectrum E does not: it has to be
+  learnt per star from that star's own activity index, and on the Sun even
+  77 days are too few to beat the index itself.
+
+**Limitations.**
+- The 1D LTE PHOENIX spectra carry no centre-to-limb or magnetic
+  broadening, and a sunspot umbra is not a 4300 K dwarf atmosphere. That
+  only matters if the umbral signal were detectable.
+- The SRS gives total spot area, not the umbra/penumbra split, and no
+  plage areas.
+- Two days per month do not support FF'-type rotational spot models.
+
+**Verdict.** No: on NEID solar data, covering fractions of surface
+components do not beat a single temperature shift. dT, CaHK, dT + U,
+U + P + E and the training-chosen mixture all land at 1.65-1.66 m/s
+daily, within +/-0.1 m/s of each other. The fitted "spot" fractions do
+not track independent spot areas; they are temperature in disguise.
+For NEID-solar methods work, the depth-derived dT from the clean lines
+remains the simplest activity regressor that comes from the spectra
+themselves.
+
+Results: `work/results/spotmix/full/` (results.json, series.npz). SRS
+inputs come from a public mirror of the NOAA/SWPC reports. Ledger rows
+`sm_*`.
+
+## 2026-11-28: Daytime sky through the frozen v5 chain (testbed branch daysky2)
+
+Question: with a near-perfect template (scattered sunlight against the
+solar FTS atlas), does the frozen v5 chain on x2-0.4 reach small scatter?
+If so, tau Cet's ~1.7 m/s excess would be its template.
+
+Setup: 4,418 iodine-in daytime frames on 192 days, allstars form B
+unchanged except the solar atlas template and a solar barycentric
+correction (barycorrpy, Sun target, predictive; equals the geometric
+Sun-observer velocity plus the constant gravitational redshift, which the
+offsets absorb). rms_max 0.15. A sparse level-1 solver, algebraically
+identical (1e-11 m/s), replaces the 15 GB dense one. Photon errors 1.1
+m/s per exposure, 0.23 m/s per day. CIs: 7-day block bootstrap.
+
+| series | days | day-to-day rms | within-day rms |
+|---|---|---|---|
+| frozen chain, unclipped | 194 | 51.3 [12.1, 87.4] | 12.7 |
+| after a 5-sigma robust clean (35 exp, 3 days; not part of the chain) | 190 | **10.6 [8.8, 12.4]** | **4.4 [3.9, 5.0]** |
+
+- **The daytime sky stays at ~10 m/s.** By era 10.2 / 9.9 / 7.6 m/s
+  (2016 / 2017 / 2018-19); all four telescopes agree (e.g. 8.1 / 8.1 /
+  6.3 / 8.6 in 2018-19). The extraction is irrelevant: original vs
+  x2-0.4 on the same 253 exposures, 10.75 vs 10.64, paired -0.10
+  [-0.33, +0.19].
+- **Charlie's New Year 27 m/s reproduced** (27.4 on 187 exposures, 26.96
+  exactly on the 185 shared with v1.0.0). It is almost all 2018-01-03
+  (day mean -721 m/s). The frozen chain gives 7.6 m/s that week on both
+  extractions.
+- **Charlie's daytime ramp survives:** +2.56 m/s/hr [+2.03, +3.10], 91% of
+  129 days positive; cold / warm / hot days +2.60 / +0.95 / +0.14 m/s/hr.
+  Not BERV-like: the within-day and across-day vshift slopes have
+  opposite signs. Pointing and airmass are untestable (99% of frames
+  point north at 45 deg).
+- **The Sun's error is achromatic, tau Cet's is not.** Odd/even-order
+  covariance fraction: Sun 0.91 [0.83, 0.98], tau Cet 0.37. The pattern of
+  bad (telescope, order) chunks does correlate with tau Cet's (Spearman
+  +0.48) and sigma Dra's (+0.38): a small shared observer-frame component.
+- **No shared nightly term with the stars:** Sun day means against the
+  quiet stars' nightly residual on the following night, r = +0.01
+  [-0.26, +0.25] (n = 84). At this scatter that excludes only a shared
+  term above ~3.5 m/s.
+
+Verdict: the daytime sky carries a sky-light-specific, achromatic,
+clock- and temperature-dependent ~10 m/s error that is absent from
+starlight. It swamps the perfect-template control, so this test neither
+confirms nor refutes tau Cet's template as the cause of its excess.
+Leading untested suspect: the B-star LSF map applied to diffuse sky
+light. Also untested: the IAG atlas, photon-weighted mid-times, and
+solar-disk weighting.
+
+Results: `work/results/daysky2/` (README.md, stats.out, tod.out,
+orders.out, common_*.out, repro/). Ledger rows `ds_*`.
+## 2026-11-28: Telluric matched filter (specfast branch tellmf, testbed branch tellmf)
+
+Question: do unmodelled weak tellurics account for part of tau Cet's
+~1.5 m/s unexplained night-to-night excess? Instead of another mask ladder,
+predict each exposure's telluric RV error and regress the residuals on it
+with one free amplitude A (A = 1 if the model is right). Pre-registered in
+`studies/tellmf/README.md` (8bd2cae), with one amendment made after a water
+QC and before A was computed (c6debb6).
+
+**Prediction.** Telluric basis from NEID's per-frame telluric models (1,126
+solar frames on 126 days): per pixel, tau = W tau_w + X tau_d. The DRP's
+water column reads as line of sight (the slant form fits with 45% lower
+residual than the zenith form; R^2 0.97). Each of the 23 production orders
+is fitted as one unit with the specfast KiwiSpec model: real pixel
+wavelengths minus production's 2 A trims, R ~ 80,000 fixed LSF, iodine,
+quadratic wavelength, 3-term continuum. Truth and template are tau Ceti's
+NEID coadd, and production's static mask (atlas T < 0.98) is applied. The
+per-order linearised biases agree with full non-linear fits to <= 2% (12%
+for one order-18 case at 10x absorption). They are added to the production
+per-trace velocities and the frozen v5 chain is rerun (level 1 with
+per-order offsets, joint era zero points with sigma Dra; the unperturbed
+rerun reproduces the allstars series exactly). The signature p is the
+chain output minus the unperturbed chain output. Linear: x1 against x0.1
+injections give r = 0.96 with equal rms. **Correction (2026-11-29,
+outside review):** the pre-registered x10 check failed (r = 0.60, max
+difference 1.4 m/s; `tellmf.out`) and was not reported here. The chain
+is non-linear at a few times p, where A ~ 3.7 puts the truth, so A is
+not a clean amplitude and "A x rms(p)" is not a clean contribution.
+The review also found that A depends on the iodine atlas (tau Cet: NIST
+3.3, I2_0.1 2.0, I2_0.1 dispersion-corrected 1.8, linear learned
+observer-frame pattern 0.5-0.8), and that a BERV-rank placebo null
+gives a scatter in A of ~1.2, so the detection is nearer 3 sigma. The
+telluric, atlas and learned-pattern results are largely the same ~1 m/s,
+not additive terms.
+- Photon-weighted, the prediction is 0.20 m/s rms per exposure (cf.
+  weaklines_sim, 0.23 at 10.7 mm). Through the chain it is 0.26 per
+  exposure and 0.25 m/s nightly. Per order it is large and mostly
+  cancels: rms 11 m/s in order 19, 7-8 in orders 18 and 20, and 2-7 in
+  orders 9-10 and 15-17. The dry component is negligible here (0.006 m/s).
+
+**Water.** SuomiNet GPS (public). The nearest stations are AZAM (19 km,
+0.96 km altitude) and P014 (39 km, 1.10 km); both are scaled to the site
+with a 2 km scale height, and SuomiNet ends in mid-2024. The match
+tolerance is +-30 min (bracketing interpolation; median offset 12 min).
+Exposures without GPS take the spectral column calibrated to GPS (r = 0.92
+on 186 common exposures). Sources: GPS 186 exposures, spectral column 146,
+none 20; median 4.0 mm zenith (5-95%: 1.4-9.8). Amendment: KITT (Kitt
+Peak), the pre-registered first choice, failed QC. In 2018 it jumps
+5 -> 75 mm within hours, has a median of 15 mm, and reads 2-10x above
+P014 on common exposures. It is kept as the "prereg" variant.
+
+**Result: tellurics detected, at ~3.7x the predicted amplitude.** Nightly
+fit, 207 nights / 332 exposures:
+
+| water | A | 7-day block 95% | implied m/s (A x rms p) | fraction of excess variance |
+|---|---|---|---|---|
+| primary (GPS, else spectral) | 3.67 | [2.37, 4.95] (night [2.32, 5.03]) | 0.92 [0.50, 1.29] | 0.27 [0.09, 0.46] |
+| GPS only (186 exp, 120 nights) | 3.64 | [1.68, 5.36] | 0.84 [0.31, 1.34] | 0.23 |
+| spectral column only | 3.52 | [2.28, 4.75] | 0.93 [0.52, 1.31] | 0.27 |
+| median water (BERV + airmass only) | 4.65 | [2.53, 6.66] | 0.78 [0.36, 1.18] | 0.21 |
+| prereg (KITT first) | 2.34 | [1.25, 4.23] | 0.76 [0.41, 1.14] | 0.21 |
+
+- Subtracting the fitted A p lowers the ML excess from 1.82 to 1.55 m/s;
+  subtracting p at A = 1 lowers it to 1.70. The exposure-level fit gives
+  A = 3.83 [2.46, 5.11].
+- The decision rules give: detected (CI excludes 0); the model as built is
+  not consistent (CI excludes 1, too small by ~3.7x); material (0.92 >
+  0.5 m/s). In quadrature 0.92 m/s is ~38% of the 1.5 m/s unexplained
+  variance.
+- Water and dry amplitudes: A_w 3.79 [2.34, 5.14]; A_d unconstrained
+  (dry signature 0.006 m/s).
+- **BERV structure.** The binned residuals follow the binned prediction:
+  r = 0.84 across 10 bins of 4 km/s. The chi^2 against flat is 56.6 and
+  against the unscaled prediction 45.9 (9 dof). The largest predicted
+  bins have the largest residuals: BERV +8..+12 km/s, prediction +1.09,
+  residual +4.9 [3.0, 6.6], 5 nights; BERV -8..-4, prediction -0.26,
+  residual -1.6 [-2.5, -0.8]. One bin, -16..-12 (-3.3 m/s, prediction
+  -0.05), is not predicted.
+
+**Checks (post hoc; not pre-registered, run after A was seen).**
+- Water dependence: fitted jointly, the median-water part (BERV and
+  airmass only) gives A = 3.38 [1.02, 5.50] and the water-variation part
+  (primary minus median water) gives 4.13 [1.64, 7.60]. The residuals
+  follow the water as well as the BERV pattern.
+- Leverage: without the 13 nights at BERV > +4, A = 3.20 [1.53, 5.30];
+  leaving out each BERV bin in turn gives 3.2-4.1. By era, 2016-2019 gives
+  3.59 [1.65, 5.22] and 2020-2026 gives 3.51 [1.34, 6.24].
+- Specificity: a cubic in nightly BERV alone explains 9% of the excess
+  variance and does not absorb p (A = 3.53 [0.71, 4.97] jointly).
+  Placebos built from the same telluric spectrum shifted by -15 km/s give
+  A = 0.05 [-0.80, 1.08]. Shifted by +15 km/s they give -1.14 [-1.84,
+  -0.52], but that placebo is anticorrelated with p (r = -0.61); fitted
+  jointly, A = 2.99 [1.34, 4.71] and A_placebo = -0.47 [-1.25, +0.32].
+- Orders: fitted jointly, the signature from orders 18-20 gives 2.15
+  [-0.16, 4.35] and the one from the other orders 2.89 [1.25, 4.93]. The
+  two parts are anticorrelated (r = -0.55), which is consistent with the
+  earlier finding that dropping orders 18-20 changes nothing (-0.07
+  [-0.21, +0.07]).
+
+**Why 3.7x? Not resolved.** Candidates, none tested here:
+(i) the DSST template was observed through the atmosphere, so it carries
+telluric lines at its own epoch. That adds a second, star-frame telluric
+term the model omits, which can about double the response.
+(ii) NEID's telluric model may lack, or underestimate, the weakest water
+lines.
+(iii) The water scaling to the site (scale height, stations 1.3 km below
+the site) may be off.
+(iv) Production's per-trace weights (excess-dominated) favour the water
+orders more than photon weights do.
+A 3.7x error is larger than (iii) alone plausibly gives.
+
+**Verdict.** Yes: unmodelled weak tellurics are a material part of tau
+Cet's excess. A signature built only from a telluric model, the exposures'
+BERV, water and airmass, and production's mask and chain matches the
+residuals at A = 3.7 [2.4, 5.0] (7-day blocks). It explains ~27% of the
+excess variance, ~0.9 [0.5, 1.3] m/s of the 1.5 m/s unexplained, and
+passes the placebo, water, leverage and era checks. Its size is ~4x the
+first-principles prediction, so the model has the right shape and the
+wrong amplitude. This reverses the masking-based conclusion that
+tellurics are <= 0.4 m/s: masking cannot remove them, because the effect
+comes from many shallow lines spread over many orders whose errors
+largely cancel between orders. Next: test candidate (i) by predicting the
+template's own telluric imprint at its observing epoch; fit a per-exposure
+telluric model with the NEID basis in production (scaled column, no
+mask); then rerun this test on sigma Dra and HD 122064, whose excess is
+mostly achromatic and slow in BERV.
+
+Results: `work/results/tellmf/` (`tellmf.out`, `diag.out`). Ledger rows
+`tm_*` (the `tm_diag_*` rows are post hoc).
+
+## 2026-11-29: Telluric matched filter, follow-up: the template's tellurics, line strength, replication, payoff (specfast and test-bed branches tellmf2)
+
+Question: why does the predicted telluric signature fit tau Cet's
+residuals at A = 3.7 instead of 1? Does the effect replicate on sigma Dra
+and HD 122064? What does correcting it buy? Pre-registered in
+`studies/tellmf/README.md`, addendum 2 (49c4854), with two amendments made
+before the affected numbers were computed (2a, 9796643: PHOENIX replaces a
+C3K grid that is not on the host; 2b, 04e6d01: PHOENIX narrowly fails its
+acceptance test and the HD 122064 two-template fallback is degenerate).
+Each A below has a 7-day block 95% CI. Primary water and the frozen v5
+chain are used throughout.
+
+**The template's own tellurics are measured, but small.**
+- **Measurement:** each DSST comes from five iodine-free exposures on one
+  night. `scripts/tellmf_tmplfit.py` fits the template against a
+  telluric-free reference with the NEID water/dry basis. Against the
+  telluric-divided NEID template of tau Cet:
+  - the tellurics sit at u = +0.18 km/s in the DSST's frame (the DSST frame
+    is the observed frame);
+  - water k_w = 0.84 slant mm (95% CI [0.84, 1.06]), a dry Keck night;
+  - O2 k_d = 1.27 airmasses (individual O2 lines are 30% deep in the
+    DSST);
+  - the template epoch's effective BERV is -28.4 km/s, at the crowded end
+    of tau Cet's MINERVA BERV range.
+- **Through the chain:** the template term is 0.07 m/s rms nightly
+  (observation term 0.29), and is almost uncorrelated with it (r = -0.09).
+- **Primary T1:** with the template term (p_net = p_obs - p_tmpl),
+  **A = 3.32 [1.97, 4.39]** (from 3.67), 0.87 [0.43, 1.24] m/s, 23% of the
+  excess variance. In the joint fit the template amplitude is
+  unconstrained (A_K = -1.1 [-9.0, +7.0]).
+- **BERV bins:** the -16..-12 km/s bin is not explained. Its residual is
+  -3.27 [-4.66, -2.01] m/s, against +0.21 predicted (A p_net).
+- **Empirical check:** the neidtemplate study's production fits with a
+  telluric-free NEID template still show the effect. A on p_obs is 3.13
+  [1.58, 4.74] (point sampling), 2.83 [1.29, 4.38] (cell-averaged),
+  consistent with the DSST runs with p_net (3.32 and 3.04). The amplitude
+  is not a template artefact.
+
+**Water-line strength: not the line list, not the water scale, not the weights.**
+
+| model change (tau Cet) | A (p_obs) | A (p_net) |
+|---|---|---|
+| tellmf as published (NEID basis, H = 2 km) | 3.67 [2.36, 5.06] | 3.32 [1.97, 4.39] |
+| ESO SkyCalc basis (LBLRTM/HITRAN), template remeasured | 3.30 [2.20, 4.32] | 2.92 [1.66, 4.02] |
+| water scale height 1.0 / 1.5 / 3.0 km | 6.80 / 4.46 / 2.91 | 5.01 / 3.83 / 2.70 |
+| no altitude scaling (station water at the site; impossible upper bound) | | 1.83 [1.18, 2.46] |
+| KITT-calibrated site water (99 of 114 exposures pass QC) | | 3.24 [1.95, 4.34] |
+| photon-weighted order combination, no chain | 3.40 [1.34, 5.35] | 2.70 [0.54, 4.62] |
+
+- **Line list:** NEID's model does not lack weak water lines relative to
+  SkyCalc. Over 5150-6300 A SkyCalc has 8% less integrated water depth,
+  and 6% less in lines weaker than 0.5% at 5 mm.
+  - SkyCalc does have weak water absorption at 4990-5160 A, where NEID's
+    model is identically zero (MINERVA orders 1-4).
+  - With SkyCalc, the chain signature is 7% larger and A drops by 10%.
+- **Water scale:**
+  - QC-passed KITT (2.07 km) agrees with the altitude-scaled AZAM/P014
+    composite to 1% (median ratio 1.00), confirming the 2 km scale height.
+  - A falls to 1 only if the site had about 3.5x the scaled water, which
+    is more than the stations 1.3 km below report.
+- **Weights:** the chain's per-trace weights and offsets already carry the
+  signature, and photon weights give the same A.
+- **Decomposition check:** p_w + p_d reproduces p (r = 0.998).
+
+**Replication (DSST as truth and template, each star's own imprint).**
+The imprints use the pre-registered fallback, PHOENIX times tau Cet's
+NEID/PHOENIX ratio:
+- sigma Dra (template BERV -5.2 km/s): k_w 1.5, poorly constrained (CI of
+  the unscaled fit [-2.0, 2.2]).
+- HD 122064 (template BERV -12.4 km/s): k_w 8.0, a wet night (CI [5.2,
+  9.9] unscaled).
+
+| star | exp / nights | excess | A (p_obs) | A (p_net) | contribution (p_net) | variance explained |
+|---|---|---|---|---|---|---|
+| tau Cet (DSST truth) | 332 / 207 | 1.82 | 3.09 [1.44, 4.75] | 3.30 [1.94, 4.83] | | 0.28 |
+| sigma Dra | 396 / 234 | 2.99 | 2.57 [1.33, 4.28] | 4.52 [3.19, 6.51] | 1.68 [1.23, 2.13] m/s | 0.34 [0.21, 0.51] |
+| HD 122064 (GPS only) | 193 / 100 | 3.56 | 7.34 [2.10, 12.70] | 3.03 [0.17, 6.49] | 1.01 [0.04, 1.98] m/s | 0.06 [-0.01, 0.25] |
+
+- **Agreement:** all pairwise differences of the p_net A's include 0
+  (tau Cet - sigma Dra -1.25 [-3.53, +0.82]; tau Cet - HD 122064 +0.30
+  [-3.77, +3.38]). The inverse-variance combined A is **3.7 +- 0.5**.
+- **The template term matters for these stars.** Their template epochs sit
+  inside their BERV ranges, so template and observed lines overlap. It
+  moves sigma Dra's A from 2.6 to 4.5 (variance explained 0.10 to 0.34),
+  and HD 122064's (wet template) from 7.3 to 3.0.
+- **Caveat on sigma Dra:**
+  - Its BERV spans only +-4.7 km/s, so its signature is driven by airmass
+    and water.
+  - With every exposure at the median water it fits better (A 13.6, 51% of
+    the variance) than with the measured water.
+  - So sigma Dra's response cannot be told apart from another
+    airmass-correlated error, and it rests on a poorly measured template
+    water. HD 122064 is detected only marginally.
+
+**Correction payoff (tau Cet).**
+- **Cross-fitted:** A is fitted on half the 7-day blocks and A p_obs
+  subtracted from the other half (200 splits). The ML excess goes from
+  1.82 to **1.58 m/s, d = -0.24 [-0.45, +0.06]**, i.e. 0.9 m/s removed in
+  quadrature (95% range 0-1.2).
+  - With p_net: -0.20 [-0.41, +0.17]. At A = 1 with no fit: -0.12.
+  - The held-out gain is the in-sample gain (1.82 to 1.55-1.60), so the
+    fit does not overfit, but its CI touches 0.
+- **Production telluric model (sim, photon weights):**
+  - Dropping the mask buys no photon precision (sigma ratio 0.997).
+  - A scaled NEID model fitted unmasked, with per-exposure water good to
+    33% (the spectral-vs-GPS scatter), leaves 0.34 m/s rms at A = 1, more
+    than the 0.20 it removes. It breaks even only at a 20% water error.
+  - Keeping the mask and modelling the weak lines leaves 0.07 m/s at
+    A = 1 (0.25 at A = 3.7).
+  - The useful production change is "mask plus scaled weak-line model",
+    and only if the 3.7x amplitude is understood or fitted.
+
+**Verdict.** The telluric signature is real and replicates in shape on two
+more stars with a consistent amplitude (combined A 3.7 +- 0.5). None of
+the candidates tested explains the 3-4x amplitude:
+- the template's own tellurics: 3.7 to 3.3, and the -16..-12 bin
+  unexplained;
+- an independent HITRAN-based line list: 3.3 to 2.9;
+- the water altitude scaling, confirmed by KITT;
+- production's order weighting.
+
+For tau Cet, tellurics explain ~0.9 m/s of the 1.5 m/s unexplained (in
+quadrature; 23-27% of the excess variance in-sample). Held out, they
+remove 0.24 [-0.06, 0.45] m/s of the 1.82 m/s excess (0.9 m/s in
+quadrature, CI down to 0). The rest of the 1.5 m/s is not telluric by this
+test.
+
+Remaining candidates for the amplitude, untested here:
+- the response of the real production fit to weak lines being larger than
+  the linearised specfast model's: production's iodine/LSF/continuum
+  degeneracies, template mismatch, the per-chunk wavelength freedom;
+- telluric line shapes broader than NEID's (pressure broadening at the
+  site);
+- an airmass-correlated non-telluric error that shares the signature's
+  shape. sigma Dra's median-water fit points this way.
+
+Results: `work/results/tellmf2/` (`tellmf2.out`, `tellmf2.json`, `tmpl/`,
+`sim/`). Ledger rows `tm2_*`.
+
+## 2026-11-29: Telluric matched filter, round 3: chunk/order level, injection into real frames, data-driven atlas (specfast and test-bed branches tellmf3)
+
+Question: is the tau Cet telluric signature real, or a generic
+airmass-correlated error? The exposure-level matched filter fits it at
+A = 3.3-3.7. Why is it ~4x?
+
+Pre-registered in `studies/tellmf/README.md`:
+- addendum 3 (12f1cc0);
+- amendment 3a (the injection frames span the whole BERV range);
+- amendment 3b (8b5d3d8, after an outside review);
+- amendment 3c (ed7ae44, after an adversarial reviewer's design critique
+  and filed predictions).
+
+Every amendment was committed before the quantities it covers were
+computed. Nothing in this section was computed before 3c. Items marked
+POST HOC were not pre-registered. CIs are 95%; "7d / season / BERV" mean
+7-day, season and 4 km/s BERV-block bootstraps of nights.
+
+**Chunk = (telescope trace, order).** Production fits each order as one
+unit, so the chunk-level filter is the per-order filter.
+- *Response:* the order-relative residual about the exposure RV, i.e.
+  the residual of the frozen chain's level-1 joint fit.
+- *Prediction:* the same level-1 operator applied to the per-order
+  prediction b, with the base fit's kept rows and error model fixed.
+  That operator is exactly linear (x10 reproduces x1 to 1e-10 m/s).
+
+**1. At chunk and order level the tellurics are present at the model's
+strength (A ~ 1) in all three stars.**
+
+| star | A_chunk, all orders (b_net) | M: orders 18-20 | U: orders 9, 10, 15-17 | F1 water-only, GPS water | placebo 1 (orders permuted): median [95%] |
+|---|---|---|---|---|---|
+| tau Cet | 1.03 [0.77, 1.27] (season [0.88, 1.23], BERV [0.71, 1.38]) | 0.79 [0.43, 1.17] | 1.49 [1.16, 1.80] | 1.21 [0.84, 1.65] | 0.00 [-0.29, +0.27] |
+| sigma Dra | 1.03 [0.69, 1.34] | 0.55 [0.11, 1.01] | 2.42 [2.10, 2.76] | 1.25 [0.75, 1.59] | -0.01 [-0.23, +0.23] |
+| HD 122064 (GPS only) | 1.33 [0.97, 1.62] | 1.22 [0.87, 1.53] | 1.85 [1.25, 2.33] | 0.86 [0.04, 1.54] | +0.01 [-0.51, +0.63] |
+| combined (inverse variance) | 1.11 +- 0.09 | 0.92 +- 0.11 | 1.92 +- 0.11 | 1.18 +- 0.14 | |
+
+- **Placebos.**
+  - No permutation of the prediction among the 23 orders reaches the real
+    A (p < 0.001 for each star). Permuting only among the 7 strong orders
+    (5039 permutations) gives p <= 0.0004.
+  - So each order's residuals follow that order's own telluric
+    prediction, not an airmass or water pattern shared by all orders.
+  - Order 19's prediction is 11 m/s rms; at A = 3.7 it would put ~40 m/s
+    into that order. Order 19 alone gives 0.59 [0.1, 1.3].
+- **F1, water only.** GPS water; free offsets per order and 2 km/s
+  BERV bin absorb everything static.
+  - A = 1.21, 1.25 and 0.86 for tau Cet, sigma Dra and HD 122064
+    (combined 1.18 +- 0.14). The M and U groups agree.
+  - Primary water gives 1.15, 1.19 and 0.86.
+  - Reading (3c): ~1, tellurics at the model's strength. The
+    water-variable part, which only tellurics produce, has the predicted
+    amplitude.
+- **F6, BERV-reversed control (tau Cet).** A = 0.15 [-0.04, 0.36]; water
+  only 0.44 [-0.07, 0.90] (GPS). The reversed water term shares the
+  exposure's water and airmass, so a small positive value is expected.
+- **Groups.**
+  - The masked orders (M) respond at or below 1 in every star.
+  - The unmasked strong orders (U) respond above 1: 1.5, 2.4 and 1.9.
+    tau Cet's BERV-block CI is [0.95, 1.92].
+  - In the water-only fit U is consistent with 1 (tau Cet 1.28
+    [0.64, 2.73]; sigma Dra 1.32 [0.72, 1.85]). So the excess over 1 in
+    U lies in the BERV structure, not the water scaling.
+  - By 3c's reading, sigma Dra's U (CI excluding both 1 and 3.7) is
+    "partly".
+- **Strength bins (tau Cet).** Strong 1.04 [0.79, 1.28]. Middle -0.35
+  [-1.48, 0.61] (predictions 0.8 m/s rms against chunk excesses of
+  ~7 m/s). The weak bin, 4.7 [2.4, 7.2], rests on 0.26 m/s predictions
+  and is not meaningful.
+- **Iodine atlas (3b.7).** On iodine2's refits with the telluric-free
+  NEID template:
+  - A_chunk is 1.09 [0.91, 1.25] with NIST and 0.85 [0.66, 1.04] with
+    I2_0.1 (unchanged with production errors).
+  - The exposure-level A on the same series is 2.56 and 2.17 (with
+    production errors 2.58 and 2.20), against 3.67 on the production
+    (DSST) series.
+  - The atlas moves the exposure-level A and barely moves the
+    chunk-level one.
+- The airmass/water-absorbed fit (formerly "specificity") was not run;
+  3c reclassified it as descriptive.
+
+**2. At exposure level the signature is significant, but its amplitude
+is not the per-order telluric response.**
+
+- **Spectral placebos (3b.2, 3c).**
+  - *Placebos:* 140 shifts of +-5 to 100 km/s and 60 shuffles of 1 A
+    blocks, all with the mask moved too.
+  - *Chain:* the chain's linear operator, which passes the pass mark
+    (r 0.962 with the full chain, slope 0.956). The real A on it is 4.19.
+  - *Result:* the placebos give A = -0.13 +- 0.89 (95% [-2.09, 1.52];
+    shifts -0.22 +- 0.95, shuffles 0.07 +- 0.65), and none reaches the
+    real value.
+  - *Ranked on variance explained:* real f = 0.348; placebo mean 0.038;
+    97.5th percentile 0.148; none at or above the real value.
+  - *Effective number of independent placebos* (eigenvalue participation
+    ratio of their nightly signatures): only 8.9. The formal p-floor is
+    therefore ~0.1, although the real A sits 4.9 placebo sd above the
+    placebo mean.
+  - The placebo sd (0.89) exceeds the 7-day bootstrap sd (0.62).
+- **Block bootstraps of the published A = 3.32 (p_net, full chain).**
+  7d [1.98, 4.50] (sd 0.62); season [2.32, 4.26] (sd 0.49); BERV
+  [1.36, 4.69] (sd 0.82).
+- **Same-BERV night pairs (water only).** 97 pairs give A = -0.55
+  [-3.83, 4.03]: uninformative.
+- **Chain non-linearity.**
+  - Full chain: p(3)/3 against p(1) has r 0.73 and slope 0.89;
+    p(10)/10 has r 0.65 and slope 0.66. The refitted A is 2.65 and 2.26
+    (x1: 3.32). The full chain is markedly non-linear, through clipping
+    and the re-estimated error model.
+  - **F2:** the ML excess of chain(v - k b_net) for k = 0-5 is 1.82,
+    1.69, 1.60, 1.55, 1.53 and 1.52, still falling at k = 5. The
+    non-linearity does not inflate A.
+- **Common errors (3b.6).** A does not change with the production
+  errors.
+
+**3. Injection into real frames: the production fitter does not
+amplify.**
+
+- **Setup.** The NEID model was injected at each exposure's water,
+  airmass and BERV into 111 tau Cet frames (6168 traces), and the
+  production per-trace fit was rerun.
+- **Trace level:** R = 0.81 [0.72, 0.88] (r 0.72). Strong orders range
+  0.54-0.94 (order 19 0.80, order 20 0.91). At s = 4, dv4/4 = 1.14 dv1.
+- **Wavelength solution:** its velocity at the order centre moves by
+  0.14 per unit b (0.54 in order 20). The wavelength freedom absorbs part
+  of the error rather than amplifying it.
+- **Chain level (primary):** R = 1.05 [0.91, 1.17], but rms p_inj is
+  0.334 against rms p_lin 0.259 m/s (r 0.79).
+- **Reading:** R is consistent with 1 and excludes 2. "Self-calibration
+  amplifies the telluric response 3-4x" is rejected.
+- Production has no free LSF parameter (the B-star sigma map is fixed).
+
+**4. Data-driven telluric atlas (prototype, tau Cet, 332 frames).**
+
+- **Method.** Production-fit residuals, wobble-lite: a star-frame mean
+  is removed, then each 0.6 km/s observer-frame point is regressed on
+  slant water and airmass. Primary: GPS water (186 frames) with
+  per-BERV-bin intercepts.
+- **Recovers NEID's water lines.**
+
+  | order | kappa all points | kappa unmasked | r |
+  |---|---|---|---|
+  | 9 | 0.90 [0.84, 0.95] | 0.86 [0.79, 0.92] | 0.71 |
+  | 10 | 0.95 [0.88, 1.02] | 0.92 [0.85, 0.99] | 0.69 |
+  | 15 | 0.96 [0.88, 1.03] | 0.89 [0.82, 0.97] | 0.91 |
+  | 16 | 0.96 [0.88, 1.02] | 0.93 [0.86, 1.00] | 0.84 |
+  | 18 | 0.73 [0.69, 0.78] | 0.57 [0.53, 0.61] | 0.93 |
+  | 19 | 0.76 [0.71, 0.82] | 0.54 [0.50, 0.58] | 0.99 |
+  | 20 | 0.90 [0.85, 0.99] | 0.76 [0.71, 0.83] | 0.96 |
+
+  - Single-intercept and all-water versions agree within ~0.1.
+  - Water errors bias kappa low by 10-20% (amendment 3c), so the lines
+    are not stronger than NEID's at the GPS water, and the water scale
+    is right.
+  - The intercept shows no excess static water-like component.
+- **Finds the lines NEID lacks.** In orders 1-2 (5030-5110 A, where
+  NEID's model is zero), 45 of 57 and 32 of 42 of the 4-sigma features
+  fall on SkyCalc water lines (chance 20% and 17%). Against SkyCalc,
+  kappa is 1.03 and 1.02 (r 0.88, 0.71).
+- **Feasibility.**
+  - The per-point noise is 1.3-2.2e-4 per slant mm: a depth of
+    0.8-1.4e-3 at 6 slant mm, against 3-5e-3 for the weak lines that
+    carry the signature in orders 15-20.
+  - A MINERVA telluric atlas at KiwiSpec resolution is achievable from
+    the archive. Adding the other stars and the B-star frames would cut
+    the noise further.
+- **F4, B stars.** Only 62 frames on 11 nights in the existing file.
+  Kappa is 0.49-1.12 in orders 9-20 (median 0.71), with poorly defined
+  CIs. Not 3-4.
+- **Substitution** (prototype orders 9, 10, 15, 16, 18-20; both bases
+  given the same extra convolution).
+  - kappa_b, the slope of b_emp on b_NEID: 0.97-1.09 in orders 18-20 and
+    0.44-0.86 in 9-16. With a 3-sigma threshold (post hoc) it is
+    0.82-1.01 throughout.
+  - The prototype's noise adds bias variance that does not cancel: the
+    combined kappa_b is 0.49 (r 0.13).
+  - So substituting it would not raise the predicted amplitude, and at
+    this noise level it is not yet usable for a combined prediction.
+
+**F3 conjunction rule.**
+- kappa 0.54-0.93 on unmasked points (0.73-0.96 on all points), orders
+  15-20: below 1 and far from 2.5.
+- R = 1.05 [0.91, 1.17].
+- The combo study's machinery slope (added at merge): 0.75 [0.42, 0.94],
+  i.e. at or below 1 (see the combo section below).
+- The rule's strict "~1" (a CI covering 1) is not met by every kappa
+  (they fall below 1), so the rule is formally undetermined. None of the
+  three is at 3-4, so neither line strength nor fitter gain carries the
+  amplitude.
+- Note added at merge: all three are at or below 1. Under the rule as
+  pre-registered (F3), the telluric RV term is A ~ 1 and the excess
+  exposure-level amplitude is not telluric. That is the outside
+  reviewer's favoured hypothesis (real tellurics at A ~ 1 plus static
+  structure that p projects onto by chance, prior 0.50). Scored against
+  the reviewer's written predictions:
+  - per-order A in the masked orders, predicted 0.7-1.8: hit (0.92);
+  - unmasked strong orders, predicted 0.7-1.6: miss, high (1.92), in
+    the reviewer's "partly" band;
+  - injection R, predicted 0.8-1.3: hit (0.81 trace, 1.05 chain);
+  - kappa, predicted 0.7-1.1: hit (0.73-0.96);
+  - same-BERV pairs, predicted uninformative: hit;
+  - chain non-linearity, predicted p(3)/3 r >= 0.9: miss (0.73), although
+    the full-chain profile still rules out non-linearity as the cause;
+  - F5 (from combo), predicted that the water-variable part would not
+    survive: miss (2.3-2.6).
+
+**5. Why ~4x at exposure level: a near-cancelling sum (POST HOC).**
+
+- **The cancellation.** Per order the predictions are large (3-11 m/s
+  rms in orders 9-20). Summed over orders they cancel to ~0.27 m/s, a
+  factor ~30.
+  - Any order-dependent departure of the true response from the model
+    unbalances that sum.
+  - The injection shows this: per-order responses of 0.54-0.94 give an
+    exposure-level injected signature ~1.3x the linear one (r 0.79).
+- **Test: p_A = chain(v + A_o b_net).** A_o is the per-order response
+  measured at chunk level, which does not use the exposure residuals.
+  - p_A has rms 0.43-0.45 m/s (p_net: 0.30).
+  - At A = 1 it explains 18-19% of the excess variance (1.82 to 1.64
+    m/s), against ~8% for p_net at A = 1.
+  - Fitted, A = 2.24 [1.26, 3.31] (group A_o) or 2.30 [1.27, 3.26] (per
+    order).
+  - About half of the 4x is accounted for. The A_o are noisy and the
+    construction is post hoc.
+
+**Verdict.**
+- **Telluric, not a generic airmass error.**
+  - At order level, each order's residuals follow its own telluric
+    prediction. Order-permutation placebos sit at 0, the BERV-reversed
+    control near 0, and the water-only part has the predicted amplitude
+    in all three stars (1.18 +- 0.14).
+  - The atlas prototype recovers NEID's water lines in MINERVA's own
+    spectra with kappa 0.73-0.96 (all points).
+  - A generic airmass error does none of this.
+- **Amplitude ~1, not ~4.**
+  - Per order, A_chunk = 1.11 +- 0.09 combined.
+  - The production fitter does not amplify (R = 1.05).
+  - The lines are not stronger than NEID's at the GPS water (kappa <= 1).
+- **Why 4x at exposure level.** The exposure-level signature is a
+  ~30x-cancelling sum of per-order errors. Its fitted amplitude depends
+  on how that cancellation is unbalanced:
+  - by order-dependent responses (masked orders below 1, unmasked strong
+    orders above 1; the injection shows the same kind of imbalance);
+  - by structure common to all orders, projected onto p partly by
+    chance.
+  - Rebuilding p with the measured per-order responses halves the excess
+    amplitude.
+  - The iodine atlas changes the exposure-level A (3.7, 2.6, 2.2) and
+    leaves A_chunk ~1.
+- **Consequence.** tau Cet's telluric RV term is better estimated by p_A
+  at A = 1 (~0.43 m/s nightly rms, ~18% of the excess variance) than by
+  3.7 p (0.9 m/s). The rest of the exposure-level fit is not established
+  as telluric.
+- **Production.** Correct tellurics per order: the mask plus a weak-line
+  model at A = 1, preferably from a MINERVA-built atlas, which also
+  covers 5030-5110 A. Do not apply a fitted A to the exposure-level
+  signature.
+
+Code: specfast `scripts/tellmf_placebo.py`, plus a `load_inputs` refactor
+of `scripts/tellmf_sim.py`. Test bed `tellmf3_*.py` (f826c5b). Results:
+`work/results/tellmf3/`:
+- `chunks.out`, `expo_fit.log`, `inject.out`, `pA.out`;
+- `atlas.out`, `atlas_bstar.out`, `subst.json`.
+
+Ledger rows `tm3_*`.
+
+## 2026-11-29: Iodine atlas swap and a learned observer-frame correction (testbed branch iodine2)
+
+Chain: frozen v5, x2-0.4, NEID template (tau Cet), DSST (sigma Dra).
+Baselines reproduce the existing tables bit for bit. Pre-registered:
+tau Cet ML nightly excess, paired, 7-day night-block 95% CI; a change
+counts if |change| >= 0.3 m/s and the CI excludes 0. tau Cet baseline
+352 exp / 214 nights, excess 1.77 [1.28, 2.24] m/s.
+
+**Atlas swap** (full refits, each atlas with its matched B-star LSF
+width; default is the NIST 2018-08 scan):
+
+| atlas | tau Cet change | sigma Dra change (baseline 2.82) |
+|---|---|---|
+| I2_0.1 | -0.26 [-0.63, +0.02] | -0.28 [-0.39, -0.16] |
+| I2_0.1, dispersion-corrected | **-0.32 [-0.68, -0.02]** | -0.16 [-0.27, -0.04] |
+
+- NIST fits 0.5-0.8% better in chi2 yet gives the higher excess for both
+  stars, as on the old chain (11-22: 3.00 vs 2.61).
+- The change is spread over eras and telescopes; none is significant
+  alone. It passes the threshold only just, and two atlases were
+  compared. Face value: 1.77 -> 1.45 m/s, ~1.0 m/s in quadrature
+  (0.3-1.4).
+
+**Learned observer-frame correction** (a static per-order pattern in
+observed wavelength, learned cross-season on five other stars with
+each star's rest-frame residual removed): the pattern is real (0.7-3.4%
+rms per order, r 0.93-0.99 between season halves) and halves chi2. But
+the pre-registered full production refit makes tau Cet worse, +0.94
+[+0.26, +1.66] (sigma Dra +0.56 [-0.07, +1.31]). Its line-scale
+features act as a second, wrong wavelength reference next to the
+iodine (7.7 m/s rms per trace when the pattern follows the fitted
+wavelength solution). The linear, fixed-wavelength form gives -0.28
+[-0.72, +0.20] (tau Cet) and -0.52 [-0.74, -0.26] (sigma Dra). It
+absorbs < 1% of an injected 1-yr or 50-d signal.
+
+Excluded for tau Cet (95%, in quadrature): the learned static
+correction as a production fix; a smooth continuum/blaze observer-frame
+term > 0.92 m/s; a star-transferable static line-depth term > 1.43 m/s
+(weak). Nothing water-linked beyond the static pattern. The atlas is
+the only iodine-side candidate left; check the wavelength-solution side
+(per-telescope/per-order offsets and era zero-points) before switching
+back to I2_0.1.
+
+Results: `work/results/iodine2/` (README.md, eval.out/json,
+learn.out/json). Ledger rows `i2_tc_*`, `i2_sd_*`.
+
+## 2026-11-29: The order-specific remainder of tau Cet's excess: four outside hypotheses (testbed branch remainder, f601474)
+
+Frozen v5 chain, x2-0.4, DSST, 352 exposures / 214 nights, ML excess 1.80. Pre-registered in
+`results/remainder/README.md` (1051d62). CIs are 7-day block bootstraps unless stated.
+
+- **H1, a nightly intra-order wavelength state: detected, small.** Each B-star iodine
+  frame's variable window residuals (bstarwave, static map and per-trace quadratic removed)
+  were projected through tau Cet's per-window velocity response and combined over orders
+  with tau Cet's weights. On the 164 nights with a B-star signature, the nightly prediction
+  (rms 2.35 m/s, mostly measurement noise) fits the residuals at **A = 0.29 [0.07, 0.52]**
+  (season blocks [0.12, 0.60]; A = 1 if the model is right). The within-era shuffled-night
+  placebo gives p = 0.007, and a placebo taken 20-60 days away gives p < 0.002.
+  - The prediction is order-specific, like tau Cet's excess: odd- vs even-order r = 0.00.
+    Its slow part is telescope-specific: same telescope, different frame, same night
+    0.98 m/s; same frame, different telescope -0.15.
+  - Its nightly reliability is only ~0.5 (frame-split r 0.37), so A is attenuated. Noise-free
+    B-star maps would predict at most ~0.9 m/s (rough).
+  - Payoff: in-sample, the excess goes 1.69 -> 1.60 (-0.09 [-0.23, -0.01]; 0.54 m/s in
+    quadrature). Cross-fitted on all 214 nights it goes 1.80 -> 1.74 (95% of splits
+    -0.08..+0.04).
+  - Post hoc: most of the signal is slow. With both series high-passed at +-15 d,
+    A = 0.15 [-0.02, 0.34]. By era: 2018-19 0.30 [0.08, 0.60]; 2017 and 2020+ are not
+    significant on their own. Leaving out each season gives 0.23-0.39.
+  - LSF width (B-star s0 x tau Cet dv/dsigma, which is 10-150 m/s per km/s by order) predicts
+    only 0.05 m/s nightly: negligible. Post hoc h3 term (dv/dh3 ~ 1700 m/s per unit,
+    achromatic): A = 0.11 [-0.10, 0.30], placebo p 0.44.
+  - The static map S times tau Cet's BERV-dependent response (H1b) is unstable:
+    A = 0.82 [-0.14, 1.66], but the unweighted correlation is negative (-0.23). Excess
+    change -0.06 [-0.22, 0.00].
+  - The 8-10/sqrt(23) arithmetic does not by itself explain the remainder. The measured
+    B-star wavelength state accounts for ~0.5 m/s (in quadrature) of tau Cet's excess at
+    most, as observed today.
+- **H2, the 15 nights without a B-star frame: not a B-star effect, no obvious fix.** The
+  frozen chain uses a static LSF, and B-star frames never enter it, so these nights are
+  treated exactly like the others.
+  - 8 of the 15 are T1-only nights in 2026-01/02, 17-26 days from any B-star frame; the
+    others are 2017-09 and scattered single nights.
+  - Their distinguishing property is fewer telescopes: median 1 vs 3, and 9 of the 15 are
+    single-exposure nights. B-star nights observed with one telescope are just as bad
+    (3.19 on 27 nights).
+  - A per-telescope variance model (s_c^2 + s_t^2/ntel) is unconstrained (s_t 0 [0, 3.1]),
+    because 2-telescope nights are unusually good (0.45).
+  - Share: dropping the 15 nights changes the excess by -0.11 [-0.27, -0.01]; their
+    variance share is 0.12 [0.01, 0.32] (0.62 m/s in quadrature). The split is fragile:
+    era-matched permutation p = 0.068; without the two largest |z| nights their excess is
+    2.23.
+- **H3, the error model: the remainder is larger, not smaller.** Calibrating the errors on
+  within-night scatter needs k = 0.78 [0.70, 0.85] (chi2r 0.60). k is similar per era
+  (0.73-0.83) and less extreme per telescope (all telescopes 0.87). The recalibrated nightly
+  excess is:
+  - one k: 2.19 [1.75, 2.70];
+  - per era: 2.21 [1.77, 2.77];
+  - per era and telescope: 2.14 [1.68, 2.91];
+  - additive model (0.75 e, 0.10 m/s): 2.24 [1.78, 2.72].
+
+  Each CI re-estimates k in every bootstrap draw. The "1.5 unexplained" (sqrt(s^2 - 1.0^2))
+  becomes **1.9-2.0 m/s [1.35, 2.73]**, against 1.50 [0.85, 1.99] with formal errors. 2020+
+  moves most (1.39 -> 2.32). Caveat: within-night calibration measures the white part only;
+  noise that is correlated within a night is counted as excess by construction.
+- **H4, a night-time thermal ramp: ruled out.**
+  - Within-night slope vs time since sunset: -0.01 [-0.14, +0.12] m/s/h (112 nights);
+    cold -0.04 [-0.21, 0.14], warm +0.04, against +2.6 for the daytime sky.
+  - Nightly slopes: hours since sunset -0.02 [-0.27, 0.21], HA +0.08 [-0.26, 0.42],
+    echelle dT/dt -0.1 [-27, +21] m/s per C/h (rms 0.016 C/h). Each changes the excess by
+    <= 0.01.
+  - Applying the daytime ramp at face value would raise the excess to 6.1.
+  - Aliasing: time since sunset follows BERV (nightly r 0.81) but not the tellmf signature
+    (r 0.05). Fitted jointly, A_tellmf goes 3.67 -> 3.73 [2.23, 5.14].
+- **Accounting.** No hypothesis explains the remainder:
+  - H4: 0.
+  - H2: a fragile 0.6 m/s concentrated in single-telescope nights, with no mechanism.
+  - H1: a real nightly wavelength state worth ~0.5 m/s in quadrature in-sample, and less
+    held out.
+  - H3: with errors calibrated on within-night scatter, the unexplained part grows to
+    ~1.9-2.0 m/s.
+
+  Next: better per-night B-star wavelength maps (more B-star frames per night, or the tau
+  Cet frames' own iodine), and per-telescope noise terms in the excess model.
+
+## 2026-11-25: Autofocus-in-exposure spectra: keep and correct (testbed branch afexp)
+
+Question (JDE via the robofast session): are the 2016-04..2020-01 spectra
+with autofocus inside the exposure worth keeping?
+
+- **The damage is a common-mode timing shift.** Autofocus usually hit
+  every telescope of an exposure (tau Cet: all four in 30 of 44
+  four-telescope exposures). Affected vs matched unaffected exposures on
+  the same night: tau Cet 2018-19 affected sit +1.52 [+0.04, +3.35] m/s
+  high with no timing correction, +0.38 [-0.19, +0.97] with the FAU-flux
+  correction, and affected scatter matches unaffected (z rms 0.85 vs
+  0.79). No telescope-specific excess for any star (tau Cet z rms 0.97 vs
+  0.95, extra scatter 0.00 [0, 0.39] m/s).
+- **Which flux record:** any record that treats the autofocus span as
+  zero light into the fibre fixes the offset; the exposure meter is best
+  (offset -0.03, z rms 0.81 vs 0.88). Counting the autofocus frames as
+  ordinary guider flux does not (+1.47, as bad as uncorrected +1.51).
+- **No illumination effect:** after correction, residuals don't track
+  the defocus step, when autofocus ended, the affected fraction, guide
+  offsets or gaps, or airmass (|rho| <= 0.10, p >= 0.11).
+- **Options on tau Cet:** dropping the affected telescopes loses 41 of
+  207 nights and worsens fixed-weight nightly rms by +0.37 [+0.07, +0.70]
+  m/s (held-out half +0.42); inflating their errors gives no real gain.
+
+Decision: keep them, with a per-telescope flux-time record that sets the
+autofocus span to zero fibre flux (exposure meter where alive). 2016-17
+are thin and the pre-2018 guider-flux amplitude is only partly supported
+(timing re-validation), so use the exposure-meter record there. HD 122064
+in 2017 is the one hint of residual scatter (12 exposures, not
+significant).
+
+## 2026-11-25: The 2016 deficit of x2-0.4: not the flat, partly the wavelength solution (testbed branch flat2016)
+
+Follow-up to the paired finding that x2-0.4 is worse than the original
+extraction in 2016 only (sigma Dra +0.95, HD 122064 +1.00 m/s ML excess).
+Frozen v5 chain, each variant's 2016 rows replacing x04's, paired
+night-block bootstrap on the same 2016 exposures (ML excess difference,
+m/s, 95% CI):
+
+| 2016 | x04 vs original | no pixel flat vs x04 | original wavelength solution vs x04 | both vs x04 |
+|---|---|---|---|---|
+| sigma Dra (146 exp, 53 nights) | +0.95 [+0.66, +1.24] | +0.11 [+0.06, +0.15] (worse) | -0.17 [-0.24, -0.09] | -0.06 [-0.12, +0.01] |
+| HD 122064 (112 exp, 42 nights) | +1.00 [-0.01, +1.91] | -0.05 [-0.14, +0.01] | -0.16 [-0.31, -0.03] | -0.18 [-0.37, 0.00] |
+| tau Cet (22 exp, 11 nights) | +0.88 [0.00, +3.68] | n.s. | n.s. | n.s. |
+
+- **Not the flat.** The original pipeline never pixel-flat-fielded (no
+  flat division in v0.1-v0.4.1; v1.0.0 resets its flat to ones), so "the
+  original's flat" is "no flat", and removing x04's flat makes sigma Dra
+  slightly worse. 2016 has no usable slit flats (Jan-Jun flooded at
+  52-56k ADU; Aug-Nov lamp off). The 2018-19 stack agrees with 2016 fibre
+  flats as well as with post-realignment ones, and changes extracted flux
+  by only ~0.1% per pixel.
+- **The wavelength solution is a small real part.** The original 2016
+  products' solution differs from the v1.0.0 solution x04 uses by 0.57 px
+  rms, per-order offsets spread over ~114 m/s, identical in every frame
+  (from 2017 on the two are identical). Using the original solution
+  recovers ~15-20% of the deficit for sigma Dra (wrms -0.12). For HD
+  122064 the gain is offset by harm to unchanged 2017 exposures through
+  the chain's shared offsets, so it is not reliable.
+- **~80% of the 2016 deficit is unexplained.** x04 has much lower 2016
+  within-night scatter (HD 122064 5.39 -> 2.79) but more night-to-night
+  excess: an error coherent within a night, consistent with a profile or
+  trace-file effect. Next: the e2016a self-profile vs a fibre-flat
+  profile, and the 2016 trace file vs the original's 2016-01-30 traces.
+
+Decision: keep x04's 2016 flat; no archive re-run yet.
+
+### Follow-up: fibre-flat profile and reference traces (flat2016, 278701f)
+
+Same frozen chain and scoring, on the 402 frames taken before the
+2016-11 realignment. Two variants:
+- **fprof:** the fibre-flat profile replaces the 2016 self-profile.
+- **trv02:** reference traces rebuilt the way the original v0.2 built
+  them, from the four 2016-01-30 fibre flats, with a centre every 20
+  columns and a 6th-order polynomial per trace. 94 of 116 traces were
+  refitted; the faint and edge traces are kept.
+  - They differ from x04's 2016 trace file mainly by per-trace offsets
+    (median -0.28 px, up to 1.8 px), which x04's per-frame re-centring
+    absorbs.
+  - After removing a constant and slope per trace, the shapes differ by
+    only 0.014 px (median), at most 0.06 px.
+
+ML excess change vs x04, m/s, 95% CI:
+
+| 2016 | fprof | trv02 |
+|---|---|---|
+| sigma Dra | -0.23 [-0.40, -0.12] | **-0.36 [-0.51, -0.25]** |
+| HD 122064 | +0.03 [+0.01, +0.06] | -0.06 [-0.13, +0.01] |
+| tau Cet | 0.00 | -0.01 |
+
+- **Neither variant harms the exposures it leaves unchanged.** 2017 and
+  later move by at most ±0.04 m/s.
+- **The traces are the biggest lever found for 2016.** Once re-centred,
+  trv02's final centres differ from x04's by only ~0.02 px rms, yet
+  sigma Dra's excess moves by 0.36 m/s. The 2016 RVs are sensitive to
+  trace-shape differences below 0.05 px.
+- x04's 2016 trace file needs larger per-frame shifts than trv02 does
+  (0.25 vs 0.17 px rms), so it matches the early-2016 frames worse.
+- **Still unexplained:** relative to the original extraction, sigma Dra
+  is +0.59 [+0.26, +0.93] m/s worse with trv02 and HD 122064 about
+  +0.9. That is about 60% of sigma Dra's deficit and most of HD
+  122064's.
+
+**specfast requirement:** the trace reference must match the epoch
+(rebuilt after every optical change). Trace-shape differences of
+~0.02 px after re-centring reach the RVs at the 0.3 m/s level.
+
+**Combinations (flat2016, 8460045).** ML excess change vs x04, m/s, 95%
+CI:
+
+| 2016 variant | sigma Dra vs x04 | sigma Dra vs original | HD 122064 vs x04 | HD 122064 unchanged 2017-03..12 |
+|---|---|---|---|---|
+| trv02 | -0.36 | +0.59 | -0.06 | -0.02 |
+| trv02 + original wavelength | **-0.52 [-0.66, -0.38]** | **+0.43 [+0.14, +0.79]** | -0.15 [-0.25, -0.04] | **+0.34 [0.00, +0.77]** |
+| per-frame traces (trfr) | -0.33 | +0.62 | -0.08 | -0.02 |
+| trfr + original wavelength | -0.47 | +0.48 | -0.17 | +0.34 |
+
+- **For sigma Dra the effects add** (-0.36 and -0.17 give -0.52).
+- **The original wavelength solution always costs HD 122064's unchanged
+  2017 exposures** (+0.31 to +0.75 across every variant that uses it).
+  It acts through the era offsets the chain shares across eras. tau Cet
+  2016 also gets slightly worse (+0.19, 11 nights).
+- **Re-measuring the traces on every frame is no better than the static
+  v0.2-style traces.** The lever is the reference trace shape, not
+  per-frame tracking. That qualifies the requirement above: what
+  matters is a trace reference that matches the epoch.
+
+Decision for an x2-0.5 2016 re-extraction (not run): use trv02. The
+original wavelength solution goes in only if the chain gets an
+independent 2016 offset, so it can't leak into 2017.
+
+Still unexplained: in 2016, relative to the original extraction,
+sigma Dra is +0.43-0.59 m/s worse and HD 122064 about +0.85. Not
+explained by the flat, the profile, the traces or the wavelength
+solution.
+
+## 2026-11-25: Why autofocus ran inside exposures, and why the FAU status keyword can't flag it
+
+Of 789 (exposure, telescope) cases in 2016-2020 where a FAU autofocus run
+ends inside a tau Cet, sigma Dra or HD 122064 exposure, the header's FAU
+status at shutter open reads GUIDING in 760, ACQUIRING in 18 and is
+missing in 11. A filter on that keyword would remove almost none of them.
+
+Cause, from the legacy control code's history: from 2016-04 to 2020-01 each
+telescope's thread ran coarse acquisition -> fine acquisition (which sets
+the "acquired" flag) -> autofocus -> guiding. The spectrograph waited only
+for every telescope's "acquired" flag, so the exposure started right after
+fine acquisition and the autofocus ran during it, while the status
+keyword (written at exposure start from the acquired and guiding flags)
+read GUIDING. The guiding step then reset and re-acquired mid-exposure. A
+2020-01 change put autofocus first and dropped the separate fine
+acquisition, so from then on autofocus inside an exposure needs the
+acquisition timeout to expire. (2018 headers also carry a misspelled
+duplicate status keyword with the same values.)
+
+Consequence: for 2016-04..2020-01 data the FAU status keyword cannot
+identify affected telescopes; the FAU autofocus records or the guide-image
+flux record are needed. specfast should take the per-telescope flux-time
+record as the timing input and treat header status keywords as hints only.
+
+## 2026-11-25: Spectrograph temperature sensors vs RV residuals (testbed branch thermal)
+
+Sources: the PT100 logs (four 4-channel loggers, ~10 s sampling, 2016-02 on)
+and the thermal-enclosure controller logs (2015-01 to 2019-12; the live
+thermal-log share was unreachable). Channel map from the logger configs:
+A1/A2 echelle side/top, A3 optical bench, A4 air in vacuum, B1 iodine-cell
+enclosure (~27.8 C; not the 55 C cell heater), B2 input optics, B3/B4 CCD
+water supply/return, C1 vacuum input window, C2 CCD shutter, C3 CCD mount,
+C4 camera, D1 top of grism, D2 CCD invar table leg, D3 CCD housing, D4
+vacuum input port (2016 only); enclosure air, table, HVAC and collimator
+channels. Coverage of tau Cet exposures 93-96% in every era. Thermal
+history: 25.06 +- 0.002 C per day until 2019-01; 24.5-25.9 C with 0.1-1 C
+night-to-night swings from 2019-09; 21.7 C in 2020-09; ~25 C in 2022;
+uncontrolled 20-23.7 C in 2024-26 (these excursions give the test power).
+
+Header caveats: TEMPA1..D4 are single 10-s samples taken 0-25 s before the
+exposure starts, not exposure averages. **The TEMPE01..12 header labels
+are wrong**: the legacy control code reads column i+4 but labels it with
+config entry i, so every label is shifted by four channels (TEMPE01,
+labelled "air top south corner", is the outside average).
+
+Method: per exposure, the sensor mean over the exposure, change within
+it, dT/dt, change since the start of the night and change of the nightly
+mean since the previous night; nightly weights 1/(e^2 + 1.8^2); residuals
+and covariates detrended with a +-15-day running median, nights permuted
+within era; family-wise correction over 140 tests per (star, era) and 24
+families (2,744 tests in all). Inter-sensor correlation makes the null
+count of nominal p < 0.05 hits large (median 58, 95th percentile 134 of
+1,820); 187 observed is within it.
+
+- **No sensor explains the nightly or within-night residuals** of tau Cet,
+  sigma Dra or HD 122064: best corrected p 0.46 (nightly), 0.74 (within).
+- **Echelle** (A1/A2), nightly, detrended: tau Cet +0.30 +- 0.38 m/s per C
+  overall; 95% upper limit on its contribution 0.50 m/s (0.58 in 2018-19,
+  1.1 in 2020+; only ~2 m/s in 2016-17, when the sensors barely moved).
+  Held-out variance explained ~0.
+- **Only lead, slow and confounded:** the 2016-04 enclosure set-point step
+  (25.18 -> 24.96 C) coincides with a sigma Dra / HD 122064 drift
+  (Feb-Jun 2016); it does not survive detrending or the correction.
+- **No shared nightly shift between stars** observed on the same night
+  (detrended): tau Cet x sigma Dra r = -0.09 (45 nights), tau Cet x HD
+  122064 +0.05 (16), sigma Dra x HD 122064 -0.10 (51). If the ~1.4 m/s
+  term were a nightly instrument state shared by all stars, tau Cet x
+  sigma Dra would show r ~ +0.2.
+- **Not random clock offsets.** A nightly clock error would scale with
+  dBERV/dt; an ML fit of the nightly excess as a + sigma_t |dBERV/dt|
+  gives no gain for tau Cet (sigma_t 7.5 s, dlnL 0.00) or sigma Dra, whose
+  dBERV/dt is near zero yet whose excess is 3.1 m/s.
+
+**Implication.** The ~1.4 m/s unexplained term is common to the four
+telescopes but not to the stars observed that night: it lives in the
+exposure of one star, not in a nightly instrument state. Candidates:
+the star itself (NEID bounds tau Ceti at <= 0.6 m/s), or something
+per-exposure and fibre-common that depends on that star's spectrum or
+pointing (template x exposure conditions, per-exposure iodine/LSF/
+wavelength freedom interacting with the star's lines).
+
+## 2026-11-25: Iodine-cell temperature and the barycentric timing model
+
+**Iodine-cell temperature vs nightly residuals** (x2-0.4 v5c nightly means,
+weighted with the 1.8 m/s excess added in quadrature, permutation p):
+tau Cet r = +0.01 (p = 0.93); sigma Dra +0.24; HD 122064 -0.09. The
+logged cell temperature (I2TEMPA) has 0.1 C resolution and sits at the 55.0
+C set point in 71% of exposures (range 54.6-55.2), so the test only rules
+out a strong effect at the >0.1 C level. The permutation p for sigma Dra
+overstates significance: its residuals have ~2 m/s red noise, and any
+slow covariate correlates with them. The iodine-stage position (I2POSAF)
+takes four values that change at 2016-12, 2019-10 and 2022-07, i.e. it is an
+era marker already covered by the era zero-points; its residual
+correlations (sigma Dra -0.30, HD 122064 -0.36, tau Cet +0.03) are
+era-level, not nightly. tau Cet's nightly residuals show weak
+correlations with CCD temperature (+0.16) and exposure time (-0.16); none
+with bench temperature or spectrograph pressure.
+
+**How timing enters the barycentric correction.** The test bed evaluates
+the barycentric correction once, at the geometric midpoint, and the timing
+correction shifts it to the flux-weighted midpoint, linearly (dv =
+dBERV/dt x dt). It does not integrate the correction over the flux-time
+profile. The neglected curvature term is 1/2 BERV'' var(t); for a uniform
+exposure it is small: tau Cet (median 906 s) rms 0.03 m/s (range -0.06 to
++0.18), sigma Dra and HD 122064 (1800 s) rms 0.06-0.07 (up to +-0.14).
+Gappy profiles change var(t) but keep it at the ~0.1-0.2 m/s level, far
+below the ~1.4 m/s common term. For the mm/s goal it must still be done
+properly: specfast releases raw redshifts with the flux-time record, and
+EXOZIPPy's raw-redshift mode integrates the correction over it.
+
+## 2026-11-25: End-to-end simulation of the tau Cet data set (testbed branch e2esim)
+
+Question: can the v5 analysis chain by itself produce tau Cet's 1.78 m/s
+common nightly excess?
+
+**Simulation.** All 358 x2-0.4 tau Cet exposures rebuilt trace by trace
+with their real headers, BERV, masks, flux, blaze and read noise; constant
+true RV; fitted by the unchanged test-bed code and v5 chain (without the
+timing and T2 regressions, which correct real effects). Truth: the real
+fitted wavelengths with D and the static table S; NIST iodine interpolated
+in optical depth on a 0.02 km/s grid; the per-era B-star LSF maps with
+h3/h4; photon + read noise; the star = a stack of all 132 NEID tau Ceti
+L2 frames with NEID's LSF removed (Wiener filter), which differs from the
+DSST template by ~1% rms; tellurics from a fit to NEID's per-frame
+telluric models with a random nightly water column. (A first round with
+the Hinkle/Wallace telluric atlas injected fake micro-tellurics from the
+atlas's own sub-1% noise: 4.04 m/s with a BERV slope the real data lack;
+superseded.)
+
+| Run | ML nightly excess (m/s) |
+|---|---|
+| real data, same chain | 1.78 [1.62, 1.95] |
+| simulation, full | 1.97 [1.82, 2.14] (second seed 1.93) |
+| noise only | 0.00 [0, 0.25] |
+| truth star = DSST (no template mismatch) | 0.69 [0.53, 0.84] |
+| half the template mismatch | 1.30 |
+| iodine on the model's 0.25 km/s grid | 1.86 |
+| LSF = the model's Gaussian | 1.75 |
+| no tellurics | 2.13 |
+| no static wavelength table S | 1.74 |
+| + real-like per-exposure LSF variation | 2.14 |
+
+Quadrature attribution: template mismatch 1.85; static wavelength table
+0.92; static LSF asymmetry (h3/h4) 0.90-0.94; iodine atlas representation
+0.65; tellurics ~0; real-like LSF variation 0.84 (the only term with a
+per-telescope part). The simulation reproduces the real trace-level misfit
+(median chi2_r 4.41 vs 4.61).
+
+**Same size, different kind.** In the simulation the analysis error is a
+fixed function of BERV: BERV-binned leave-one-out means explain 62% of it
+(75% of the template part). In the real residuals the same test explains
+only 10-16%. Even half the template mismatch leaves the series 41%
+BERV-coherent, so the real template mismatch is at most ~0.4-0.5 of the
+simulated one (the truth spectrum's own ~1% errors likely inflate it). The
+simulated analysis error correlates with the real nightly residuals at r
+~ +0.2-0.3, i.e. ~0.6-0.8 m/s of the simulated pattern is in the data.
+
+**Conclusion.**
+- The analysis accounts for ~1.0-1.2 m/s of the 1.78: non-template terms
+  (S, LSF asymmetry, atlas, ~0.7 together) plus a template term of at most
+  ~0.8.
+- **~1.4 m/s is not produced by any simulated analysis term**: random
+  night to night, common to all telescopes, not a function of BERV.
+  Suspects: something shared by all fibres that changes nightly (the
+  iodine cell or spectrograph state; shared timing or shutter;
+  per-exposure detector-map changes common to all fibres; something in
+  the extraction common to all traces).
+- Fixes worth ~0.5-0.9 m/s each: an inferred template, per-era S and
+  per-era LSF-asymmetry calibration. None reaches the remaining ~1.4.
+
+**The formal errors are not photon errors.** They are ~2.2x the photon
+errors, inflated by the per-trace misfit (noise-only: 0.90 m/s nightly;
+with the misfit: 1.78). "Photon-limited within a night" in earlier entries
+means at the level of these inflated errors; the true photon floor for tau
+Cet is ~0.5 m/s nightly. The model misfit (chi2_r ~4.5 per trace) is itself
+a target.
+
+## 2026-11-25: Timing correction re-validated per star and era (testbed branch overfit)
+
+Under the evaluation protocol (DESIGN.md): v5 residuals without timing
+regressed on each timing variant's predicted shift, per star and era, with
+a per-night random term (slope 1 = correction right, 0 = noise).
+
+| dv_best slope | 2016 | 2017 | 2018-19 | 2020+ |
+|---|---|---|---|---|
+| tau Cet | 0.10 +- 0.27 | 0.63 +- 0.21 | 1.01 +- 0.12 | 0.97 +- 0.24 |
+| sigma Dra | 0.69 +- 0.29 | -1.79 +- 0.58 (32 exp) | 1.10 +- 0.26 | - |
+| HD 122064 | 0.13 +- 0.15 | 0.52 +- 0.29 | 1.03 +- 0.89 | - |
+
+Pooled before / from 2018: tau Cet 0.47 +- 0.17 / 0.93 +- 0.10; sigma Dra
+0.04 +- 0.25 / 1.08 +- 0.26; HD 122064 0.27 +- 0.14 / 1.04 +- 0.60.
+
+- **The timing term is real from 2018 on** (slope ~1 for every star) and
+  survives on a held-out half of tau Cet nights (-0.77 [-1.26, -0.13] m/s
+  ML excess). In 2018-20 it accounts for ~2.3 m/s in quadrature of tau
+  Cet's unweighted nightly rms and ~1.8 m/s of its ML excess. The
+  autofocus-gap term is under-predicted there (slope 1.9-2.9).
+- **Before 2018 it is not validated**: right sign, 0.1-0.6 of the
+  predicted size, and it makes HD 122064 worse (+0.58 [+0.26, +0.94]). The
+  exposure meter was alive throughout and dv_best is effectively the FAU
+  flux x guide-coupling model in every era (r = 0.95-1.00 with the meter
+  version), so the meter is not what changed. What changed at the 2018-12
+  site trip was the guide system (new cameras and plate scale, refocused
+  FAUs; before it the FAU images were broad and T2/T4 not focused at the
+  fibre). Hypothesis (untested): before the trip the FAU flux did not track
+  the light entering the fibre.
+- **Applied only from 2018**, tau Cet's ML excess is 1.89 [1.72, 2.08]
+  (original) / 1.83 [1.66, 2.01] (x04) m/s, against 1.75 / 1.81 with timing
+  everywhere and 2.39 / 2.44 with none. HD 122064 improves 3.16 -> 2.61.
+  Rule adopted: timing from 2018 only; the pre-2018 flux record must be
+  re-modelled before use, not scaled by a fitted slope.
+- 51 Peg could not be tested (no timing rows).
+
+This supersedes the "autofocus inside exposures in 2016-20" attribution in
+the timing entry: it holds for 2018-20 only.
+
+## 2026-11-25: Original vs x2-0.4, and how much of the chain is tuned to noise (testbed branch overfit)
+
+Question (JDE): the test bed's v5 chain scored best on the original
+extraction and worse on the nominally better x2-0.4. Real (copy what was
+better) or spurious (find how we fooled ourselves)?
+
+**Paired differences** (x04 minus original, same exposures, night-block
+bootstrap, 95% CI; ML nightly excess):
+- tau Cet: +0.06 [-0.08, +0.19]; nightly rms +0.11 [-0.39, +0.69];
+  within-night +0.22 [-0.35, +0.80]. **No difference.** The earlier
+  "2.47 vs 3.04 within-night" compared two separate CIs on a 92-exposure
+  subset.
+- sigma Dra +0.44 [+0.25, +0.62]; HD 122064 +0.77 [+0.33, +1.23]. **Real,
+  and all in 2016** (sigma Dra 2016 +0.95 [+0.67, +1.25]; 2017-19 equal or
+  better on x04; post-2018 sigma Dra x04 better by 0.20). In 2016 x2-0.4
+  uses the 2018-19 pixel-flat stack (x04 uses stacked flats in every era;
+  2016 is the only era whose stack comes from another epoch). The 2016
+  differences persist for weeks within a star, partly track BERV, and are
+  not shared between stars on the same night: a flat-field or
+  wavelength-solution signature, not the chain (inferred; re-extraction
+  test pending).
+- Nothing flips along the chain: the difference is set before any v5
+  step. What flipped was the metric. Unweighted nightly rms favours x04
+  (it rescues faint frames); weighted rms and ML excess favour the
+  original (2016 bright frames). The extraction comparison and the
+  three-way comparison used different metrics and were both right.
+- x04 keeps more faint traces (median 64 vs 46 per exposure) whose
+  residuals are 1.15-1.31x their errors; with identical traces HD 122064's
+  deficit falls from +0.82 to +0.35.
+
+**Tuning and optimism.** About 200 looks at the residuals went into the
+chain, almost all on the original extraction and scored on tau Cet's
+unweighted nightly rms. With a fast stand-in for the chain (matches it to
+0.01-0.05 m/s on tau Cet), a menu of 14 breaks, 4 exclusions and 240
+regressions, and greedy selection:
+- **Cross-validation** (20 random night halves): in nightly rms, 60-75% of
+  the in-sample gain is optimism (tau Cet +0.45 in sample, +0.12 out). In
+  ML excess optimism is small (+0.40 vs +0.33). The actual v5 knob set,
+  frozen, shows about zero optimism (+0.37 in, +0.33 out) and helps x04
+  equally: it was not tuned to the original's noise.
+- **Null test** (40 noise-only realisations with the real times,
+  telescopes, errors and covariates): the same search adopts all 12
+  allowed knobs every time and "improves" nightly rms by 0.10-0.15 m/s
+  (95th percentile 0.34), ML excess by 0.00-0.03 (<= 0.07). So
+  nightly-rms gains of 0.1-0.2 m/s from a search are not evidence; ML
+  excess is a much more honest metric.
+- **Held-out stars, step by step:** the breaks help only tau Cet (-0.30);
+  exclusions and the T2 count slope do about nothing. **Timing helps tau
+  Cet (-0.69) but hurts HD 122064** (+0.58 [+0.28, +0.94] original, +0.35
+  x04), all pre-2018. The RV residuals regressed on the timing correction
+  give a slope of ~0 for every star pre-2018 (tau Cet 0.51 +- 0.58, sigma
+  Dra -0.51 +- 0.89, HD 122064 0.06 +- 0.63) but 0.92 +- 0.32 for tau Cet
+  post-2018. The pre-2018 timing corrections are not supported by the RVs.
+  51 Peg K is unchanged by every step.
+
+**How we fooled ourselves:** (1) compared two separate CIs on different
+exposure sets; (2) compared results scored with different metrics; (3)
+scored chain choices on a metric that a pure-noise search improves by
+~0.15 m/s; (4) accepted timing on tau Cet and reported "no significant
+change" elsewhere, although it degrades HD 122064.
+
+Consequences: the tau Cet excess of ~1.75-1.8 m/s stands (it is in ML
+excess, which barely responds to tuning, and NEID independently rules out
+the star). The timing term's attribution (FINDINGS "timing") needs
+re-validation per star and era. The evaluation protocol is now in
+DESIGN.md.
+
+## 2026-11-25: Three-way comparison and the tau Cet budget on x2-0.4 (testbed branch threeway)
+
+Legacy production pipeline vs the test bed's v5 chain on the original
+extraction (fit_v5, reproduced bit-exactly) vs the same chain on x2-0.4
+(timing dv_best, T2 count-slope regression, kiwispec.yaml per-telescope
+breaks, CTI, era zero-points). Legacy RVs are time-stamped with the UTC
+JD of the header midpoint (not BJD); legacy covers 2016-02..2019-01.
+
+tau Cet, 153 exposures common to all three; nightly rms / within-night /
+ML nightly excess, m/s:
+
+| Period (exp / nights) | Legacy | v5, original | v5, x2-0.4 + CTI |
+|---|---|---|---|
+| 2016-17 (60 / 44) | 16.3 / 9.7 / 14.7 | 3.95 / 2.57 / 2.47 | 4.95 / 2.18 / 2.28 |
+| 2018-07..2019-01 (92 / 59) | 5.03 / 8.85 / 4.15 | 2.26 / 2.47 / 1.53 | 2.39 / 3.04 / 1.66 |
+| overall (153 / 104) | 11.6 / 9.1 / 9.2 | 3.16 / 2.50 / 1.83 | 3.75 / 2.79 / 1.85 |
+
+Legacy's scatter is uncorrelated with the test bed's (r <= 0.2) and is not
+photons (formal errors are similar): the 3-4x gain is the pipeline.
+
+**tau Cet budget on x2-0.4 + CTI** (all 352 exposures 2016-2026):
+- ML nightly excess **1.78 [1.62, 1.96] m/s** (original extraction 1.75):
+  the extraction is not the limiting term.
+- Within-night: photon-limited (excess 0.00, < 0.28 m/s).
+- Common to all four telescopes: the per-telescope part is < 0.62 m/s
+  (95%).
+- **Not BERV or season**: r(nightly residual, BERV) = +0.08; removing a
+  BERV slope and an annual sinusoid leaves 1.77. (The BERV/season
+  dependence seen in the per-exposure LSF kernels of lsfillum is absorbed
+  there, not left in the v5 residuals.)
+- Photon floor 1.48 m/s per four-telescope exposure, 1.05 m/s nightly;
+  only 15% of exposures have all four telescopes.
+
+**Per-era B-star LSF maps (Be0) in the full chain:** worse for tau Cet
+(excess 1.78 -> 2.08), neutral for HD 122064, slightly worse for sigma Dra
+(3.07 -> 3.46). lsfillum's gain (4.92 -> 4.77) was on the uncorrected QD
+baseline and does not survive the v5 corrections.
+
+Other stars on x2-0.4: sigma Dra nightly 10.94 -> 8.68 and HD 122064 8.58
+-> 6.83 (smaller era steps, cleaner faint frames), but their ML excess
+rises on common exposures (2.67 -> 3.07; 3.13 -> 3.85). 51 Peg K = 55.34
++- 1.28 (rms 3.19). CTI is a 0.2 m/s effect.
+
+**Count floor:** removing the RV code's 150-count floor lets dark or
+unfed fibres into the fit (median error 2.6 -> 7.8 m/s). A floor of 100 e-
+per exposure-telescope recovers all 21 lost HD 122064 frames and leaves
+the weighted result unchanged; specfast should keep a per-telescope count
+floor near that level.
+
+## 2026-11-25: Whole-archive re-extraction x2-0.4 (testbed branch extract2)
+
+Every KiwiSpec star, B-star and daytime frame in the observatory archive
+through 2026-11-07 is re-extracted with x2-0.4: 21,735 OK, 2 failed (bad
+raw files: one empty, one with no FITS header), 582 excluded (robofast
+dry runs from 2026-11-08). x2-0.4 = x2-0.2 plus the long-term stacked bias
+(479 nights), the kiwispec.yaml detector constants (gain 1.265 e-/ADU,
+read noise 2.85 ADU, 4.8 ADU in 2016-03-22..04-01; saturation 62,000 ADU
+raw; overscan handling and raw layout read from the data shape; warm-CCD
+flag), and post-2018 era profiles. 12,575 frames (2016, and 2020 on) use
+the 2018-19 pixel-flat stack because they have no usable slit flats.
+Flags carried per frame: 1,031 warm CCD, 1,084 with no usable overscan
+(era bias level), 8,426 with a saturated raw pixel, 3,265 with all four
+telescopes dark. Cost 158 CPU-h; 100 GB of products.
+
+Same-exposure comparison with the original extraction, same RV code (m/s;
+unweighted rms / nightly / within-night):
+
+| set | original | x2-0.4 |
+|---|---|---|
+| tau Cet pre-2018 (80 exp) | 5.66 / 6.08 / 3.14 | 5.75 / 6.30 / 3.06 |
+| tau Cet post-2018 (251) | 4.20 / 3.96 / 2.83 | 4.13 / 4.07 / 2.43 |
+| HD 122064 pre-2018 (202) | 6.65 / 7.34 / 5.06 | 5.69 / 6.01 / 3.89 |
+| HD 122064 post-2018 (19) | 4.77 / 4.84 / 3.41 | 3.81 / 3.85 / 3.08 |
+
+- Bright exposures are unchanged to about +-0.2 m/s; the gains are on
+  faint exposures (HD 122064 pre-2018 nightly 7.34 -> 6.01). The extraction
+  is not what limits tau Cet.
+- Pulls 0.96-1.30 in every error class. 51 Peg K = 55.3 +- 1.7 (rms 3.9)
+  against 54.3 +- 2.0 (rms 4.8). x2 recovers exposures the original lost
+  (tau Cet post-2018: 271 vs 251).
+- The T2 count-level slope (+8.0 +- 0.6 m/s/dex) survives the new
+  extraction, so it is not an extraction artefact.
+- Ten of 21 lost HD 122064 frames sit at the RV code's 150-count floor;
+  removing the floor and weighting by errors recovers all 21 (an RV-side
+  change, not yet made).
+
+## 2026-11-25: NEID tau Ceti through specfast: the stellar floor and the MINERVA overlap
+
+Public NEID L2 (DRP v1.5.2, one master wavelength solution): 132 frames,
+2023B (12 nights), 2024B and 2025B (including 11 nights MINERVA also
+observed); 124 pass an RV-blind cut on S/N and exposure-meter flux
+variability. BERV range +-22 km/s. 2021B (DRP v1.5.3) left out.
+
+specfast infer mode on 18 telluric-light orders (409-639 nm), one
+template, L1 wavelengths fixed, one offset per season (segment offsets
+split at 2024-03-01, below):
+
+| | specfast | NEID CCF (DRP) |
+|---|---|---|
+| rms per exposure | 0.73 m/s | 0.86 m/s |
+| within-night rms (formal) | 0.51 (0.32) | 0.46 (0.32) |
+| rms of nightly means (expected) | 0.61 (0.23) | 0.80 (0.22) |
+| night-to-night excess | **0.56** | **0.77** |
+| BERV slope | -0.004 m/s per km/s (r -0.07) | -0.016 (r -0.28; ~0.7 m/s across the season) |
+
+The two pipelines differ by 0.63 m/s per exposure (r = 0.69) and 0.55
+m/s in nightly means (r = 0.72). The ~0.4 m/s within-night excess in
+both is consistent with tau Ceti's p-modes and granulation in 60-110 s
+exposures.
+
+- **tau Ceti's stellar night-to-night floor is <= 0.6-0.8 m/s**: the whole
+  NEID excess, an upper limit on the star (it includes NEID's own
+  instrument and pipeline terms). This replaces the literature estimate
+  (~0.7 m/s) with a measurement.
+- **MINERVA's excess is not stellar.** On the 11 overlap nights MINERVA's
+  nightly means (testbed v5) scatter 3.3 m/s (formal ~2.0; chi2 21 for 11
+  nights) and correlate with NEID's at r = +0.08 and with specfast-on-NEID
+  at r = -0.03. NEID scatters 0.96 and specfast 0.81 m/s on the same
+  nights. Only 11 nights with 1-4 MINERVA exposures each, but a stellar
+  signal of MINERVA's excess size (~1.8 m/s) would have shown.
+- **Modify mode with the DSST prior** (7 orders, 501-631 nm) agrees with
+  infer mode on the same orders to 0.27 m/s rms (formal 0.53), excess
+  0.62 m/s. DSST segment zero points span +-100-185 m/s (the known DSST
+  zero-point problem); inferred templates avoid it.
+- **NEID's "BERV slope" is not a barycentric-correction error.** specfast
+  applied NEID's own barycentric correction (z_bary from the L2 header;
+  0.08 m/s rms difference from re-applying it), so both pipelines share it
+  and it cancels in their difference, yet NEID minus specfast still trends.
+  Within each season tau Ceti's BERV and time are correlated at r = -0.93
+  to -0.98, so a BERV slope can't be told from a drift through the season.
+  A within-season time trend fits NEID at least as well (0.0096 +- 0.0019
+  m/s per day, about 1.3 m/s over a season; NEID minus specfast 0.0073 +-
+  0.0014). With both terms fitted, neither is cleanly separated. The likely
+  sources are in NEID's CCF RVs (mask and template mismatch, telluric
+  contamination that moves with BERV) or a slow instrument or calibration
+  drift that specfast's template fit absorbs differently. A wrong proper
+  motion or coordinate would give a secular trend, not one that resets each
+  season.
+- **Not tellurics either (per-order test).** NEID's per-order CCF RVs
+  (L2 CCFRVnnn) were fitted for a within-season trend (per-season offsets)
+  and compared with each order's telluric content from NEID's own telluric
+  model. The 55 telluric-free orders (< 2% of pixels below T = 0.999,
+  mostly < 520 nm) carry the trend (weighted mean +0.53 +- 0.20 m/s per
+  140 days); the 22 telluric orders do not (-0.05 +- 0.47); the per-order
+  slope anticorrelates with telluric pixel fraction (r = -0.44). The
+  trend repeats in both full seasons (NEID CCFRVMOD +1.13 and +1.25 m/s
+  per season in 2023B and 2024B; specfast +0.08 and +0.28 on the same
+  exposures; 2025B spans only 43 days). So it depends on the RV method
+  (CCF with NEID's mask vs a template fit to the data) on the same L1
+  spectra, not on the star, the barycentric correction or tellurics.
+  Candidates still open: CCF mask and line-blend mismatch, CCF order
+  weights, and detector-frame errors (wavelength solution, pixel
+  structure), which move across the stellar lines as BERV changes.
+- **Red orders with NEID's telluric model divided out** (584-787 nm):
+  per-order scatter reaches the formal error (2.1 vs 2.1-2.4 m/s; NEID's
+  per-order CCF RVs scatter 7-14 m/s there). This works on tau Ceti, not on
+  the Sun, because the +-22 km/s BERV spread separates star from
+  tellurics. A red-only RV still has a 1.07 m/s excess.
+- **An era break inside one DRP version.** Orders at 487-524 nm step by
+  +-4-5 m/s between 2023B and 2024B (same sign in 2024B and 2025B), with
+  0.9-1.2 m/s within-night scatter and no BERV dependence, although the
+  DRP version and master wavelength file are unchanged. Splitting segment
+  offsets at 2024-03-01 brings per-block residuals from 1.87x to 1.39x
+  formal. NEID eras, like KiwiSpec's, must be found in the data; the DRP
+  version is not enough.
+
+Not all red-order and DSST runs reached the 0.02 m/s tolerance in 6
+sweeps (last changes 0.003-0.015 m/s).
+
+## 2026-11-25: Why two implementations of the same model disagree (cross-start test, PR #10)
+
+specfast (v5-equivalent: point sampling, linear iodine depth) and the
+test bed (wavedist QD) fitted the same model to the same exposures differ
+by ~1.1-1.5 m/s per exposure, partly common across telescopes. Test on 40
+exposures (2017-2020, 2,431 traces), parameters mapped exactly between
+the two parameterizations:
+
+- **Not the optimisers.** Each code's own solution is its own chi2
+  minimum (the other code's solution is worse by a median chi2 of 807 and
+  959). Started from the other's solution, specfast returns to its own
+  velocity within a median 0.002 m/s and the test bed within 0.06 m/s;
+  the disagreement is unchanged (per trace 6.4 -> 6.3 m/s robust,
+  per exposure 1.47 -> 1.55).
+- **The test bed's optimiser adds a little noise.** Spread of converged
+  velocity over starts at v +-50 m/s and wavelength +-0.1 px: test bed
+  (scipy trf) median 0.067, 90th percentile 0.38 m/s; specfast
+  (Gauss-Newton) 0.004 / 0.03 m/s. At most a few tenths of a m/s per
+  exposure; fixable with tighter tolerances.
+- **The models differ in how the iodine atlas is represented.** Switching
+  specfast's conventions toward the test bed's one at a time (10
+  exposures; per-trace / per-exposure robust sd of the difference):
+
+  | specfast variant | per trace | per exposure |
+  |---|---|---|
+  | base | 5.31 | 2.41 |
+  | kernel truncated at 4 sigma | 5.35 | 2.40 |
+  | atlas interpolated in transmission, not optical depth | 3.48 | 2.75 |
+  | model grid anchored per trace | 4.52 | 2.37 |
+  | all three | 1.72 | 1.02 |
+
+  The remaining 1.7 m/s per trace is probably the pixel window, which
+  still differs on 27% of traces.
+
+**Reading.** The NIST scan (0.23 km/s steps) resampled onto a 0.25 km/s
+model grid is not converged: the interpolation choice (linear in T or in
+tau) and the grid phase move a trace's velocity by 3-5 m/s and an
+exposure's by ~1 m/s. Neither convention is "right"; a 0.0625 km/s grid
+moves per-trace velocities by ~2 m/s in both codes. These per-exposure
+differences are not the common nightly excess, though they are of
+similar size: the fine grid leaves both codes' ML excess unchanged
+(test bed 1.54 -> 1.54, specfast 1.84 -> 1.81 m/s). Practical
+consequence: the atlas must be represented on its native samples (or
+oversampled well beyond them) with a stated interpolation, and the
+representation tested by grid phase and interpolation changes, not by
+grid step alone.
+
+## 2026-11-25: Static optical LSF vs per-exposure illumination kernel (testbed branch lsfillum)
+
+Question (JDE): the LSF varies across each order; fix the optical part
+and fit only the variable part (illumination, assumed constant across the
+detector) per exposure. Does that remove the night-to-night excess?
+
+**Verdict: no.** The per-exposure kernel makes nightly rms worse on
+tau Cet and sigma Dra. The one clear gain is a static, per-era LSF map
+built from the B stars (Be0, 1,136 B-star frames over 2016-2026, 50,153
+trace fits): tau Cet nightly 4.92 -> 4.77 m/s, within-night 2.96 -> 2.78,
+RV-level sqrt(chi2r) 1.62 -> 1.50, and the two-star era zero-point steps
+fall from 9.6 / 11.7 to 1.7 / 2.7 m/s (part of the era steps is static
+LSF-shape change). (These are on the wavedist QD baseline, not the v5
+episode-corrected numbers.)
+
+Two-star fit (tau Cet + sigma Dra zero-points); nightly / within-night /
+sqrt(chi2r), m/s:
+
+| Level | tau Cet | sigma Dra |
+|---|---|---|
+| base (wavedist QD) | 4.92 / 2.96 / 1.62 | 11.15 / 5.23 / 1.78 |
+| A: Gaussian map + per-exposure width, h3 | 5.44 / 2.99 / 1.65 | 11.38 / 5.64 |
+| B0: one static B-star map | 4.97 / 2.86 / 1.64 | 11.06 / 5.47 / 1.80 |
+| B-pix: B0 + per-exposure kernel | 5.08 / 3.01 / 1.62 | 11.15 / 5.84 / 1.78 |
+| C: kernel linear along/across orders | 5.16 / 2.95 / 1.61 | 11.35 / 5.98 |
+| **Be0: per-era B-star maps, no kernel** | **4.77 / 2.78 / 1.50** | **10.95 / 5.42 / 1.80** |
+| Be0 + kernel | 5.00 / 2.99 / 1.61 | 11.11 / 5.80 / 1.82 |
+| Be0 + kernel + hierarchical prior | 4.66 / 2.83 / 1.52 | 11.00 / 5.40 / 1.78 |
+| E: 3 B-star PCs per exposure | 6.72 / 3.00 / 1.76 | 11.50 / 5.72 / 1.87 |
+
+Kernels are gated (exposure-tels with < 8 usable traces keep the static
+map; ungated they run to their bounds and move RVs by up to 400 m/s).
+
+- **Why a better LSF fit gives worse RVs.** Spectral chi2 falls at every
+  step (median chi2_r 4.53 -> 4.29), but the kernel's RV moves (2.3 m/s
+  per night) barely track the RV error (corr -0.16 nightly), and the
+  B-star-basis kernel E moves RVs in a direction that correlates
+  *positively* with the error (+0.32 nightly). The common-to-all-telescopes
+  part of the fitted kernel tracks BERV and season (E's h3-like component:
+  r = +0.42 with BERV, +0.40 with season). So on stellar frames the
+  per-exposure "LSF" mostly absorbs a BERV- and season-dependent
+  star-iodine mismatch (template), not the instrument. Real LSF changes
+  are best captured as static per-era maps from the B stars.
+- **h3 does not soak up velocity.** Injection on a real tau Cet frame: dh3
+  +0.005 recovered as 0.00517 with a -0.27 m/s leak (vs +7.8 m/s with h3
+  unfitted); a +5 m/s injection recovered as 4.70 with the kernel free and
+  4.68 frozen. d<v>/dh3 = -16 m/s per 0.01, matching iodinfo.
+- **The kernel is mostly constant across the detector** (JDE's assumption
+  holds): along-order terms and the across-order h3 term are at noise. An
+  across-order width term is real (sd 0.005-0.010 vs error 0.002) but
+  RV-neutral.
+- **Illumination vs thermal focus.** Per-exposure width follows throughput
+  and seeing (FAU star size) more than temperature; only T3 is strongly
+  covariate-driven (spectrograph pressure t = -5.9, iodine-cell
+  temperature t = -3.4). Width-temperature slopes are significant per
+  trace (57 of 92 cells, |t| > 3) but RV-neutral (map linear in bench
+  temperature: 4.91 vs 4.94). B-star PCA: PC1 (76%) is a uniform width
+  change common to all telescopes; PC2 (10%) is width varying across
+  orders, red-heavy (the thermal-focus signature); PC3 (2.5%) is an h3/h4
+  mix that differs by telescope. Velocity sensitivity per 1 sd of B-star
+  variation: PC1 +0.25, PC2 +0.88, PC3 -1.68 m/s.
+- **Known events seen in the kernel.** T2 at the 2018-12-17 break: dh3
+  +0.009, width +0.019 (the per-era B-star maps independently show T2 h3
+  going from +0.0004 to +0.0081, so a real LSF change). T2 feed deficit
+  2018-10..12: dh3 -0.008. T1, T3, T4 show nothing at the T2 events.
+- **HD 122064 is the exception.** Its 2016-20 data are dominated by T2
+  feed problems, and the kernel genuinely corrects them: nightly 9.16 ->
+  7.96 (within-night 6.49 -> 7.38); the kernel's RV change anticorrelates
+  with the RV error (-0.44). 51 Peg: K stable (54.45 +- 1.53 -> 54.75 +-
+  1.26), residual rms 3.64 -> 2.87.
+
+**Decision for specfast:** the default LSF is a static per-era optical map
+from the B stars (DESIGN.md "optics" frame). A per-exposure illumination
+kernel stays available, off by default, under a hierarchical per
+(telescope, era) prior, and only for exposures with enough traces; it
+should be switched on where a feed problem is known (T2 2018). The
+BERV/season mismatch it exposes belongs to the template (infer mode), not
+the LSF.
+
+Eras with no B-star frames fall back to the all-era map: e2016b, e2026,
+and T4 in e2024. A consistent per-era run on the new extraction (x2) waits
+for x2-0.4.
+
+## 2026-11-25: NEID solar data through specfast (PR #9)
+
+specfast reads NEID's public L1/L2 (converter and instrument description,
+PR #9) and runs its template module with no iodine on the solar feed: six
+clear days (40 x 55 s frames each), low activity 2021-04-03, 05-02, 05-29
+(sunspot number 0-15) and high activity 2024-04-22, 05-17, 06-03 (SN
+203-266). Infer mode, L1 wavelengths fixed, Gaussian LSF at R = 110k,
+1024-px segments, 18 telluric-light orders (409-639 nm), one template per
+NEID era.
+
+| | 2021 (low activity) | 2024 (high activity) |
+|---|---|---|
+| rms(specfast - NEID DRP) per exposure | 0.33 m/s | 0.36 m/s |
+| daily means: specfast / NEID / difference | 0.40 / 0.34 / 0.15 | 2.12 / 2.01 / 0.13 |
+| within-day rms: specfast / NEID | 0.80 / 0.78 | 0.87 / 0.81 |
+| formal error: specfast (18 orders) / NEID (77 orders) | 0.22 / 0.23 | 0.25 / 0.25 |
+| residual / formal per segment | 1.13 | 1.12 |
+| per-order scatter: specfast / NEID CCF | 0.7-1.7 / 1.8-3.7 | 0.8-1.8 / 2.2-4.5 |
+
+- specfast matches NEID's pipeline to ~0.35 m/s per exposure and ~0.14
+  m/s in daily means at equal formal error from a quarter of the orders;
+  its clean orders are photon-limited (1.0-1.4x formal), NEID's per-order
+  CCF scatter 2-3x. Modify mode (IAG solar atlas prior) agrees with infer
+  mode to 0.02 m/s.
+- **NEID needs era breaks too:** one template across 2021 and 2024
+  inflates residuals to 2.8x formal; per-era templates (or per-(segment,
+  era) offsets) fix it. Between the eras NEID's master wavelength solution
+  changed and the instrument was recommissioned after the 2022 fire.
+- **Red telluric orders are not photon-limited** (2-5x formal, drifting
+  against NEID). The Sun's barycentric spread within a day (~0.14 km/s)
+  can't separate template from tellurics (the separability check flags
+  it), so solar tellurics need an external model.
+- Template zero points against the IAG solar atlas are chromatic (+15..+25
+  m/s at 600-750 nm, -15..-40 at 410-460 nm): the atlas's or NEID's
+  absolute scale; open.
+- Public solar data: 2021-01..2024-06 and 2025-02..2026-11, ~250 frames
+  per day; L2 contains L1 plus tellurics, PWV, CCFs, activity indices, a
+  chromatic exposure meter and per-order flux-weighted barycentric
+  corrections. tau Ceti: 1188 public frames on 158 nights (not yet
+  downloaded). L0 extraction scoped: it needs exactly G-CLEF's
+  calibration path (per-fibre flats, 2D scattered light, fixed weights,
+  comb-light subtraction, a comb pixel-position map).
+- SDO/HMI activity references for the validation set were compiled from
+  memory and still need verifying.
+
+## 2026-11-25: Wavelength structure measured on B-star iodine frames (testbed branch bstarwave)
+
+Test-bed branch `bstarwave` (private test-bed repo, afae175). 50,132
+B-star traces from 892 frames (2016-2026); 2.61M independent 32-px
+windows, each with a local shift fitted against the NIST atlas through the
+per-era B-star LSF (no stellar template involved). Same-night pairs show the
+formal window errors are ~1.18x too small.
+
+| Model | chi2_r | Excess beyond noise (px / m/s) |
+|---|---|---|
+| Quadratic | 11.2 | 0.072 / 82 |
+| Quadratic + D | 3.51 | 0.036 / 41 |
+| Quartic + D | 2.69 | 0.029 / 34 |
+| Sextic + D | 1.93 | 0.021 / 24 |
+| Spline, 128-px knots + D | 1.83 | 0.017 / 20 |
+| **Static table S (cross-fitted) + quadratic + D** | **1.62** | **0.018 / 21** |
+| Static table + sextic + D | 1.55 | 0.016 / 19 |
+
+- **JDE was right that the solution needs much more than a quadratic, but
+  nearly all of it is static.** Same-night pairs (< 2.4 h) show nothing
+  varying beyond noise; per-(tel, era) maps of ~0.04 px (48 m/s) have
+  split-half r 0.87-0.98, are ~90% common to all telescopes (r 0.82-0.90),
+  stable across eras (r 0.86-0.97), move with the spectrum across the
+  remount (r 0.70-0.79 at the same wavelength vs 0.49-0.57 at the same
+  pixel: optics or the iodine/LSF model, not the detector), and are
+  identical for 8 different B stars (r 0.97-0.99). Largest in the red
+  orders 19-23 and at order edges.
+- **Per exposure:** higher-order terms are worth <= 1 m/s at exposure
+  level; a small all-order degree 4-6 component (~0.01 px) correlates only
+  with exposure time (untested, possibly count-level).
+- **Cost in RV if left unmodelled:** 11-18 m/s rms per (tel, order) and
+  21-35 m/s per quarter-segment, static, absorbed by the nuisance offsets;
+  ~25 m/s of the 77-120 m/s static per-segment structure in star fits is
+  wavelength, the rest template (as wavedist concluded). It predicts
+  per-order BERV curves of ~4 m/s rms (stars cross it as BERV changes):
+  weak match to bervcheck overall (r 0.16) but good in orders 8 and 19.
+- **Stitching:** e2v CCD42-40-class, block layout unpublished. The pixel
+  flat shows no stitch line crossing the dispersion (it can't see lines
+  along the dispersion). Local step fits at 256/512/1024 multiples: no
+  common detector step above ~0.01 px (signs flip across the remount;
+  1536 is a marginal candidate). Predicted BERV errors from such steps
+  0.6-1.0 m/s rms per order, uncorrelated with bervcheck. Stitching does
+  not explain the BERV pattern.
+- e2016c (Dec 2016-Apr 2017) B-star frames are unreliable (stale
+  wavelengths); its map falls back to e2017.
+
+Design consequence: wavelength = p + D(p) + S(tel, era, order, p) as
+per-era calibration products from B stars, plus a per-exposure quadratic.
+Product: kiwispec_wavestatic_v1.fits (radish results directory).
 
 ## 2026-11-24: Is the common nightly excess stellar? (testbed branch activity)
 
@@ -1766,3 +4859,1154 @@ Tracing each GMT mode's fibre row through the 2021-12 design:
   natural-seeing interface, not MagAO-X.
 - The 2021-12 design models only the GMT fibre rows, so the Magellan modes
   carry no per-arm design values yet.
+
+## 2026-11-29: NRES rescue, era zero-points and 27 stars (branch nres2)
+
+The archival chain from the full run, extended. The star set is 21 RV standards and quiet dwarfs
+plus 5 planet hosts with published orbits subtracted (2018-2026, all four sites). The arcs give a
+new per-arc science-fibre offset (`wavecal.fibre_offset_series`): the residual of science-fibre
+lines relative to the ThAr fibre after the shared drift. Calibration eras come from arcs,
+documented interventions and pipeline versions, never from star RVs; a random-break control and
+leave-one-star-out (LOSO) zero-points guard against overfitting. All CIs are from a 7-day night-block
+bootstrap.
+
+**A correction to the previous entry.** Two tau Cet frames have no barycentric correction, and that
+crashed tau Cet's runs silently. The full run's specfast rows are therefore sigma Dra and HD 26965
+only. tau Cet is included here.
+
+**Quiet sample: 515 exposures, 307 star-nights, 21 stars.** Night-to-night rms in m/s; paired
+differences are against the archive.
+
+| | all | CPT | ELP | LSC | TLV |
+|---|---|---|---|---|---|
+| archive, no eras | 63.3 [50.5, 70.1] | 49.6 | 104.3 | 45.2 | 43.6 |
+| archive, eras | 37.2 [28.8, 40.0] | 41.7 | 36.2 | 33.7 | 37.9 |
+| specfast, BANZAI wavelengths, eras | 30.9; -6.2 [-8.9, -3.4] | 42.6 | 30.7 | 27.3 | 24.3 |
+| E1+E2+E3, eras | 30.2; -7.0 [-12.0, -1.9] | 34.3 | 32.1 | 30.4 | 25.0 [17.3, 29.8] |
+| E1+E2+E3, eras, LOSO | 43.6; -0.4 [-9.4, +5.4] | | | | |
+
+- **No site reaches 10 m/s night to night.**
+- **Era zero-points give the largest gain** (archive 63 -> 37). Random breaks do as well, so the
+  gain is generic absorption of offsets, mostly one ~+200 m/s ELP episode in 2023 seen by every
+  method. It is not a validated era model.
+- **The per-arc science-fibre offset is real** (tens of m/s, steps up to ~200 m/s, 2-3 m/s per arc).
+  But it changes the night-to-night scatter by < 1 m/s once eras are fitted.
+- **Within a night**, E1+E2 gives 6.8 [5.7, 7.9] against the archive's 16.9.
+- **Shared nightly term across stars.** With eras it is consistent with zero: -5 [-13, +7] m/s for
+  E1+E2+E3, 15 [-6, 22] for the archive. What remains (~25-30 m/s, star-specific, 5-54 m/s by
+  star) repeats within a visit but not across visits or stars. It is not the wavelength solution.
+  Per-acquisition fibre illumination or star-specific template/telluric errors are the candidates.
+- **Brightness.**
+  - As delivered, robust per-star scatter is 70-90 m/s at V 4-7 and ~150 m/s for V 9-10 TESS
+    hosts (S/N ~23). Catastrophic frames dominate the plain rms at every magnitude.
+  - After cleaning and recalibration: 25-35 m/s at V < 7, ~55-90 m/s at V 9-10. The photon limit
+    is ~356 m/s / (S/N per pixel).
+
+## 2026-11-29: NRES per-visit RV term: what it is not (branch nres3)
+
+The nres2 entry left ~25-30 m/s of night-to-night scatter after the era zero-points. That scatter
+repeats within a visit but is not shared between stars on the same night. This entry tests where it
+comes from: detector artifacts, templates, illumination/dispersion, and acquisition. New code is
+`specfast.diagnostics` (split-half covariance, block response, fixed-shape velocity fit, with tests).
+All CIs come from a 7-day night-block bootstrap (500 resamples) with the zero-points refitted in each
+replicate. "Held out" means the model was fitted on half the stars and judged on the other half
+(2-fold, 20-50 random splits).
+
+**A correction to the nres2 entry.** It named "per-acquisition fibre illumination (scrambling,
+guiding/centring)" as a candidate cause. That was an untested guess, not a leading candidate. The
+tests below find no guider or line-shape signature for it. The nres2 entry also listed
+"star-specific template errors". The specfast chain infers each star's template from its own spectra,
+so the archive's mis-chosen synthetic templates (400-700 K too hot, logg 5.0-5.5) never entered the
+specfast RVs.
+
+**Sample.** The nres2 quiet set without the two trend stars (HD 16160, HD 43587): 19 stars, 442
+E0-clean exposures, 250 star-nights. E1+E2+E3, era `all` zero-points. Night to night it is
+21.4 [14.9, 23.3] m/s; within a night, 6.8 [5.7, 7.8]. (nres2's 25-30 m/s was for a different
+paired set that kept the trend stars.)
+
+**Is the scatter really star-specific?** Only weakly. Levene p = 0.046 and Fligner p = 0.055 across
+stars. Shuffling visits among stars reproduces the spread of the per-star rms (p = 0.31): with 7-18
+visits per star, single stars at 10 or 38 m/s are mostly chance. Without the two worst (sigma Dra 38,
+HD 13421 37) the pooled rms is 18.2. Per-star rms does not track Teff, logg, S/N or the share of
+ELP visits (|Spearman| <= 0.25, 19 stars).
+
+### Detector artifacts (hypothesis: fixed defects, so a nonlinear, star-specific function of BERV)
+
+NRES pixels are 2.0 km/s at column 150 and 1.03 km/s at column 3950 (median 1.45). The stars' BERV
+spans are 9-59 km/s (median 53, about 36 px), so lines sweep tens of pixels over any defect.
+
+- **Per star, residual vs BERV, non-parametric.** A leave-one-visit-out kernel smoother
+  (bandwidths 1.5, 3 and 6 km/s) makes the held-out rms worse: 26.0, 26.0 and 24.3 against 21.2.
+  It also does no better than 300 within-star BERV permutations (p = 0.88-0.99).
+- **Pixel phase**, sin/cos(2 pi v_topo / P), leave-one-visit-out. Periods of 1.03-2.0 km/s give a
+  held-out rms of 24-38. That is no better than non-pixel control periods (26-30).
+- **A common function of absolute line position** (v_sys - BERV), fitted jointly on half the stars
+  and predicted for the rest. Held-out rms is 21.8-22.1, against 21.2 with no model.
+- **Per-block functions of line position.** Each block is one order segment of ~950 px, 136 in all.
+  Each block gets its own binned g_b(v_topo), fitted on the training stars' block velocities and
+  carried into held-out exposure RVs. Night to night goes from 21.38 to 21.32. That bounds any
+  position-dependent detector term at <= 1.6 m/s.
+- **Is the term localized on the detector?** No. Exposure RVs were recomputed from disjoint halves
+  of the blocks and the two halves compared visit by visit:
+  - Interleaved (even/odd) orders share sigma_common = 21.3 [14.7, 23.2] m/s, with correlation 0.95
+    [0.92, 0.97]. The half-difference is 3.4 m/s, about the noise.
+  - Random block halves give 20.1-21.4 m/s common.
+  - So nearly all of the term is common to every part of the detector. Localized defects
+    (columns, traps, cosmetic regions) would make the halves disagree.
+- **Signal dependence (CTE, traps).**
+  - The visit residual against log S/N within star has a slope of -3.6 m/s per e-fold (Spearman
+    -0.13; S/N varies by a median factor of 3.7 within a star). That is about 1.5 m/s of the 21.
+  - Block velocities at the low-count order ends (segments 0 and 3) do depend on their counts:
+    -45 m/s per e-fold within star-block, with the visit residual removed. The central segments
+    show ~0. These blocks carry little RV weight.
+- **Calibration frames.** For each camera (cpt fa13, elp fa17, lsc fa09, tlv fa18), two epochs of
+  master bias, dark and lamp flat, the bad-pixel mask, and raw flats with overscan.
+  - Serial CTI by EPER: 7e-7 at CPT and LSC, 1e-7 at ELP and TLV. At column ~2000 that is a
+    centroid shift of <= 0.0014 px (~2 m/s), and only part of that changes between visits.
+  - No trap-trail asymmetry stands out: deficit pixels on the flats are not followed by excess
+    charge (serial asymmetry between -0.03 and +0.03, with no consistent sign across cameras). Parallel EPER could not be measured
+    (no signal in the last row).
+  - Hot columns: CPT 56-64, LSC 240-250, ELP 0, TLV 0. Bias column pattern: CPT 0.9 ADU, others
+    0.1-0.3.
+  - Lamp-flat pixel response on the traces: 0.10-0.26%.
+  - The four archive bad-pixel masks are identical generic masks (0.195% of pixels, 8 full
+    columns), so they say nothing about real defects.
+  - The headers carry only camera names and a DETECTID. DB-74 appears at every site in 2020-21, so
+    it is not a CCD serial. There is no lot information.
+  - **ELP, the worst RV site (30 m/s here), has the lowest CTI, no hot columns and a clean bias.**
+    Detector quality does not track RV performance.
+- **Verdict: the detector hypothesis is not supported.** None of its predictions held up in a
+  held-out test: dependence on BERV or pixel position, localization on the detector, or dependence
+  on flux. Detector terms account for <= 2 m/s of the 21.
+
+### Templates
+
+PHOENIX-ACES templates were fitted block by block (vacuum wavelengths, E1+E2+E3) at two settings:
+the archive's parameters, and each star's literature Teff/logg/[Fe/H] (Heiter+2015 benchmarks or
+Brewer+2016; nearest grid point).
+
+| template | night-to-night (m/s) | within night (m/s) |
+|---|---|---|
+| inferred (specfast) | 21.4 | 6.8 |
+| PHOENIX, archive parameters | 20.8 | 10.0 |
+| PHOENIX, literature parameters | 22.1 | 8.6 |
+
+- Literature minus archive: +1.3 [-0.4, +3.3] night to night. Literature minus inferred:
+  +0.8 [-1.1, +3.0].
+- The correct parameters improve the within-night scatter (8.6 vs 10.0), but not the night-to-night
+  scatter.
+- The visit residuals are the same across templates: correlation 0.82 [0.73, 0.89] between the two
+  PHOENIX settings, and 0.75 [0.62, 0.85] between literature PHOENIX and inferred.
+- Template choice explains none of the term. A telluric cause is also disfavoured: the residual
+  does not depend on BERV, and the telluric-rich red orders are the better ones.
+
+### Illumination and dispersion
+
+- **The term has a fixed shape on the detector.** Each block's response to the visit residual
+  (beta = 1 means the block moves with the RV) is:
+  - by wavelength: 0.78 at 5700 A, 0.77 at 5240, 1.37 at 4860, 1.82 at 4530, 1.84 at 4270;
+  - by segment (low to high column): 1.84, 1.12, 0.98, 1.16.
+  - So the blue orders and the order ends over-respond. Wavelength plus dispersion explain
+    R2 = 0.45 of the map. A pure pixel translation would give the seg-0/seg-3 ratio of the local
+    dispersion (1.61); 1.59 is observed. It would not give the blue excess.
+- **Chromatic split.** The red (orders < 96) and blue halves share sigma_common = 20.1 [14.0, 22.1]
+  (correlation 0.74), but the blue half scatters by 30.2 against 17.7 for the red.
+- **Using fewer blocks:**
+  - Red orders only: 17.7, -3.7 [-4.6, -1.7] against all blocks. The split was pre-specified but
+    not held out.
+  - Held-out mask of the 20% most discrepant blocks: 19.0, -2.4 [-3.0, -1.3].
+  - Held-out fixed-shape correction (y_b = v + a (beta_b - 1)): 20.3, -1.1 [-1.5, -0.4].
+- **Hour angle.**
+  - The visit residual correlates with signed hour angle: Spearman +0.23 (1/sqrt(N) = 0.063). It is
+    stronger in the chromatic index (+0.27).
+  - East to west of the meridian it changes from -6.5 to +20.1 m/s at ELP and from -2.9 to +8.4
+    at CPT, with no change at LSC and TLV.
+  - tanZ x (sin q, cos q) for atmospheric dispersion does not predict it held out (21.2).
+  - A held-out per-site linear hour-angle term gives 20.2, -1.2 [-2.1, -0.2], about 7 m/s in
+    quadrature.
+- **Line shape.** For each exposure and block, a fit to the star's own mean spectrum gave a
+  velocity plus a width change and an asymmetry term.
+  - The method reproduces the pipeline residual: correlation 0.88.
+  - Neither width nor asymmetry correlates with the visit residual (Spearman +0.06, -0.09), and
+    neither predicts it held out.
+  - The per-visit RV change comes without a detectable change in line-spread function. That is
+    unlike far-field/pupil illumination changes and closer to a pure image shift.
+- **Header keywords** (442 archive headers): scheduler seeing, humidity, pressure, sky brightness,
+  moon, CCD/NRES/enclosure temperatures, ND filter position, exposure time, airmass. All give
+  |Spearman| <= 0.13, and none predicts the residual held out.
+- **Guider and telescope**, from the raw frames (AGU tables, 337 exposures guided), compared with
+  the visit residual:
+  - Guide rms has median 0.32" (16-84%: 0.21-0.53); the mean guide offset has median 0.08".
+  - Neither these nor AGFWHM, lost-star fraction, focus offset or mirror temperature correlate
+    with the residual (|Spearman| <= 0.10), and none predicts it held out.
+  - Poorly guided visits are not worse: rms by guide-rms tercile is 26.7 / 20.2 / 16.7 from best
+    to worst.
+  - The exposure meter worked in only 76 of 442 frames.
+- **Verdict.** A chromatic, hour-angle-dependent component exists (blue orders over-respond; ELP
+  and CPT west of the meridian). It accounts for ~7-12 m/s in quadrature, depending on whether one
+  credits the held-out HA term or the red-only reweighting. The achromatic remainder, ~17 m/s, has
+  no guider, seeing or line-shape signature.
+
+### Acquisition and same-unit pairs
+
+- **No same-unit pairs exist in this sample.** The raw frames' telescope tables show that each
+  NRES unit was fed by a single enclosure (cpt domb, elp doma, lsc domb, tlv doma), and both
+  science fibres were used from that one telescope. So the two-telescope comparison cannot be
+  made.
+- **Different stars, same night and telescope:** sigma_common = -5.3 [-10.2, +7.1] m/s over 179
+  pairs. The term is not shared across stars within a night.
+- **Same star, two separate requests on one night:** only HD 26965 (3.7 h apart), with visit
+  offsets of +47 and +29 m/s. That suggests a shared star-night part, but it is one case.
+- **Verdict.** The term behaves as one offset per star-visit: not nightly, not localized on the
+  detector, independent of template. The archive metadata (guider, seeing, telescope) cannot
+  attribute it, so per-acquisition illumination remains possible but undemonstrated.
+
+**Summary of the 21 m/s:**
+
+| candidate | held-out effect on night-to-night | share, in quadrature |
+|---|---|---|
+| detector (BERV/position, CTE) | <= 0.1 m/s | <= 2 m/s |
+| templates | none | 0 |
+| guider statistics | none | 0 |
+| hour angle | -1.2 m/s | ~7 m/s |
+| blue/edge over-response | -2.4 (held-out mask) to -3.7 (red only) | ~10-12 m/s |
+
+About 17 m/s remains unexplained. It is achromatic and per star-visit.
+
+## 2026-11-29: NRES faint-star excess and the chromatic hour-angle term (branch nres4)
+
+The nres2 entry found TESS hosts at V 9-10 (S/N ~23) with 55-90 m/s of scatter, 4-6x their photon
+limit. The nres3 entry found a chromatic hour-angle term at ELP and CPT. This entry tests the
+suspected causes of both, with held-out tests and placebos. All CIs come from a 7-day night-block
+bootstrap (500 resamples unless stated). "Held out" means fitted on half the stars and scored on
+the other half.
+
+**Who did what to the pixels.**
+- *BANZAI-NRES (LCO), in every archive product used here:* overscan, bias, dark and gain on the 2-D
+  frame (`e92-2d`), and the 1-D extraction (`e92-1d`) with the master lamp flat's weights.
+  - Its source shows that `BackgroundSubtractor` is switched off. So the 1-D flux keeps the
+    interorder (scattered) light as an additive pedestal.
+  - There is no cosmic-ray rejection.
+  - With a high-S/N flat the weights are nearly uniform across the 11-row trace, so it behaves
+    like a box extraction.
+- *Ours:*
+  - E1+E2 wavelengths, template inference and RVs, as before.
+  - New here (`specfast.converters.nres2d`, with tests): from the `e92-2d` image and the master
+    flat, trace centres; a smooth interorder background from pixels > 7 px from every fibre centre;
+    extraction of the unlit science fibre (mirrored about the ThAr fibre); and Horne optimal
+    extraction with cosmic-ray clipping.
+  - Our re-implementation of BANZAI's weighted sum reproduces the archive 1-D flux to < 1e-4.
+- *Frames:* 273 `e92-2d` frames plus their 79 master flats were streamed and deleted after
+  extraction (about 16 GB transferred; < 0.2 GB on disk at any time). They cover every TESS-host
+  frame with an E1+E2 RV and three bright controls (HD 4628, HD 146233, HD 9562).
+
+**The faint sample.**
+- 13 TESS hosts with published orbits subtracted and quiet-sample zero-points.
+- TOI-1355, TOI-1670 and TOI-5126 fail catastrophically (robust scatter > 300 m/s). They are kept
+  separate ("cat").
+- The other 10 hosts ("core") have 107 exposures (E1+E2, 6 sweeps): rms 146.7 m/s, robust
+  47.3 m/s, photon 14.3 m/s. The bright per-exposure floor is 27.1 m/s, so ~31 m/s is expected.
+- **The excess is concentrated in a few stars.**
+  - Five stars are at expectation: HD 15337 34, HD 23472 29, TOI-1431 20, TOI-2076 22 and TOI-561
+    47 m/s, against 28-38 expected.
+  - The rest: TOI-1842 has one 1.3 km/s frame and a CPT-TLV offset. TOI-677 (an F star) has
+    same-night pairs that differ by 100-400 m/s. TOI-836 has nightly offsets of +-150 m/s that
+    repeat within the night. TOI-260 and TOI-784 are worse at CPT in 2021.
+- **The pipeline at low S/N is not the cause.** The three bright controls were degraded to
+  per-pixel S/N 19 with a 30% pedestal and matching noise. Their robust scatter goes from 19.9 to
+  22.6 m/s (+2.6 [-4.4, +6.8]); the rms goes from 20.3 to 33.2 (outliers). Faint-core robust scatter
+  is 40-43 m/s on the same chain, which leaves ~35 m/s of robust star- and frame-specific excess.
+
+### Task A: suspects for the faint-star excess
+
+| suspect | direct measurement | RV test | verdict |
+|---|---|---|---|
+| ThAr leakage into the science trace | unlit-fibre/ThAr high-pass regression, 273 frames: k = 6.6e-6 +- 1.9e-6 (per site -3.4e-5 to +1.5e-5); 2-D wing of bright ThAr lines at the unlit-fibre distance 3.4e-5 of peak | injected k x ThAr into each frame (solar-twin model at the frame's velocity): rms pull 0.03 m/s at 1e-5, 0.26 m/s (max 1.8) at 1e-4. ThAr amplitude vs residual: Spearman -0.09; held-out fit worse (-5.6 m/s). Masking +-3 px around strong ThAr lines: robust +3.4 [-7.5, +13.0] | **rejected** (< 1 m/s) |
+| sky / Moon / twilight | NRES has no sky fibre. The unlit science fibre is not on sky (OBJECTS = none) and is ~0 after background subtraction. Sky was modelled instead: KS91 moonlight + twilight + per-site dark sky (r = 0.78 with the WMS sky meter), 2.6" fibre, solar-spectrum injection pull curve (max 2.6 km/s per unit flux ratio at dv ~ 4-5 km/s) | predicted sky/star flux ratio median 1e-4 (LSC, TLV) to 6e-4 (ELP); predicted pull max 1.6 m/s. Physical model applied with coefficient 1: mean r^2 changes by -1.7 [-9.2, +6.1] m^2/s^2 against an excess variance of ~2e4. Held-out free coefficient -2.2 m/s. Bright-moon frames (moon up, > 50% lit, < 60 deg away) are not worse (rms 29). ELP is not the brightest site in the WMS data (TLV is) | **rejected** |
+| interorder background (pedestal) | BANZAI does not subtract it. Median 2.1 e-/px (up to 42); share of the 1-D flux median 4% (faint frames 6.6%, 90th percentile 23%, up to 47% at CPT in 2021-22). Faint residual magnitude correlates with it (Spearman +0.28; within star +0.19) | BANZAI-1D minus our background (same weights), faint core: rms +4.4 [-6.7, +16.3], robust -1.9 [-11.1, +5.2]; bright control 0.0 [-0.3, +0.3] | **present, but subtracting it does not reduce the scatter** |
+| cosmic rays (not rejected by BANZAI) | ~400 CR-affected pixels per faint frame (130 bright); count does not track the residual (within-star Spearman -0.17) | high-pedestal frames (share >= 0.1, CPT 2021-22; 20 frames, 4 stars, a post-hoc subset): BANZAI 117 m/s, our extraction with CR clipping 69, the same without clipping 108 | **plausible for the CPT 2021-22 frames only**; not network-wide |
+| extraction weights | our optimal extraction is biased by the frame's trace offset dy against the flat (sd 0.01-0.13 px, largest at LSC) times the line tilt: -819 m/s per px from HD 4628, -400 to -800 in every star where dy varies. BANZAI's near-box weights are immune (residual vs dy <= 3 m/s) | optimal, uncorrected: faint core robust +29.4 [+19.7, +50.0], HD 4628 15.5 -> 104.7 m/s. Corrected with the HD 4628 slope (held out by star class): faint core rms 61.9 -> 54.7 (-7.2 [-23.8, +9.5]), robust 39.7 -> 52.0; high-pedestal frames -40.4 [-68.3, -11.3] | **optimal extraction needs a tilt model**; no robust gain overall |
+
+- **How much each explains.** The robust excess is ~35 m/s.
+  - ThAr: ~0. Sky: ~0.
+  - Background subtraction: at most ~11% of the robust excess variance (-1.9 m/s robust; CI
+    includes 0).
+  - Cosmic rays plus background, through our extraction: about half of the excess in the CPT
+    2021-22 high-pedestal frames. That subset was chosen after looking at the data, so it needs
+    confirmation.
+  - The rest (TOI-677, TOI-836, TOI-1842's site offset, the three catastrophic stars) is star- or
+    night-specific and untouched by any suspect.
+- **Blue down-weighting** (the Task B correction) does not help faint stars: red-only rms +8.7
+  [-10.2, +21.9], robust -0.6.
+- **New faint scatter after fixes.** No fix gives a robust network-wide gain. The best are the
+  background-subtracted BANZAI flux (faint core robust 40.8 m/s against 42.6) and the tilt-corrected
+  own extraction (rms 54.7 against 61.9, CI includes 0).
+- **TOI implication.** This counts open TFOPWG PC/APC candidates with NRES archive data, strict
+  target match, >= 4 exposures and a catalogue-predicted K, scored by K / sigma_K >= 3.
+  sigma per exposure = 27 m/s floor (+) 356/SNR(Tmag) (+) excess X. The counts are 29 at X = 0,
+  21 at X = 35 (the robust excess), 17 at X = 50, 6 at X = 100 and 0 at X = 143 (the rms excess).
+  So what decides the TOI yield is outlier-robust estimation (and dropping the few failing stars
+  and frames), not a calibration fix found here.
+
+### Task B: the chromatic hour-angle term
+
+- **Ruled out a priori: spectrograph flexure.** Each NRES spectrograph sits on a fixed bench and
+  does not move. Only the telescope-side feed moves.
+- **Mount and optics.** The LCO 1-m mounts are equatorial: `ROTMODE = FIXED`, and `ROTSKYPA` is
+  constant within each configuration. The guider is unfiltered (`air`). No ADC keyword appears in
+  the archived headers, so no ADC state is logged and no split was possible.
+- **Most of the chromatic index is calibration.** Blue-minus-red per exposure has an rms of 71 m/s
+  with star means only. Era-cell offsets (they differ by up to ~230 m/s between units and eras) take
+  it to 20.9 m/s per visit. All tests below use the era-centred index.
+- **The term is real at CPT and ELP.**
+  - Spearman of signed HA with the chromatic visit index: CPT +0.61, ELP +0.34 (placebo 95%
+    < 0.29); LSC +0.01, TLV +0.18.
+  - Stars seen on both sides of the meridian give a west-minus-east RV offset of median +28 m/s at
+    ELP (5 stars), +10 at CPT (6), -4 at LSC (12) and -1 at TLV (16).
+- **Hour angle, BERV and parallactic angle are tangled.** Within star, corr(HA, BERV) = -0.68, and
+  for these stars rd sin q tracks HA (Spearman +0.98). Within-star joint fits per site:
+  - CPT: BERV -0.46 +- 0.18 m/s per km/s (t -2.6), HA +1.6 +- 1.4 m/s/h.
+  - ELP: HA +5.25 +- 1.04 m/s/h (t 5.1), BERV +0.45 +- 0.18.
+  - LSC: nothing. TLV: HA t 1.9.
+- **Held-out comparisons on the chromatic visit index** (2-fold over stars x 50, per site; no-term
+  20.89 m/s; placebos permute the regressors within site):
+
+  | model | held out | placebo |
+  |---|---|---|
+  | BERV (within star) | 20.90 | 21.65 |
+  | linear HA | 20.59 | 21.57 |
+  | DAR, rd (sin q, cos q), blue-red refraction difference | 21.07 | 22.13 |
+  | tanZ (symmetric) | 21.61 | 21.71 |
+  | BERV + HA | 20.98 | 22.13 |
+  | BERV + DAR | 21.45 | 22.81 |
+  | flux colour (continuum slope) | 21.82 | 21.57 |
+  | sky (WMS + Moon + twilight) | 22.75 | 22.52 |
+  | ThAr amplitude | 21.67 | 21.61 |
+
+- **Feed offset x DAR, the joint vector model.**
+  - Fitted on per-exposure, per-block chromatic velocities (exposure mean removed, star x block and
+    era-cell x block centred). The image offset is a pointing-dependent feed offset F(HA[, Dec])
+    plus DAR(lambda, z, q). The chromatic RV is g.D + 2 F^T K D (+ D^T K D), so the cross terms
+    are h_i D_j with h = (1, sin HA, cos HA).
+  - Held-out chromatic visit rms (2-fold x 20; no-term 21.37): tanZ 21.40, HA 21.35, BERV 21.33,
+    BERV+HA 21.39, DAR-linear 21.24 (placebo 21.49), joint 22.81 (placebo 21.67), joint+BERV 23.13,
+    joint+Dec 23.91, joint+quadratic 23.78.
+  - In-sample dBIC (n = visits) is +22 to +196 for every term.
+  - The fitted cross-term magnitudes overlap between sites (bootstrap over exposures): ELP 57
+    [34, 94], LSC 27 [15, 107], TLV 13 [11, 90] m/s per arcsec; CPT is degenerate (constant and
+    cos HA collinear). So ELP and CPT show no distinct feed offset.
+- **Implied scrambling gain.**
+  - Without scrambling, a shift of one fibre diameter (2.6") moves the line by about one resolution
+    element (5.66 km/s), i.e. ~2.2 km/s per arcsec.
+  - Linear DAR fitted to the chromatic index gives 45 +- 18 m/s per arcsec at CPT and 27 +- 8 at ELP,
+    i.e. gains of ~50 and ~80 (2-sigma lower bounds 27 and 50). LSC and TLV give 21 +- 11 and
+    20 +- 11, with no significant signal at the same refraction.
+  - DAR moves the image on the fibre face (near field), which octagonal fibres scramble well;
+    gains of hundreds or more are usual. So **DAR alone would need an unrealistically low gain**.
+    It would also act at LSC and TLV, which show nothing. The far-field (feed-angle) path is not
+    constrained by these data.
+- **Detector-frame (BERV) test.**
+  - Chromatic block residuals were binned by the star's topocentric line position, per unit and
+    block (3 km/s bins), with the pattern taken from training stars. Held-out chromatic visit rms is
+    22.26 against 21.37 with no pattern and 22.05 for the placebo. No fixed pixel-space pattern
+    predicts held-out visits.
+  - On the faint/extracted frames: within-star chromatic slope on BERV -1.06 +- 0.64 m/s per km/s
+    (BANZAI), -0.58 +- 0.73 (minus background), -0.52 +- 0.61 (own extraction); no detector-frame
+    pattern helps in any of them.
+  - Every visit had simultaneous ThAr. Within site, ThAr intensity terciles show no consistent
+    trend.
+- **Verdict.**
+  - The chromatic term at ELP and CPT is real (~10-30 m/s west minus east).
+  - None of these predicts it better than no term held out: DAR with imperfect scrambling, feed
+    offset x DAR, airmass/continuum slope, sky/scattered light, a detector-frame (BERV) pattern, or
+    ThAr.
+  - The only held-out gain is linear HA (20.89 -> 20.59 on the chromatic index; for RVs, held-out
+    sign-step 21.23 -> 20.93).
+  - A detector-frame or BERV origin is not supported. DAR via near-field scrambling is physically
+    implausible at the required gain. Feed offset x DAR is disfavoured by cross-validation and BIC.
+  - The robust correction stays the empirical one: down-weighting the blue orders (weight chosen
+    on training stars) gives 21.4 -> 18.0 m/s night to night on the bright sample, -3.51
+    [-4.30, -1.67].
+
+New code: `specfast.converters.nres2d` (trace centres, interorder background, Horne extraction with
+CR clipping, unlit-fibre position, leakage coefficient) with synthetic tests. Ledger rows have the
+prefix `nr5_`.
+
+## 2026-11-29: Atlas swap and telluric matched filter combined; is I2_0.1 better? (testbed branch combo)
+
+Question: do the two remaining leads for tau Cet's ~1.5 m/s unexplained nightly excess, the I2_0.1 atlas (-0.32)
+and the telluric matched filter (-0.24 held out), add, and is I2_0.1's gain a better wavelength reference or an
+artefact? Pre-registered in `results/combo/README.md` with addenda A-C (outside reviews) before any combo number
+was computed; D (frozen-fit signatures) and E (interpolated atlas) are post hoc. Frozen v5 chain, NEID template
+(tau Cet), DSST (sigma Dra); all baselines and the iodine2 / tellmf2 tables reproduced exactly first.
+
+**The two leads are the same effect for tau Cet.** 332 exposures / 207 nights, paired 7-day blocks:
+
+| case | tau Cet excess | d vs NIST | sigma Dra d |
+|---|---|---|---|
+| NIST baseline | 1.78 | | (2.82) |
+| I2_0.1 dispersion-corrected | 1.46 | -0.32 [-0.75, -0.02] | -0.16 [-0.28, -0.03] |
+| telluric, cross-fitted | 1.64 | -0.14 [-0.42, +0.25] | -0.53 [-0.81, -0.21] |
+| both | 1.42 | -0.36 [-0.79, +0.07] | -0.58 [-0.89, -0.17] |
+| both - atlas | | -0.04 [-0.23, +0.24] | -0.42 [-0.71, -0.06] |
+
+- For tau Cet the matched filter adds nothing once the atlas is swapped. The interaction test cannot tell
+  additive from full overlap (both nulls survive). For sigma Dra it is the other way round: the atlas adds nothing
+  once the telluric correction is in (both - telluric -0.05), and the interaction rejects additivity.
+- Scoring with a common error vector changes nothing (<= 0.03).
+- **A depends on the atlas.** With signatures through a frozen level-1 fit (the injected-chain signatures are
+  not linear: clipping and the error scale move), A = 3.84 [2.25, 5.54] on NIST and 2.23 [0.51, 4.15] on I2_0.1,
+  difference -1.61 [-2.62, -0.43] (season blocks [-2.29, -0.20]). Real tellurics predict no change. sigma Dra
+  -0.51 [-0.83, -0.23]. The water-variable part of the signature survives on the learned-pattern series
+  (2.3-2.6, CI excludes 0); the static part does not.
+- **The telluric machinery is calibrated by the atlas.** The atlas difference ln(T_NIST/T_I2_0.1) pushed through
+  the same specfast linearised model and chain predicts the measured nightly atlas shift with slope 0.75
+  [0.42, 0.94] (season blocks), r 0.73, and the per-trace shifts with slope 0.81 (r 0.79). The machinery does not
+  under-predict production's response to weak observer-frame features; A ~ 3.7 is not explained by fit
+  amplification.
+- **Atlas forensics.** No lab-air water in either scan (-0.04 +- 0.06 mm), no stellar imprint. The learned
+  observer-frame pattern correlates with the atlas difference at lag 0 (r -0.19, 17 sigma): it had partly
+  re-learned the atlas. The -16..-12 km/s BERV bin (tau Cet at ~0 observer-frame velocity), -3.0 m/s and
+  unpredicted by tellurics, is -1.2 on I2_0.1.
+
+**Wavelength-solution check.** The I2_0.1 gain comes from the velocities: with NIST's errors -0.34, with only
+I2_0.1's errors +0.01. It is not from the gates (3 traces), the era zero-points (<= 0.3 m/s), the per-order
+offsets (a smooth +-14 m/s order ramp, absorbed), a BERV-dependent dispersion change (none for tau Cet), the
+matched LSF width (-0.03 of -0.26), or telluric pixels (velocity changes uncorrelated with the telluric
+prediction; water orders contribute -0.02 (m/s)^2 of -1.17). It is the linear response to the atlas's line content,
+concentrated in orders 6-15. NIST's better chi2 comes from red-order line depths that carry no velocity.
+- But the B-star frames say neither atlas is right: at line scale they follow the NIST-I2_0.1 difference
+  60% of the way to NIST (0.62 [0.59, 0.64]), while tau Cet's RVs prefer the full I2_0.1 line content (linear
+  interpolation, minimum at w = 1.0 [0.5, 1.5]).
+
+Verdict:
+- I2_0.1 (dispersion-corrected) is an empirically better RV atlas for MINERVA by ~0.3 m/s in excess (~1 m/s in
+  quadrature) for tau Cet. No artefact was found. Adopt it only as an interim choice: it is not a better
+  wavelength reference, and its line content is not closer to the cell's.
+- The telluric matched filter's extra amplitude is largely the same atlas error. For tau Cet the telluric
+  correction is redundant after the swap. ~1.4 m/s of tau Cet's excess remains unexplained (1.42 after both).
+- Next: test whether the RV-relevant part of the atlas difference is symmetric (fittable by a centroid-preserving
+  effective atlas from B-star frames) or centroid-level. Do this through the validated linear machinery before
+  any refit.
+
+Results: `work/results/combo/` (README.md, fourway, patlas, wave, atlas, bstar, frozen, sigma_split, interp).
+Ledger rows `cb_*`.
+
+## 2026-11-30: Is the RV-relevant part of the NIST / I2_0.1 atlas difference symmetric or antisymmetric about the lines? (testbed branch atlassym)
+
+Question (from the combo feasibility note): does the part of delta = ln(T_NIST / T_I2_0.1) that moves tau Cet's
+nightly RVs sit in its even part about each FTS line centre (depth/width/strength: a centroid-preserving effective
+atlas could capture it) or in its odd part (line positions: it could not)? Both atlases are FTS scans of MINERVA's
+own starved iodine cell, so delta is a scan-to-scan difference. Pre-registered in `work/results/atlassym/README.md`
+before any statistic was computed (addendum A, physical fit of the even part, added before any RV-side number).
+Everything goes through combo's validated linear machinery: specfast linearised bias of a signed observer-frame
+absorber (`tellmf_sim.py --signed-dry`), injected per trace into the frozen v5 NIST chain. All combo baselines
+reproduced exactly first (chains max |dy| 0; tau Cet 1.78 / 1.46, sigma Dra 2.82 / 2.66; frozen C3 slope 0.75;
+B-star s_delta 0.615).
+
+**Decomposition.** At R ~ 255k (sigma 0.5 km/s), 19,413 NIST line centres (minima with prominence >= 0.002),
+windows of half the nearest spacing: delta = S (even, rms 0.0094) + A (odd, 0.0040) + G (gaps, 0.0035). About
+spacing-shuffled centres A is larger (0.0053): the scan difference is mostly depth/width/strength. Placebos:
+midpoint centres (P1) and spacing-shuffled centres (P2); control: the per-chunk shift+stretch part of A.
+
+**Shares of the measured nightly atlas shift** (tau Cet, 352 exposures / 214 nights; F_X = cov(shift, p_X) /
+cov(shift, p_S + p_A + p_G); 7-day blocks):
+
+| component | share F | predicted d ML excess |
+|---|---|---|
+| S (even) | 0.68 [0.45, 0.78] | -0.03 [-0.36, +0.26] |
+| A (odd) | 0.01 [-0.09, +0.08] | +0.00 |
+| G (gaps) | 0.31 [0.16, 0.61] | -0.02 |
+| scan shift/stretch | -0.02 [-0.04, -0.00] | +0.01 |
+| P2 placebo S / A | 0.98 / 0.05 | |
+| all (= p_atlas) | 1 (slope 0.74, r 0.72) | -0.09 [-0.43, +0.22] (measured -0.35 [-0.71, -0.05]) |
+
+- Pre-registered verdict: **uninformative** -- the placebo override fires: the odd fraction about the real lines
+  (0.02) is indistinguishable from random centres (0.05; difference -0.03 [-0.29, +0.05]). At R ~ 80k any even/odd
+  split on ~1 km/s windows puts the RV-relevant content in the even part; odd line-scale structure is smoothed away
+  before it reaches a velocity.
+- The antisymmetric branch is excluded at every resolution tried (sigma 0.5, 0.3 and the sim's 1.16 km/s: F_A <= 0.08
+  at 95%). I2_0.1's predictable RV change is not a line-position (centroid) difference between the scans; a new scan
+  or a centroid recalibration is not motivated.
+- **What the even part is.** Per 2 nm chunk, a smooth depth term plus a Gaussian width term explain 38% of S (random
+  centres 17%); I2_0.1 is the broader scan by 0.007 km^2/s^2 in sigma^2. That is instrumental (FTS resolution,
+  apodization or resampling): a Doppler change of that size would need a ~200 K scan-temperature difference. But
+  that physical part carries none of the RV change (share 0.00 [-0.05, +0.05]); the line-by-line remainder carries
+  all of S's share (0.68). A scan-temperature difference (Boltzmann redistribution of line strengths) would be
+  line-by-line; not testable without lower-state energies. A low-parameter cell fit would not reproduce the gain.
+- **Per-order mixtures.** RV-fitted mixtures w (in units of the full swap) per order group vs the B-star line-scale
+  preference (w_B 0.46 blue to 0.26 red): groups disagree marginally (chi2 p 0.04; orders 6-10 want w = 4.2
+  [0.9, 7.8]); per order the RV side is noise. In the machinery's predicted space a B-star mixture loses nothing
+  against the full swap (+0.02 [-0.12, +0.21]), but that space holds only ~0.1 of the 0.35 m/s measured gain.
+- B-star frames on the decomposition: they follow I2_0.1 in the odd part (s_A 0.05 [0.01, 0.10]) and are ~60% NIST in
+  the even part (0.59); the odd lever arm is small and the frames were fitted with I2_0.1, so this needs NIST-fitted
+  residuals before it is read as a NIST centroid error.
+- sigma Dra: descriptive only (its sim uses tau Cet's spectrum; calibration slope -0.26).
+
+Verdict:
+- The RV-relevant atlas difference is not centroid-level and not the resolution/depth part; it is line-by-line
+  strength/shape content. A centroid-preserving effective atlas is not ruled out, and the constraint costs nothing at
+  R ~ 80k, but its gain is bounded by what the linear response attributes to delta, -0.10 [-0.44, +0.19] m/s of
+  excess, and the B-star frames prefer a different mixture than the RVs.
+- New limiting factor: the linear response predicts the nightly atlas shift (r 0.72) but not the excess reduction
+  (-0.09 predicted vs -0.35 measured). The unpredicted ~half of the shift carries most of I2_0.1's gain. Next:
+  find it (non-linear sim response to delta on a subset; per-trace shift residual by order and BERV; NIST-fitted
+  B-star residuals) before building any atlas. tau Cet's ~1.4 m/s unexplained excess is unchanged.
+
+Results: `work/results/atlassym/` (README.md, repro.out, decomp.json, eval.out/json, bstar.out/json, phys.out/json).
+Ledger rows `as_*` (ledger_rows.csv; not added to ledger.csv).
+
+## 2026-11-29: NRES chromatic hour-angle term: per-order slopes and a pre-registered red-order test (branch nres5)
+
+The nres4 entry found an hour-angle (HA) term in the chromatic index at CPT and ELP. This entry
+resolves it per echelle order and tests one physical explanation with a prediction written down
+before the data existed. Sample q throughout (442 exposures, 19 quiet stars, E1+E2+E3, era `all`
+zero-points). CIs are night-block bootstrap percentiles (blocks = site-nights).
+
+**Hypothesis under test (H_disp).** Telescope-feed flexure plus atmospheric dispersion plus
+incomplete far-field scrambling of the octagonal fibre, coupled through chromatic defocus of the
+camera. The unfiltered
+guider centres the light at an effective wavelength lambda_g, and dispersion displaces light of
+wavelength lambda by 206265 [n(lambda) - n(lambda_g)] tan z arcsec along the parallactic angle. So
+the HA slope of the RV should follow s(lambda) = A D(lambda), with
+D = 206265 [n(lambda) - n(lambda_g)] <tan z>, and change sign at lambda_g.
+
+**chromS: per-order slopes after removing each exposure's mean RV.** This is not a valid sign test.
+Removing the exposure mean over orders forces the per-order slopes to average ~0, so a sign change
+across wavelength appears by construction. In m/s per hour at 422/453/~505/555/591 nm:
+CPT +5.6/+4.0/-1.1/-3.0/-3.0, TLV +8.2/+2.7/-1.6/-1.9/-0.5. Only the chromatic shape can be read
+from it.
+
+**chromA: absolute per-order slopes.** No exposure-mean removal. The per-order residual is the
+block RV minus its (star, order, segment) mean, plus E3, minus the achromatic era-cell zero point.
+It is then two-way centred per (star, order) and (era cell, order). Orders 78-112 (416-598 nm), in
+m/s per hour at 422/453/501/555/591 nm, with 1-sigma errors from 300 resamples:
+
+| site | 422 | 453 | 501 | 555 | 591 | exposure mean |
+|---|---|---|---|---|---|---|
+| CPT | +8.4 +- 1.4 | +6.7 +- 1.4 | +2.4 +- 0.9 | +0.1 +- 0.6 | +0.6 +- 0.8 | +3.3 +- 0.8 |
+| ELP | +10.1 +- 3.7 | +9.6 +- 2.7 | +6.0 +- 1.9 | +4.5 +- 1.5 | +4.3 +- 1.7 | +7.1 +- 1.9 |
+| LSC | +0.2 +- 1.3 | +0.0 +- 1.2 | -0.3 +- 0.7 | -0.7 +- 0.7 | +0.3 +- 0.9 | -0.3 +- 0.7 |
+| TLV | +9.1 +- 2.9 | +4.5 +- 1.4 | +0.9 +- 0.6 | -0.0 +- 0.5 | +1.5 +- 0.7 | +2.3 +- 0.7 |
+
+H_disp fits these blue slopes well:
+- CPT: lambda_g 572 nm [560, 588], A +9.7 m/s/h per arcsec, chi2 3.5/3 against 45.5/4 for a
+  constant.
+- TLV: lambda_g 595 nm, chi2 11.5/3.
+- ELP: mostly achromatic.
+
+Within 416-598 nm, however, lambda_g is degenerate with an achromatic constant.
+
+**Pre-registration.** `studies/nres5/README.md` was committed before any red-order RV existed:
+prediction, decision rule and falsification condition. A deviation, decided before any red slope,
+was committed separately (see below).
+- Prediction: the CPT and TLV slopes cross zero near 570-600 nm and turn negative redward. At
+  ~780 nm the expected values are -4.3 (CPT, <tan z> 1.15) and -1.7 m/s/h (TLV, <tan z> 0.94).
+- The alternative (achromatic or blue-only) predicts ~0 at CPT and TLV, and ~+4 at ELP.
+
+**Red-order data (orders 52-77, ~600-890 nm).**
+- *Frames.* The 346 archive frames not already held at full order coverage were re-fetched and
+  cached with all orders. They are bit-identical to the earlier cache in orders 78-112.
+- *Wavelengths.* E1+E2 wavelengths come from the same stable models; the master-arc line lists
+  already covered orders 52-119. Recomputed 78-112 wavelengths agree with the earlier ones to 0 m/s.
+  - Per-line wavelength precision in orders 54-77 is 53-96 m/s (0.04-0.07 px), as good as or better
+    than 78-112 (73-129 m/s). Orders 52-53 have fewer lines (151 and 118 m/s).
+- *RVs.* Template-matching RVs with the rv.py configuration (templates inferred per star, BANZAI-NRES
+  telluric mask).
+  - Segments with a bad-pixel fraction > 0.6 are dropped: 16-19 per star. The heaviest losses are
+    the 720 and 820 nm water bands and the O2 A band (orders 57, 64, 65, 61; telluric fraction
+    0.59-0.66).
+- *Deviation: ThAr leakage.* Strong Ar lines of the simultaneous ThAr fibre leak into the science
+  fibre in the red orders. They appear as 4-px spikes at fixed detector pixels, 40-200x the stellar
+  continuum. Unmasked, they made the first red solve diverge (exposure velocities jumping by km/s).
+  - The fix is a spike mask: flux > 1.25x the local envelope, dilated; pixels flagged in >= 20% of a
+    star's exposures are masked in all of them. It is applied to the red orders only.
+  - The blue RVs were not recomputed. Whether weaker leakage affects them is untested.
+
+**Result: absolute HA slopes, m/s per hour, with 95% CIs from 1000 resamples.**
+
+| site | 555 | 598 | 657 | 709 | 753 | 805 | 849 |
+|---|---|---|---|---|---|---|---|
+| CPT | +0.1 | +0.1 | +0.1 [-0.8, +1.1] | +1.1 [-0.7, +2.5] | +1.3 [-2.2, +4.0] | +0.8 [-5.0, +3.9] | +7.0 [+1.2, +15.6] |
+| ELP | +4.5 | +4.1 | +2.9 [+0.6, +5.6] | +2.6 [-1.3, +7.6] | +1.6 [-2.2, +5.6] | -0.4 [-7.1, +6.5] | -5.5 [-16.8, +4.2] |
+| LSC | -0.7 | +0.4 | +0.1 [-1.4, +2.1] | -0.6 [-4.4, +3.5] | +5.5 [+2.4, +9.7] | -1.8 [-8.3, +5.8] | +3.4 [-3.0, +8.3] |
+| TLV | -0.0 | +0.9 | +0.3 [-0.7, +1.4] | -1.0 [-2.9, +1.9] | -1.1 [-3.9, +1.7] | +4.8 [+1.5, +8.4] | +2.7 [+0.2, +5.6] |
+
+**Primary statistic: the red band, 700-870 nm.**
+
+| site | slope [95% CI] | H_disp prediction | water-band orders excluded |
+|---|---|---|---|
+| CPT | +2.38 [+0.84, +3.77] | -4.32 | +1.55 [-0.63, +3.75] |
+| TLV | +0.69 [-0.97, +2.04] | -1.70 | +1.45 [-1.07, +3.68] |
+
+**Verdict under the pre-registered rule: FALSIFIED.**
+- With all red-band orders, the CPT CI lies entirely above zero (falsification condition 2).
+- With the water-band orders excluded, the CPT and TLV CIs both contain zero and exclude the
+  prediction (condition 1).
+- No variant gives a negative CPT slope.
+- In the telluric-clean 600-690 nm orders (exploratory, not pre-registered):
+  - CPT -0.12 [-0.71, +0.58] against a predicted -1.80;
+  - TLV +0.15 [-0.61, +1.14] against -0.46;
+  - ELP +3.72 [+1.26, +6.41], the achromatic level.
+- Fits to all bins: the dispersion shape no longer fits CPT or TLV. The best lambda_g moves to
+  ~460 nm or becomes unconstrained, and the 570-600 nm solution is excluded.
+- Held out (2-fold over stars x 50), scored on all orders, chi2 reduction against no HA term: smooth
+  chromatic +2734, dispersion +2476, dispersion + constant +2378, achromatic +1408; placebos -350
+  to -560.
+- Scored on the red orders alone, every model does worse than no term (dispersion -136, smooth -37).
+- Telluric water: the red-band residual does not track ground humidity at CPT, ELP or LSC. At TLV
+  (median 63%) it does weakly (Spearman +0.19, p 0.02). Humidity does not track HA. The archive
+  headers have no PWV.
+
+**What this means.**
+- At CPT and TLV the HA term is blue-only: large at 420-450 nm, zero from 555 nm to at least 690 nm,
+  and not negative redward.
+- At ELP it is an achromatic +3-4 m/s/h plus extra in the blue.
+- Dispersion coupling with a guider wavelength of 570-600 nm is falsified as the cause.
+- Still open: a mechanism whose chromatic coupling acts only in the blue, for example a chromatic
+  defocus response that is strong only shortward of ~500 nm.
+- The empirical correction from nres4 (down-weighting the blue orders) remains the practical remedy.
+
+**Caveats.**
+- The spike mask was added after pre-registration.
+- Red block RVs scatter 2x (600-700 nm) to 4-5x (> 800 nm) above their formal errors, probably from
+  unmasked weak water lines. The bootstrap CIs include this scatter.
+- 14 of 19 red solves stopped at 6 sweeps with a residual exposure change of 0.02-3.4 m/s (the
+  original blue solves ended with up to 246 m/s).
+
+Ledger rows have the prefix `nr6_`. The results README (with the per-order tables) is mirrored in
+`studies/nres5/README.md`.
+
+## 2026-11-29: NRES blue-only HA term: geometry, not background; the per-visit term is still unexplained (branch nres6)
+
+Two held-out tests on sample q (442 exposures, 19 quiet stars, E1+E2+E3, era `all` zero-points),
+pre-registered in `studies/nres6/README.md`. The pre-registration was committed before any fit;
+the results were appended afterwards. No new data were fetched.
+
+### Test A: why is the chromatic HA term blue-only?
+
+- **Two candidate explanations.**
+  - *Geometry:* dispersion moves blue light on the fibre face along the parallactic angle, which
+    predicts a term antisymmetric about the meridian.
+  - *Background/extinction:* BANZAI leaves the interorder pedestal in, and the blue loses flux
+    fastest with airmass. That predicts a term symmetric in airmass.
+- **Response.** The per-exposure chromatic index C = (absolute per-order residual, < 500 nm) minus
+  (530-600 nm), built as in chromA. Differencing removes the achromatic per-visit term.
+- **Why matching on airmass matters.** In this sample, east-of-meridian exposures sit at higher
+  airmass than west ones (median sec z - 1: 0.66/0.44 at CPT, 0.46/0.32 at TLV). So only an
+  airmass-matched comparison separates the two hypotheses.
+- **Pre-registered discriminator.** West minus east at matched airmass (side indicator + linear
+  airmass, star and era-cell effects). CPT+TLV pooled: **+16.5 [+4.5, +27.9] m/s**. CPT +29.2
+  [+11.6, +42.3], ELP +21.8 [+3.3, +39.3], LSC +1.0 [-7.7, +11.8], TLV +0.3 [-14.9, +19.7].
+  - The airmass coefficient is consistent with 0 everywhere (pooled -8 [-29, +14]).
+  - East-only and west-only airmass slopes have opposite signs at CPT (-31 / +34) and TLV
+    (-24 / +48), the antisymmetric signature. Only at LSC do they share a sign.
+  - **Verdict under the pre-registered rule: geometry-type (antisymmetric) favoured; background
+    rejected as the main cause.**
+- **Caveat: one variant does not agree.** The nearest-airmass west/east pair version gives CPT
+  +13 [-7, +35], ELP +21 [+3, +43], TLV -13 [-38, +13], CPT+TLV -7.5 [-27, +14]. The
+  antisymmetry is solid at CPT and in ELP's blue excess, and unconfirmed at TLV.
+- **Held out** (2-fold over stars x 50; chromatic visit rms 21.69 with no term):
+
+  | model | held out | CPT | TLV |
+  |---|---|---|---|
+  | linear HA | -1.07 [-2.36, +0.18] | -5.0 | -0.5 |
+  | geometry tan z (sin q, cos q) | -1.04 [-2.36, +0.35] | -4.9 | -0.0 |
+  | airmass | +0.35 | +0.4 | +0.3 |
+  | pedestal share | +0.46 | +0.8 | +0.2 |
+  | blue S/N | -0.02 | +0.5 | -0.3 |
+  | all three | +0.93 | +1.0 | +0.5 |
+
+  - Only the antisymmetric models beat their placebos. Adding any symmetric term to geometry makes
+    the held-out score worse.
+  - The measured 2-D pedestal share (61 frames, 3 stars) does not track C (Spearman -0.12).
+  - The blue pedestal share in sample q is only ~2% (median 2.2%).
+- **What this does and does not show.**
+  - Geometry and linear HA cannot be told apart here (corr 0.99). "Geometry" therefore means a
+    pointing-antisymmetric term: dispersion on the fibre face or feed flexure.
+  - A fixed per-unit direction could not be tested; the per-era fit overfits.
+  - What remains open is why only the blue responds. That fits the chromatic-defocus coupling
+    proposed in nres5.
+
+### Test B': the ~17 m/s achromatic per-visit term
+
+- **Checks.**
+  - The q RVs are from BANZAI e92-1d flux.
+  - Residual vs trace offset on the 61 q frames with a 2-D extraction: -8 [-144, +139] m/s/px, an
+    implied 0.1 m/s. Trace offset is excluded.
+- **Screen of 25 per-visit candidates**, held out (night to night 21.23 m/s): none passes the
+  pre-registered rule. The best is -0.25 [-0.91, +0.38]. The candidates:
+  - simultaneous ThAr flux, saturation proxy and line chi2;
+  - ThAr centroid error;
+  - E2 drift, error and rms;
+  - E3 value, error and gap;
+  - arc age;
+  - calibration-set identity (different-star visits on the same arc file: sigma_common -4.8 m/s);
+  - fibre and fibre switch;
+  - minutes since block start, time since the previous frame on the unit;
+  - NRES pressure, ND position;
+  - signed guide offsets, AGFWHM, guide sky;
+  - star colour x tan z (sin q, cos q).
+- **Small real effects.**
+  - The first exposure of a visit reads -1.8 [-3.1, -0.4] m/s below the later ones (settling).
+  - Exploratory: visits after a fibre switch scatter more (26.1 vs 17.9 m/s, CI of the difference
+    [+0.1, +16.4]). This is ELP-driven, and per-star fibre offsets do not explain it (no
+    leave-one-visit-out gain).
+- **HD 26965's double TLV visit.** Same fibre, arc and flat. Residuals +68/+31 and +34/+24 m/s; a
+  36 m/s jump between consecutive exposures; uncorrelated with a 33 m/s ThAr drift over the night.
+- **Verdict.** Nothing tested explains the achromatic per-visit term. Its cause remains unknown.
+
+Ledger rows have the prefix `nr7_` (in the results directory, not committed). The results README is
+mirrored in `studies/nres6/README.md`.
+
+## 2026-11-29: NRES star position on the fibre from the archived guider images (branch nres7)
+
+nres3-nres6 left a ~17 m/s achromatic per-visit term that behaves like a pure image shift, plus a blue-only
+hour-angle (HA) term that is antisymmetric about the meridian. Neither had been compared with where the star
+actually sits on the science fibre. The archived guider frames show it: the fibre hole in the guider mirror is a
+dark octagon, radius 6.4 px (3.1"), at 0.48"/px. Sample q (442 exposures, 19 quiet stars). Pre-registered in
+`studies/nres7/README.md` (commit 4aff849). The measurement was then frozen, with one deviation (D1), before any
+RV statistic (eb501df).
+
+**Data.** 18,697 guider frames (29 GB) from 192 of the 249 q requests. 57 requests, all from 2023-2025, have no
+guider frames. 354 exposures are measurable.
+
+**Measurement.**
+- The guider saturates on 99% of frames, so the star centre comes from the point symmetry of the unsaturated
+  wings. Frame-to-frame scatter is 0.22-0.25".
+- The hole is fitted precisely (0.04 px) only in sky-lit acquisition frames (73 requests).
+- **The hole is not fixed relative to the nominal fibre pixel (CRPIX).** Between requests it moves 0.3-0.4 px rms
+  at CPT and several px at TLV and LSC. CRPIX was reset 1-7 times per guider camera.
+  - RV-independent check: the spectrum count rate drops by ~half when the star is > 2" from the request's own hole
+    (Spearman -0.42).
+  - It barely tracks the offset when the hole is a CRPIX-setting or unit median.
+- So the primary offset (D1) is star minus the request's sky-lit hole (138 exposures). Otherwise it is star minus
+  the hole "island" inside the saturated core, linearly calibrated (r = 0.94-0.96 against the sky-lit offsets;
+  92 exposures).
+- Offsets: |d| median 0.66" (16-84%: 0.27-1.52"), within-star sd 0.50" / 0.91" (guider x / y). That is enough
+  leverage: 17 m/s would need only ~20-35 m/s per arcsec (a scrambling gain of ~60-100).
+
+**P, primary: visit residual follows the offset? Not supported.**
+- Held out (2-fold over stars x50, per-site 2-vector), night to night 21.23 -> 21.95 m/s, Delta +0.73
+  [+0.05, +1.54].
+- Every variant is also worse than no term: per site x camera, request-level holes only, island only, sky
+  east/north, (d_par, d_perp), offset scatter.
+- In sample, rms(a.d) is 2.4 / 4.0 / 7.4 m/s at CPT / LSC / TLV (95% upper 8-13).
+- ELP shows a_x = +45 [+20, +101] m/s per arcsec on only 14 visits, which fails held out. It is exploratory, and
+  ELP needs more offsets.
+- Star position on the fibre does not explain the 17 m/s term. It is bounded at <~ 10 m/s where it can be measured.
+
+**S: blue-only HA term along the parallactic angle? Not supported, but the geometry is real.**
+- The star's offset along the parallactic angle is antisymmetric about the meridian at matched airmass. West minus
+  east: CPT +0.72" [+0.36, +1.16], ELP +2.5" [+1.0, +4.3], TLV +0.88" [+0.11, +1.60]. LSC, the site without the HA
+  term, gives +0.20" [-0.07, +0.54]. This is a measured pointing-dependent feed offset.
+- It does not carry the chromatic term. Adding it reduces the CPT+TLV west-minus-east of the chromatic index by 7%
+  (>= 50% was required), and it does not predict the index held out.
+- That fits nres5/nres6: an image displacement along q exists, but the blue-only response needs another
+  coupling, not the star's position on the fibre face.
+
+**M: flux-weighted midpoint from guider flux.**
+- Flux weights are W1, star flux in unsaturated rings. FWHM is not measurable on saturated frames, so the coupling
+  variant is secondary.
+- Correction rms 0.37 m/s (95th percentile 0.54, max 3.0); midpoint shift rms 17 s.
+- Applied with no fitted parameter: night to night -0.011 [-0.027, +0.004] m/s, within night -0.026
+  [-0.053, +0.014]. Real but negligible here, as predicted.
+
+**For robofast and future NRES-like feeds:**
+- Log the fibre/hole position measured on sky every acquisition, and guide to it, not to a fixed pixel.
+- Keep an unsaturated guide image: bright targets need short guider exposures or an ND filter.
+- Log per-frame flux for the midpoint.
+
+Ledger rows have the prefix `nr8_` (in the results directory, not committed). The results README is mirrored in
+`studies/nres7/README.md`.
+
+## 2026-11-30: NRES TOI RV production run: validation on known planets, products for open candidates (branch toi1)
+
+The nres2-nres7 chain applied to every public NRES e92-1d spectrum of a TESS planet host, pre-registered
+in `studies/toi1/README.md` (commit 347a573) before any RV was compared with a literature value.
+Two deviations were committed before the validation statistic: D1 (50f3824) PHOENIX templates for every
+host, because the inferred-template solve met its convergence rule for only 2 of 8 pilot hosts (where it
+agreed with PHOENIX); D2 (5ed4179) era cells from the union of the old and new breaks, because
+re-detecting jumps with the new arcs dropped some full2 breaks and raised the standards from 18.5 to 21.0
+m/s.
+
+**Sample.** Set C (validation): hosts with a CP/KP TOI, 223 hosts and 2173 frames, of which 112 hosts
+have frames. Set P (science): 126 PC/APC TOIs on 121 hosts not in C with >= 4 frames, 1358 frames.
+3326 frames were downloaded (no failures), 205 reused; 147 extra master arcs were measured for nights no
+arc covered.
+
+**Chain.** Frozen full2 E1+E2 wavelengths (reproduced exactly), E3 from old + new arcs, zero-points per
+era cell from the 19 standards (18.5 m/s night to night with blue orders down-weighted x0.25), PHOENIX
+block RVs with per-star broadening, flags for S/N < 10, missing wavelengths and wrong targets (absolute
+RV > 10 km/s from the systemic). The fit is linear: K free at the published ephemeris (Keplerian shape if
+e >= 0.1), a per-visit covariance (7 m/s within night, 17 m/s per visit plus a REML star jitter), robust
+clipping. A cell without standards gets its own offset, never an invented zero-point.
+
+**Validation (set C): PASS under the pre-registered rule.**
+- 46 CP/KP planets with published K (NASA Exoplanet Archive composite) on 36 hosts.
+- Weighted mean K/K_pub = 0.985 [0.963, 1.199] (host bootstrap). Pull rms 1.00 [0.77, 1.21], robust
+  0.94, mean 0.00; no |pull| > 3.
+- The weighted mean is essentially two planets: TOI-1431 b (290.7 +- 9.3 vs 294.1 m/s) and WASP-18 b
+  (1763 +- 69 vs 1814). Without them, 1.03 +- 0.10 (44 planets, exploratory). Six planets are detected
+  at >= 3 sigma (also TOI-677 b, TOI-2497 b, TOI-778 b, HAT-P-60 b); the rest are small planets with
+  sigma_K of 6-200 m/s, which test the error model rather than the scale.
+- Unchanged by blue weight 0 or 1 or by dropping frames without standards. Dropping position-loose
+  target matches leaves 38 planets and a wider CI (INCONCLUSIVE).
+
+**Set P.**
+- 52 TOIs could be fitted; 65 fail the minimum-visits rule because their >= 4 exposures sit on 1-2 nights.
+  Median sigma_K 58 m/s.
+- 8 have K/sigma_K >= 3. Five are km/s signals (TOI-585.01, 1951.01, 4416.01, 877.01, 121.01): stellar or
+  brown-dwarf companions at the transit ephemeris.
+- Three are planetary in amplitude: TOI-3460.01 (79 +- 16 m/s), TOI-6564.01 (81 +- 19; since published
+  with K = 80.3 +- 2.0, an independent check) and TOI-1719.01 (169 +- 50, 6x its predicted K).
+- One significant negative K (TOI-6074.01). Three useful upper limits below the predicted K.
+- The nres4 forecast (29 detections at no excess, 21 at 35 m/s) assumed every exposure independent. The
+  per-visit floor makes same-night exposures nearly redundant, and most candidates have few visits;
+  realised, 3 planetary-amplitude detections plus 5 companions.
+
+**What this means.** With honest per-visit errors the recalibrated archive recovers published
+semi-amplitudes without bias and with calibrated errors, but only hot Jupiters around Tmag < ~9.5 stars
+are measured well; for typical open candidates NRES archival data give upper limits of ~100-200 m/s or
+companion vetting, not masses.
+
+Per-TOI table: `studies/toi1/toi_summary.csv`. Ledger rows have the prefix `toi1_` (in the results
+directory, not committed).
+
+## 2026-11-30: Iodine-strength history (starved or condensing cell?) and where I2_0.1's tau Cet gain comes from (testbed branches i2hist, atlasnl)
+
+Two questions, each pre-registered before any number was computed (`work/results/i2hist/README.md`,
+`work/results/atlasnl/README.md`; exploratory additions labelled there). MINERVA's iodine cell is a Yale-built cell
+(40 mm ID, AR-coated wedge windows) filled at 50 C and run at 55 C on its own controller, probe and heater on the
+body, so the windows are the likely cold spots. If a window falls below ~50 C the iodine condenses there and the
+column follows the vapour pressure of the coldest point; otherwise ("starved") the column is fixed.
+
+**Conversion used.** Solid-iodine vapour pressure, Gillespie & Fraser (1936): log10(p/Pa) = 18.37971 - 3512.830/T -
+2.013 log10 T (41 Pa at 25 C, 287 Pa at 50 C), so the column changes by 7.1% per K of the coldest point. The fitter's
+iodine model is 1 + istr (T - 1), a depth scale; computed from the atlas at R ~ 80k, d ln istr / d ln column = 0.66
+(orders 0.53-0.92). Fitted istr is ~1.00 in every order: the NIST scan's column matches the cell's.
+
+**1. Strength history (i2hist).** ln istr per trace from the frozen v5 per-trace fits (27 stars, NIST; tau Cet and
+sigma Dra also with I2_0.1 dispersion-corrected) and from new sigma-free fits of 509 B-star iodine frames (one per
+second night, 2016-2026, both atlases); per-(class, telescope, order, era) medians removed; eras split also at the
+three iodine-stage position changes.
+- The strength varies night to night far above its measurement noise (median exposure error 0.06-0.13%): excess rms
+  1.3% (B stars), 0.7% (stars), growing from 0.2% (2016) to 2.3% (2022-26, B stars). If all column: 0.28 K rms at the
+  coldest point (B stars).
+- Pooled within-era slope on the iodine-enclosure air temperature (PT100 B1), 30-day block CIs: B stars +0.44% per K
+  [+0.20, +0.65] (NIST) and +0.46% [+0.24, +0.66] (I2_0.1), r 0.5, circular-shift p 0.08-0.10; 27 stars +0.16%
+  [-0.07, +0.35]; tau Cet +0.52% [+0.30, +0.63]. Seasonal minimum of the strength (day 333) within 3 months of the
+  coldest season. **Pre-registered verdict: condensing.**
+- Exploratory, per era: the slope is entirely 2022-07 onward, when the room is uncontrolled. Then the enclosure air
+  ranged 20.9-33.1 C, the cell controller's own reading wandered 54.6-55.2 C with it (r 0.93), and the B-star strength
+  followed with r 0.91-0.95 (9% peak to peak; +0.77% per K of enclosure air, unchanged with the fitted LSF width as a
+  co-regressor). A fixed column cannot do that (Boltzmann redistribution is well under 1% per K); it is +1.2% column
+  per K, i.e. the coldest point moves ~0.16 K per K of enclosure air. In the controlled eras (enclosure 25.06 +-
+  0.002 C to 2019) there is no positive slope (2018-19 is negative, r -0.48), so the data cannot say whether the cell
+  was starved then. Steps common to B stars and stars: 2018-10 (+1.3%), 2019-10 (stage move, -0.6% / -2.0%), 2020-09
+  (+2.2% / +1.6%).
+- **No effect on tau Cet:** held-out (7-day blocks) prediction of tau Cet's nightly residuals from its own strength or
+  from the other stars' and B stars' strength that night changes the ML excess by +0.01 to +0.04 m/s (CIs include or
+  exceed 0); slopes -0.07 to +0.03 m/s per 1% strength, |b| < 0.3-0.5 at 95%. The per-trace free istr absorbs the
+  column change; the cell is not tau Cet's limiting factor.
+
+**2. Where the atlas gain comes from (atlasnl).** atlassym found the specfast linearised response to the atlas
+difference delta predicts the nightly NIST -> I2_0.1 shift (r 0.72) but only -0.09 of the -0.35 m/s gain in tau Cet's
+ML excess.
+- Level A (full set, 352 exposures / 214 nights, no new fits): the production I2_0.1 per-trace velocity changes pushed
+  through the NIST chain with clipping and error model frozen reproduce the gain (-0.37 [-0.79, -0.06], 1.06 of it);
+  re-clipping, error scale and the I2_0.1 errors move it by <= 0.03. Per trace the sim predicts the fitter's change
+  with slope 0.67, r 0.57; the linear part carries -0.11, the unpredicted remainder -0.26 [-0.50, -0.02] (0.74 of the
+  gain; with per-(telescope, order, era) means removed -0.20 [-0.42, 0.00]), in orders 6-15, on all four telescopes,
+  and mostly at BERV > -14 km/s (-0.16 [-0.33, -0.01]).
+- Level B (exact refits, 101 exposures / 59 nights, 11 effective atlases, production fitter, NIST sigma map;
+  base and production I2_0.1 reproduced bit-exactly): measured gain there -0.24 [-0.68, +0.10] (CI includes 0, so
+  fractions are descriptive). I2_0.1 with the NIST sigma map 0.83 of it; NIST minus delta only (r1) 0.88; the
+  linearised simulation of the same delta 0.17. Even part S 0.63, odd part A -0.33, gaps G 0.04. The response is
+  linear in the atlas (ladder curvature rms 1.2 m/s per trace of 12.1; r1 - 2 r05 -0.04); the chunk-level shift /
+  depth part of the swap moves traces by ~8 m/s but per (telescope, order) constants, no gain (+0.11); the sigma map
+  <= 0.04.
+- Exploratory (written after level B): the same refits on noise-free data (each trace's own NIST model as data)
+  reproduce the gain (0.88 / 0.92); the data-coupled part carries nothing (0.00 / -0.08). The fitter and the
+  linearised simulation agree per trace at r 0.87 but differ by ~4.5 m/s rms per trace, deterministically, and that
+  difference is what correlates with tau Cet's NIST residuals.
+- B stars refitted with NIST (107 frames) keep 83% [79, 87] of the odd (line-centroid) part of the atlas difference
+  in their residuals: atlassym's reading is confirmed -- the frames follow I2_0.1 in the line centroids (NIST has
+  small centroid errors relative to the cell, ~0.07% at R ~ 80k, carrying no RV share); the even and gap parts are
+  bracketed at 60-77% and 77-95% of the way to NIST.
+
+Verdicts:
+- Cell: condensing when its surroundings swing (2022-26); its column then varies by ~10% with the room. For the PI:
+  window heating or insulation would restore a fixed column. Keep istr free per trace until then; it costs tau Cet
+  nothing measurable.
+- Atlas gain: pre-registered rule "model mismatch" -- not chain clipping or weights, not the LSF map, not non-
+  linearity, not the chunk-level part, not data coupling. It is the production fitter's deterministic, configuration-
+  dependent response to the line-by-line (even) part of the atlas difference, which specfast's linearised model does
+  not reproduce. Until an ablation of the fitter's settings (iodine point sampling vs supersampling, D(p), telluric
+  mask, LSF sigma, template) finds which one differs, the specfast machinery's predictions of atlas effects are
+  incomplete for this fitter, and whether I2_0.1's gain is a better atlas or a fitter-specific cancellation stays
+  open. tau Cet's ~1.4 m/s unexplained excess is unchanged.
+
+Results: `work/results/i2hist/` (README.md, eval.out/json, kappa.json, series.npz, bstar_fits.fits) and
+`work/results/atlasnl/` (README.md, eval.out/json, chains/, fits/, synth/, bstar/). Ledger rows `ih_*`, `nl_*`
+(ledger_rows.csv in each; not added to ledger.csv).
+
+## 2026-11-30: NRES TOI gamma+K vetting fits and era-cell confounding (branch toi2)
+
+Follow-up to toi1, pre-registered in `studies/toi2/README.md` (512857d) before any K was computed. Same
+exposure RVs. Model A fixes the TESS period and epoch, assumes a circular orbit, fits only gamma and K,
+and fixes the noise at the toi1 model (7 m/s per exposure, 17 m/s per visit, no jitter). Checks: J adds
+48 m/s jitter at Tmag >= 9; Z adds a per-cell zero-point random effect; B frees an offset per era cell.
+
+**Zero-points are not exact.** On the standards, leaving one star out gives a cross-cell excess of
+sigma_zp = 19.5 m/s [11.7, 27.9]; the formal zero-point errors are 21 m/s (median), because most cells
+hold 1-3 standards. toi1 treated them as exact.
+
+**Set C: the gamma + K fit fails the toi1 validation rule.** K/K_pub 0.899 [0.674, 0.987], pull rms
+1.99 [1.35, 2.61] (robust 1.05), against toi1's 0.985 and 1.00. The tail is active stars without
+jitter (AU Mic), eccentric planets fitted circular (TOI-677, TOI-4603), a two-visit A star (KELT-9) and
+a sibling fixed at zero. Adding jitter or zero-point uncertainty brings the pull rms only to 1.8.
+
+**Set P.** 92 TOIs fitted (40 newly, median sigma_K 70 m/s). 16 have K/sigma_K >= 3, 8 of them with
+|K| < 1 km/s. The 3 new ones are km/s companions. No new upper limit below the predicted K (3 overall).
+With pull rms ~2, only >= 6 sigma is safe: 8 TOIs, all with K >= 600 m/s.
+
+**Confounding.** Six |K/sigma_K| >= 3 results lose their significance once each era cell has a free
+offset: TOI-6260.01, 831.01, 6062.01, 4361.01, 5088.01 and 6074.01. TOI-6074.01's -62 +- 13 m/s is
+entirely an ELP-vs-TLV cell comparison (B unconstrained). TOI-4494.01 changes sign (+600 to -557 m/s).
+
+**What this means.** For archival NRES, gamma + K at fixed noise is not a safe vetting statistic: without
+a jitter term and cell-offset uncertainty its errors are about 2x too small. Two-visit fits only flag
+km/s companions. toi1's REML fit with free offsets per zero-point-less cell remains the calibrated
+product; the per-TOI f_within column says how much of each K rests on cross-cell zero-points.
+
+Per-TOI table: `studies/toi2/vet_table.csv`. Ledger rows have the prefix `toi2_` (in the results
+directory, not committed).
+
+## 2026-11-30: Which fitter setting carries the deterministic response to the atlas difference? (testbed branch atlasnl2)
+
+Follow-up to atlasnl, where noise-free synthetic refits showed the production fitter reproduces ~0.9 of tau Cet's
+I2_0.1 gain from the even, line-by-line part of the atlas difference alone, while the specfast linearised simulation
+gave ~0.17. Pre-registered in `work/results/atlasnl2/README.md`, with addenda A-C that record every change made after
+a result was seen. The atlasnl subset was used: 101 exposures, 59 nights, frozen NIST chain. The measured I2_0.1 gain
+there is -0.24 m/s in ML excess, CI [-0.68, +0.10].
+
+**Method.** The fitter's response is linear in the atlas and does not depend on the data, so each configuration was
+run on its own noise-free model at the production solution. Every configuration got the Gauss-Newton response, and
+every one the linear table could not rule out was also refitted exactly. That fallback happened because the
+pre-registered validation failed: per trace the linear and exact responses agree to r 0.993, but the gain differed by
+0.05-0.09 m/s. Two runs were broken and repaired before the final numbers:
+- The iodine as T^k (specfast's optical-depth scale) produced NaN in a few saturated cores until the transmission was
+  clipped at 1e-6, specfast's floor.
+- One exact equal-weight refit failed to converge. Such failures are replaced by the trace's linear response, under a
+  rule written before the recomputation.
+
+**Per setting** (change in the synthetic delta-only gain against production, paired 7-day CIs). The rule: a setting
+"carries" the response if it moves the gain by >= 0.10 m/s with a CI excluding 0.
+- Numerical settings change nothing: iodine or template supersampling, a twice finer model grid, cubic resampling and
+  pixel integration all move the gain by <= 0.01 m/s.
+- Model settings move it by <= 0.06 m/s, each with a CI including 0 or a change under 0.05: window edges, D(p), the
+  quadratic wavelength term, the continuum order, the telluric mask, LSF width or shape freedom, one global sigma,
+  fixed istr, the T^k iodine model, and I2_0.1 as the base atlas.
+- Equal pixel weights come closest: +0.10 [-0.01, +0.25] exact, +0.12 [+0.01, +0.26] linear. For the full I2_0.1
+  swap they do carry: +0.23 [+0.05, +0.46].
+- A flat star cannot be tested: with no stellar lines there is no stellar velocity.
+
+**specfast side.** The sim was rerun with its settings matched step by step.
+- **The atlasnl contrast was mostly an injection artefact.** atlasnl injected the sim's signature over all 352
+  exposures but the fitter's over the subset only. Injected the same way, the as-run sim gives 0.42 of the gain
+  against the fitter's 0.88. The difference, +0.11 [-0.07, +0.33] m/s, is not significant.
+- Per trace, the sim's gap to the fitter (remainder 4.2 m/s rms, r 0.887) narrows most when the sim is linearised
+  around NIST, the fitter's base atlas, with delta applied to the iodine optical depth: 2.8 m/s, r 0.951. That misses
+  the pre-registered 2.25 m/s, and its gain is 0.33.
+
+**Targeted checks** (exploratory: no single setting dominated). These are real-data refits of the subset.
+- With the iodine as T^k, the I2_0.1 gain is unchanged: -0.24 [-0.65, +0.27], against -0.24 in production.
+- With equal pixel weights the NIST excess gets much worse (+0.91 [+0.27, +1.67]) and the I2_0.1 gain is inconclusive:
+  -0.10 [-0.49, +0.49].
+
+Verdict:
+- Under the pre-registered rules, nothing carries the response and nothing closes the gap: it is spread across
+  settings. No numerical approximation in the production fitter is involved, and the fitter's iodine
+  parameterisation is not either. What remains between sim and fitter is mostly the sim's linearisation point
+  (I2_0.1 vs NIST base) and its idealised photon weights. The fitter's responses are not in question.
+- Nothing found makes I2_0.1's gain an artefact of the fitter. It survives a change of iodine model, and it is
+  sensitive only to how the pixels are weighted. That supports I2_0.1 as a genuinely better atlas for MINERVA's tau Cet
+  RVs, at the ~0.3 m/s level the subset can resolve.
+- For specfast: linearise atlas-difference predictions around the fitting atlas and apply the difference to the
+  iodine itself, not as a pre-broadened absorber. Compare signatures only when they are injected into the same
+  exposures.
+- tau Cet's ~1.4 m/s unexplained excess is unchanged.
+
+Results: `work/results/atlasnl2/` (README.md, eval.out / eval.json, lin/, sim/, chains/). Ledger rows `nl2_*`
+(ledger_rows.csv, not added to ledger.csv).
+
+## 2026-11-30: NRES blue orders: an additive floor or HA term does not beat the fixed weight; orbit-aware wrong-target test (branch bluew2)
+
+The toi1 run down-weights orders >= 96 by a fixed factor 0.25 for every star. Two principled
+alternatives were pre-registered in `studies/bluew2/README.md` (c5ec5a0), with all parameters fitted
+leave-one-star-out on the 19 standards:
+- F: an additive per-order systematic floor, smooth in wavelength (Fs: per site);
+- H: a chromatic hour-angle term per site and wavelength bin, plus a floor.
+
+**Verdict: W stays.**
+- Sample q, held out: W 18.47, F 18.54 (+0.06 [-0.75, +1.22]), Fs 18.53, H 18.78 m/s. All CI upper
+  bounds exceed the +1.0 m/s non-inferiority margin.
+- Set-C hosts with published orbits, mean ln(visit scatter / W): faint-or-hot +0.08 (F) and +0.11 (H),
+  worse, CIs include 0; bright FGK -0.14 (F) and -0.18 [-0.37, -0.02] (H).
+- The set-C validation passes for every variant: K/K_pub 0.98-1.00, pull rms 0.94-1.00.
+
+**Why.** The floor measured from order-to-order disagreement on the standards is large everywhere:
+33-46 m/s in the red, 79 m/s at 450 nm, 144 m/s at 425 nm. It includes template and telluric order noise
+as well as the hour-angle drift. As an additive term it nearly equalises the order weights, which helps
+high-S/N stars and costs low-S/N ones: the reverse of the motivation. The blue orders carry only 37-40%
+of the photon RV information on these hosts, even above 6200 K, so the fixed weight costs faint and hot
+stars less than expected.
+
+**Wrong-target fix.** toi1 flagged frames more than 10 km/s from the host's median absolute RV, which
+flagged the orbit extremes of km/s binaries. The fix fits a circular orbit at the TOI ephemeris to the
+absolute RVs when there are >= 4 visits, and flags only frames off that model. A deviation recorded
+before any blue-weight variant was computed removed a contrast criterion and the 3-frame orbit fits,
+which had cost 4 genuine host flags. Results:
+- All 11 wrong-target hosts stay flagged.
+- 32 frames recovered.
+- TOI-585.01 keeps 10 of 10 frames (K 14271 +- 41 m/s); TOI-1951.01 keeps 8 of 8 (10677 +- 802).
+
+Ledger rows have the prefix `bw2_` (in the results directory, not committed).
+
+## 2026-11-30: Spectroscopic [M/H], Teff and vsini of 10 TOI hosts from archival NRES spectra, calibrated on the RV standards (branch feh1)
+
+**Purpose.** Priors on metallicity (and Teff, vsini) for global fits of 10 TOI hosts. The method
+was pre-registered in `studies/feh1/README.md` before any parameter was computed, with three
+recorded deviations. The tables are in `studies/feh1/`.
+
+**Data.**
+- Rest-frame coadds of BANZAI-NRES e92-1d spectra, orders 78-112, telluric-masked.
+- Each frame is shifted by its own absolute RV, so SB1 hosts coadd correctly.
+- Calibrators: the 19 quiet RV standards of nres3 (sample q), and 7 further NRES standards (q+).
+- Literature values come from catalogue files, not memory: Gaia benchmarks (Heiter+2015 /
+  Jofre+2014), then Brewer+2016, Valenti & Fischer 2005 and PASTEL.
+- [alpha/Fe] for each standard comes from Brewer+2016 or Valenti & Fischer.
+- [M/H]_lit = [Fe/H] + log10(0.694 x 10^[alpha/Fe] + 0.306) (Salaris+1993).
+
+**Model.**
+- PHOENIX-ACES, solar-scaled: Teff 4600-8200, logg 3-5, [M/H] -1.5 to +0.5.
+- Cubic interpolation of the spectra; LSF R = 53,000.
+- Rotation convolved with radial-tangential macroturbulence; zeta from Doyle+2014.
+- Per-order cubic continuum.
+- Variants:
+  - **A:** logg fixed at TIC v8.2;
+  - **B:** all free;
+  - **C:** SPC-style normalised CCF peak height on a (Teff, logg, [M/H], vsini) grid. The surface
+    is spline-interpolated and maximised at the TIC logg. Mg b region (C-Mgb) or orders 78-104
+    (C-multi).
+- The solar-scaled fit measures an overall metallicity, called [M/H]_fit here.
+
+**Calibration** (leave-one-out over the standards; constant offset, as registered).
+
+| variant | sigma_cal [M/H] vs [M/H]_lit (vs [Fe/H]_lit) | sigma_cal Teff | note |
+|---|---|---|---|
+| A | 0.061 dex (0.092) | 111 K | offset -0.25 dex; Teff trend -213 K per 1000 K |
+| B | 0.102 (0.124) | 147 K | logg sigma 0.30 |
+| C-Mgb | 0.079 (0.091) | 69 K | HD 103095 ([Fe/H] -1.46) outside C's window |
+| C-multi | 0.087 (0.111) | 83 K | |
+| C, logg free | 0.12-0.14 | 133-194 K | logg biased by -0.5 to -0.9 |
+| A, orders 78-112 (sensitivity) | 0.038 (0.077) | 59 K | no significant trend |
+
+- **The pre-registered rule passes:** A, 0.061 <= 0.15 dex.
+- **Every variant calibrates tighter against [M/H]_lit than against [Fe/H]_lit.** The grid
+  measures overall metallicity. The [M/H]-calibrated number is what MIST's solar-scaled `star.feh`
+  should take.
+- **C reproduces SPC's quoted floors** (~50 K, 0.08-0.10 dex): 69 K and 0.079 dex. Without the
+  logg prior it degrades 2-3x. The logg prior is what breaks the Teff-logg-[M/H] degeneracy, in
+  SPC as in A.
+- **A's residuals trend with Teff.** K dwarfs come out ~100 K too hot and only ~0.15 dex low; G
+  dwarfs ~150 K too cool and ~0.29 dex low.
+  - Adding the bluest orders (78-112: H-gamma and the dense blue line forest) removes the trend and
+    halves the scatter. This was a registered sensitivity run, so it is not the primary. It is the
+    configuration to use next time.
+- **Small effects:**
+  - [alpha/M] = +0.2 on tau Cet: +0.03 dex (with a 10% better chi^2).
+  - Leave-one-node-out interpolation error: <= 0.017 dex.
+  - Benchmark stars swapped to Brewer values: 0.056.
+- **vsini** exceeds Brewer et al. 2016 by +2.0 km/s for slow rotators. Probably the true resolution
+  is below the assumed 53,000, or zeta is underestimated. Below ~4 km/s, vsini is an upper limit.
+
+**Targets** (calibrated; [M/H] is the MIST input):
+
+| TOI | recommended [M/H] | Teff (K) | vsini (km/s) | note |
+|---|---|---|---|---|
+| 3460 | +0.20 +/- 0.12 | 6364 +/- 122 | 4.6 | TRES SPC +0.28 +/- 0.08: consistent |
+| 6564 | -0.05 +/- 0.07 | 5835 +/- 86 | 3.5 | |
+| 1719 | -0.17 +/- 0.09 | 5807 +/- 80 | 9.0 | A -0.24, widened for the blend (15% veiling +0.13); FIES SPC -0.10 +/- 0.08: consistent |
+| 4597 | not measured | 7759 +/- 154 | 153 | delta Scuti; vsini > 100 |
+| 6260 | not measured | 7269 +/- 131 | 103 | vsini > 100 |
+| 877 | none | - | - | wrong star observed (below) |
+| 4416 | -0.27 +/- 0.29 | 6487 +/- 150 | 19.6 | A (-0.51) and C (-0.03) disagree; A is unstable across order sets |
+| 6074 | -0.04 +/- 0.07 | 5789 +/- 92 | 2.7 | |
+| 585 | -0.02 +/- 0.07 | 6080 +/- 91 | 11.8 | its flagged frames are orbital motion: same answer with them |
+| 1951 | +0.22 +/- 0.12 | 7061 +/- 155 | 26.6 | A by rule; B and C lower by 0.3; Teff near Gaia's 7229, not the TOI catalogue's 5877 |
+
+- **Does C beat A on hot or fast rotators? Not demonstrably.** No standard rotates faster than
+  10 km/s, so neither method is calibrated there.
+  - TOI-585 (12 km/s): A and C agree to 0.06.
+  - TOI-4416 (20 km/s): C is self-consistent (Mgb and multi agree), while A moves 0.4 dex between
+    order sets.
+  - TOI-1951 (27 km/s, 7000 K, S/N 18): C-Mgb is unmeasurable (jackknife 0.47 dex) and A and
+    C-multi differ by 0.34.
+  - TOI-4597 (153 km/s): unmeasurable by every method.
+  - On the standards, A beats C in [M/H] (0.061 vs 0.079) and C-Mgb beats A in Teff (69 vs 111 K).
+- **TOI-877: the archival "TOI-877" spectra are of another star.** All 7 frames point ~90" south
+  of TOI-877, at Gaia DR3 5502795117060216192, and were matched to the TOI only loosely by
+  position. That star is a sharp-lined ~5550 K G star whose RV ranges over 63.7-78.8 km/s; the TOI
+  host is a 7700 K star.
+  - Neither our parameters nor the toi1 RVs of "TOI-877" describe the TOI host.
+  - The other nine targets point within 1.6".
+- **SB2 search:** the 3-sigma CCF side peaks sit at fixed +-25-40 km/s lags, whatever the
+  primary's velocity, so they are sidelobes. No moving secondary is seen.
+- **TESS rotation** (quick look, information only): no target shows the same period in >= 2
+  sectors at the registered power. TOI-1951 (2.41 d twice, weak) is the only repeated period.
+
+Tables: `studies/feh1/` (targets_table.csv, calibration.csv, standards_fits.csv). Ledger rows `feh1_*`
+(241; ledger_rows.csv with the NRES results, not added to ledger.csv; 0 validation errors).
+
+## 2026-11-30: NRES TOI frames matched by header pointing: 4 fits retracted, validation unchanged (branch match2)
+
+Pre-registered in `studies/match2/README.md` (46fcfd2) before the toi1 and toi2 tables were
+recomputed.
+
+**What was wrong.** toi1 matched archival frames to TOI hosts by OBJECT name or by position. The
+position separation was measured from the archive's search-area centre, which is often 1-5' off the
+pointing, so frames of other stars passed as "loose" matches.
+
+**The fix.** The BANZAI header RA/DEC is the requested J2000 position. On exact matches it agrees
+with the TOI catalogue to a median of 0.2-0.4".
+- A frame is used only if its header pointing is within 5" + 30 yr x |PM| of the TOI host.
+- The archive separation is kept for reference. The OBJECT name is recorded as a cross-check.
+- 70 of 3531 frames are off target, on 14 hosts.
+
+**Effect** (every change was pre-registered except two explained hosts without a K):
+- **Retracted fits to other stars:**
+  - TOI-877.01 (HD 47540; toi2 K 5725 +- 23 m/s).
+  - TOI-6066.01 (the TOI-6065 host).
+  - TOI-3052.01 (HD 106906).
+  - TOI-3063.01 (the Be star QY Car; toi2 -16309 +- 2675 m/s, -6.1 sigma).
+- **Now no_data:** TOI-7909.01, 5982.01 and 1943.01.
+- **TOI-2459.01:** loses a frame of its wide co-moving companion HD 36223.
+- **Corrected toi1 lists:**
+  - The set-P km/s-companion list is TOI-585.01, 1951.01, 4416.01 and 121.01.
+  - 7 TOIs reach K/sigma_K >= 3 (was 8).
+- **Corrected toi2 lists:**
+  - K/sigma_K >= 3: 15 TOIs (was 16).
+  - K/sigma_K <= -3: 6 (was 7).
+  - The "safe" K/sigma_K >= 6 list: 7 (was 8).
+- **Unchanged:** the set-C validation statistic is identical (toi1 0.985 [0.963, 1.199], pull rms
+  1.00, PASS; toi2 FAIL as before). No off-target host carries a validation planet.
+- **Not followed up:**
+  - TOI-5394: all 6 frames are flagged wrong-target by RV, but the pointing is right. Probably an SB
+    or a wrong SIMBAD RV.
+  - TOI-2048: 55 km/s from SIMBAD on 2 frames.
+  - TOI-1643: a neighbour 2 mag fainter lies 3.1" away.
+
+Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
+(11, with the NRES results; not added to ledger.csv; 0 validation errors).
