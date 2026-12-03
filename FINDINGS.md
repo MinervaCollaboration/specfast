@@ -6010,3 +6010,31 @@ with the TOI catalogue to a median of 0.2-0.4".
 
 Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
 (11, with the NRES results; not added to ledger.csv; 0 validation errors).
+
+## 2026-12-03: NEID's day-to-day wavelength changes cause the 475-525 nm segment offsets; a static era map removes them (branch neidwave)
+
+Pre-registered (studies/neidwave/README.md), with arm S added by an
+addendum declared before it was run. Same 15 days of 2025 and the same
+fits as neidframe.
+
+- **Test M:** NEID's delivered SCI wavelengths change locally from day to
+  day in 475-525 nm (m129-m117): sd 5.3 m/s per 1024-px segment beyond each
+  day's uniform drift, against 1.4 m/s elsewhere. The segment-day velocity
+  offsets follow them: r = +0.89 [0.75, 0.93], slope 0.81 [0.74, 0.84]
+  (formal call "partial": the slope CI excludes 1). The worst days are
+  those with unusual header zero-point drift (07-15, 08-24, 10-21).
+- **Arm S:** refitting with one static wavelength map for the era (the
+  median of NEID's daily maps) times NEID's uniform per-frame scale cuts
+  the green segment-day offset sd from 4.77 to 1.81 m/s (variance ratio
+  0.14 [0.09, 0.33]). Day-to-day excess in m129 falls from 4.9 to 0.1
+  sigma^2. Within-day excess is unchanged.
+- **For specfast:** NEID's per-day L1 wavelengths should not be taken as
+  fixed. A static per-era map plus a uniform (or low-order) per-frame drift
+  is better on this data. Most of the cross-year "excess" was NEID's
+  calibration, not noise or the star. Earlier NEID results that took L1
+  wavelengths fixed (solar and tau Cet runs, the line atlas) carry this
+  term. The tau Cet 487-524 nm era step is a likely instance.
+- The arm that would test a reference-fibre (etalon) solution is blocked.
+  The public archive no longer serves solar L2 files (every request
+  answered "not available"; solar frames missing from fresh queries).
+  The remainder in m120/m117 (0.3-0.5 sigma^2) is the open part.

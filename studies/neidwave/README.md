@@ -147,3 +147,30 @@ targets on the same dates are still listed. The solar L2 files were
 listed and downloadable when the line-atlas caches were built (2026-11),
 and those caches keep only the SCI fibre. Arm W waits until the solar L2
 files are public again. Nothing of arm W has been computed.
+
+## Arm S results (2026-12-03; fit_static.py, wave_s.py -> wave_s_out.txt)
+
+Both refits converged (3 sweeps).
+
+| set | sd(O) base -> static | var ratio [95% CI, day bootstrap] |
+|---|---|---|
+| **green** (24 segments) | 4.77 -> **1.81 m/s** | **0.143 [0.087, 0.333]** |
+| control in these groups (m141, m135, m111; 18 segments) | 2.37 -> 2.10 m/s | 0.789 [0.590, 0.983] |
+
+**Verdict (addendum rule): a static map removes the offsets.** The ratio
+0.14 matches the 1 - r^2 = 0.20 that test M predicted.
+
+Per order, X total / within-day / day-to-day (sigma^2), base -> static:
+m129 3.58 / 0.02 / 4.87 -> **0.09 / 0.02 / 0.11**; m123 2.10 / 0.13 / 1.96
+-> 0.30 / 0.13 / 0.22; m120 1.94 / 0.25 / 1.76 -> 0.67 / 0.25 / 0.47; m117
+0.87 / 0.10 / 0.96 -> 0.36 / 0.10 / 0.34; m111 0.40 -> 0.31; m135 0.17 ->
+0.09; m141 0.08 -> 0.05. Within-day X is unchanged everywhere, as it
+should be: the wavelengths change per day, not within one.
+
+- NEID's day-to-day local wavelength changes are errors for this
+  purpose. Replacing them with one static map per era, keeping NEID's
+  uniform per-frame drift, removes ~86% of the segment-day offset variance
+  in 475-525 nm, and some in the other orders too.
+- A remainder is left in m120 and m117 (day-to-day 0.47 and 0.34
+  sigma^2): possibly real local changes, which a reference-fibre solution
+  (arm W, blocked) could test.
