@@ -204,3 +204,9 @@ day-to-day parts:
   study (FINDINGS 2026-11-25). Local, day-to-day distortions of NEID's
   wavelength solution in the 475-525 nm orders are the leading candidate
   (or day-specific data defects). Untested.
+
+Per-order table for the specfast excess-variance model: per_order_table.csv
+(eps = 0 where the fitted slope was negative; X in sigma^2 units; the
+within-day and day-to-day columns are exploratory; m120's intercept 1.34 is
+anomalous). Days: the 15 listed in fit.py; 2025-12-18 is flagged (excluded:
+not the era wavelength master).
