@@ -106,3 +106,70 @@ S/N summed over the green orders, and the line list is built per era. All
 other Part C choices are unchanged. Eras or orders with too few lines
 are reported as untestable by the existing coverage rule
 (fit_stable_model's default min_frac = 0.5).
+
+## Results (2026-12-03)
+
+### Part A: the within-night gap is common to all orders
+
+| fit | split | within-night rms (formal) | rho | common signal |
+|---|---|---|---|---|
+| tau_inf (L1 wavelengths) | S / O | 0.509 (0.319) | 0.91 / 0.97 | 0.417 / 0.405 m/s |
+| B2 static maps (122 frames) | S / O | 0.507 (0.318) | 0.97 / 0.93 | 0.403 / 0.412 m/s |
+
+**Verdict: common to all orders** (rho <= 1.2 in both splits, common part
+>= 0.3 m/s), in both fits. specfast is at its formal error within a night.
+The 0.51 vs 0.32 m/s gap is a ~0.40 m/s signal shared by every order:
+stellar (p-modes and granulation at 60-110 s) or instrument-common. This
+test cannot tell those apart, and the static map leaves it unchanged.
+
+### Part B1: the 487-524 nm step is the master change
+
+109 segments: sd(step) 6.74 m/s, sd(Delta) 8.02 m/s, **r = +0.908 [0.852,
+0.940], slope +0.76 [0.68, 0.85]**. Formal call **partial** (the slope CI
+excludes 1), as on the Sun (0.81). The between-season step follows the
+local difference between NEID's 20201216 and 20240902 masters. Per-era
+segment offsets absorb it in RVs, as tau_inf_era did.
+
+### Part B2: static per-master maps improve tau Ceti's night-to-night excess
+
+The refit's frame cut kept 122 of tau_inf's 124 frames (dropped
+2023-11-27T04:23 and 2024-11-11T04:53), so the baseline is restricted to
+the same 122 for the paired test (score.py prints it).
+
+| fit (122 frames, 25 nights) | night-to-night excess |
+|---|---|
+| L1 wavelengths, offsets split at 2024-03-01 (pre-registered base) | 0.561 m/s |
+| L1 wavelengths, offsets per master | 0.575 m/s |
+| **static per-master maps, offsets per master** | **0.466 m/s** |
+
+Paired: static - base = **-0.096 m/s [-0.172, -0.006]** (pre-registered
+base) and -0.109 [-0.184, -0.015] against the per-master baseline.
+**Verdict: improves.** Per order, night-to-night segment X (sigma^2),
+L1 -> static: m132 1.57 -> 0.13, m129 0.65 -> 0.06, m126 2.63 -> 0.08, m123
+3.11 -> 0.10, m120 3.80 -> 0.51, m117 1.39 -> 0.22; elsewhere modest drops
+(e.g. m111 0.28 -> 0.12). Within-night X is unchanged. On tau Ceti the
+affected range is 462-525 nm (m132-m117).
+
+### Part C: the etalon cannot see distortions this small on tau Ceti
+
+- Testable era: 20201216 only (58 frames, 14 nights; 1,376 lines kept, rms
+  0.041 px). 20240902: untestable (the 2024B CAL fibre is nearly dark in
+  these orders, so too few lines for the dispersion fit). 20260130: 8
+  frames.
+- Line density in green (median lines per frame and segment, 20201216
+  era): m129 1-19; m117 0-10; m120 and m123 25-68 in the middle segments,
+  1-7 at the order ends. Sparse exactly in m129 and m117.
+- **C1:** local term night means in green: sd 14.7 m/s vs formal 11.8,
+  **Q = 1.55 [1.08, 2.11] -> intermediate**. Control: Q = 0.74 [0.40,
+  1.17].
+- **C2:** r(etalon local, delta_NEID) = +0.015 [-0.010, +0.029]. Not
+  informative: in this era NEID's local changes have sd 1.45 m/s, against
+  the etalon's 15 m/s noise per (night, segment).
+- **C3:** var(O_S - E) / var(O_S) = 49 [32, 77] -> **not removed**. The
+  etalon local term (~15 m/s noise) is far noisier than the 2.1 m/s it
+  should explain.
+- Reading: with tau Ceti's 60-110 s exposures the simultaneous etalon is
+  ~5x too faint per (night, segment) to measure local distortions of a few
+  m/s, and in 2024B it is almost absent. The question "is any real local
+  distortion left?" remains open. It needs bright calibration exposures
+  (daily etalon/LFC frames) or long science exposures.

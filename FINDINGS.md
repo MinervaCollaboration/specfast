@@ -4028,6 +4028,13 @@ unweighted rms / nightly / within-night):
 
 ## 2026-11-25: NEID tau Ceti through specfast: the stellar floor and the MINERVA overlap
 
+> **Correction added 2026-12-03:** the master wavelength file did change
+> between 2023B and 2024B (DRIFTREF 20201216_v002 -> 20240902_v001); the
+> 487-524 nm step below follows the masters' local difference (FINDINGS
+> 2026-12-03 "NEID tau Ceti: within-night gap...").
+> This run also held L1 wavelengths fixed; see FINDINGS 2026-12-03 on the
+> static era map.
+
 Public NEID L2 (DRP v1.5.2, one master wavelength solution): 132 frames,
 2023B (12 nights), 2024B and 2025B (including 11 nights MINERVA also
 observed); 124 pass an RV-blind cut on S/N and exposure-meter flux
@@ -6010,3 +6017,34 @@ with the TOI catalogue to a median of 0.2-0.4".
 
 Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
 (11, with the NRES results; not added to ledger.csv; 0 validation errors).
+
+## 2026-12-03: NEID tau Ceti: within-night gap is common-mode; the 487-524 nm step is the master change; static maps cut the night-to-night excess (branch neidtau2)
+
+Pre-registered (studies/neidtau2/README.md; one amendment before Part C).
+124 tau Ceti frames (25 nights, 2023B-2025B), three NEID master wavelength
+files (DRIFTREF), not one as the 11-25 entry said.
+
+- **Within-night gap (0.51 vs 0.32 m/s) is common to all orders:** in a
+  split-half test the incoherent part is at the formal error (rho 0.91-0.97)
+  and a 0.40 m/s signal is shared by all orders, in both the original and
+  the static-map fit. specfast is photon-limited within a night. The 0.40
+  m/s is stellar (p-modes and granulation at 60-110 s) or
+  instrument-common; not separated here.
+- **The 2023B/2024B step at 487-524 nm follows the master change:** the
+  per-segment step tracks the local difference between NEID's 20201216 and
+  20240902 masters (r 0.91, slope 0.76 [0.68, 0.85]; formal call partial).
+  NEID's local wavelength differences pass into velocities at ~0.8 both
+  here and on the Sun.
+- **Static per-master maps improve tau Ceti:** night-to-night excess 0.561
+  -> 0.466 m/s (paired -0.096 [-0.172, -0.006]; 122 common frames).
+  Segment night-to-night X at 462-525 nm drops 5-30x (m123 3.1 -> 0.10,
+  m126 2.6 -> 0.08). This is the first exposure-level gain from the
+  static-map treatment. tau Ceti's stellar night-to-night upper limit
+  tightens from <= 0.56-0.60 to <= 0.47 m/s.
+- **The simultaneous etalon cannot settle "any real local distortion
+  left?":** on 60-110 s exposures it measures a segment to ~12-15 m/s per
+  night, in 2024B it is nearly dark redward of ~520 nm, and its lines are
+  sparse in m129 and m117. The checks: C1 Q 1.55 [1.08, 2.11]
+  (intermediate), no correlation with NEID's local changes, and it does not
+  remove the remainder (variance ratio 49). The remaining m120/m117 excess
+  needs bright calibration frames.
