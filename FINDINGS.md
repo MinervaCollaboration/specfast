@@ -2213,6 +2213,12 @@ analysis, the remaining excess is common across orders and telescopes.
 
 ## 2026-11-28: Stable-line atlas from NEID solar data (specfast branch lineatlas)
 
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
+
 Question: are some solar absorption lines individually stable (in both
 NEID eras and at low and high activity), and does restricting to or
 weighting by them lower RV scatter on the Sun and on tau Ceti?
@@ -4028,6 +4034,12 @@ unweighted rms / nightly / within-night):
 
 ## 2026-11-25: NEID tau Ceti through specfast: the stellar floor and the MINERVA overlap
 
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
+
 Public NEID L2 (DRP v1.5.2, one master wavelength solution): 132 frames,
 2023B (12 nights), 2024B and 2025B (including 11 nights MINERVA also
 observed); 124 pass an RV-blind cut on S/N and exposure-meter flux
@@ -4240,6 +4252,12 @@ and T4 in e2024. A consistent per-era run on the new extraction (x2) waits
 for x2-0.4.
 
 ## 2026-11-25: NEID solar data through specfast (PR #9)
+
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
 
 specfast reads NEID's public L1/L2 (converter and instrument description,
 PR #9) and runs its template module with no iodine on the solar feed: six
@@ -6038,3 +6056,9 @@ fits as neidframe.
   The public archive no longer serves solar L2 files (every request
   answered "not available"; solar frames missing from fresh queries).
   The remainder in m120/m117 (0.3-0.5 sigma^2) is the open part.
+- **Archive outage (2026-12-03):** solar L2 files from the public NEID
+  archive are not downloadable and solar frames are missing from metadata
+  queries (checked for 2024-05 to 2026-11 dates), while night-time data
+  are still listed. To be re-queried in a few days. The local solar caches
+  (SCI fibre only) and the 2021/2024 solar L2 files on disk are
+  unaffected.
