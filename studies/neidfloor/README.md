@@ -63,3 +63,52 @@ intraday convention; also reported about the daily mean), then:
 
 The day-to-day floor (nightly-mean rms), activity correction, and the
 77-day line-atlas data set; those are later studies.
+
+## Results (2026-12-03; floor.py, output floor_out.txt)
+
+Noon blocks: 20-21 exposures per day at a 83-93 s cadence. rho is pooled
+over days as (rms of (A-B)/2) / (formal of (A-B)/2).
+
+| era | split | rho pooled (per day) | common signal | noon rms specfast / DRP |
+|---|---|---|---|---|
+| 2021 | S | 1.14 (0.88, 1.19, 1.32) | 0.71 | 0.75 / 0.73 |
+| 2021 | O | 1.16 (0.92, 0.87, 1.57) | 0.70 | |
+| 2024 | S | 0.84 (0.88, 0.85, 0.81) | 0.82 | 0.84 / 0.76 |
+| 2024 | O | 1.13 (0.82, 1.06, 1.43) | 0.79 | |
+
+Binning curve (noon block about a linear trend, rms of N-exposure bins):
+
+| N | 2021 specfast / DRP | 2024 specfast / DRP | white from N=1 |
+|---|---|---|---|
+| 1 | 0.75 / 0.73 | 0.84 / 0.76 | |
+| 2 | 0.62 / 0.58 | 0.64 / 0.58 | 0.53 / 0.59 |
+| 4 | 0.23 / 0.21 | 0.31 / 0.26 | 0.37 / 0.42 |
+
+Half-difference binning slope over N = 1, 2, 4: -0.82 / -0.33 (2021 S / O),
+-0.59 / -0.61 (2024 S / O).
+
+- **rho criterion passes:** rho <= 1.16 in both splits and both eras
+  (pooled), so specfast's incoherent noise is its formal error times
+  ~1.1, the same ~13% as the per-block excess. The two days with rho
+  1.4-1.6 are split O only (wavelength-interleaved halves). With ~20
+  exposures a day the single-day ratio is uncertain by ~16%.
+- **Slope criterion is inconclusive, not failed:** 2 of 4 slopes are
+  within 0.1 of -0.5, and the other two miss on opposite sides (-0.82,
+  -0.33). With ~15 four-exposure bins in all, a slope is uncertain by
+  ~+-0.2. N = 8 could not be measured (2 bins a day; pre-registered N = 8
+  dropped). There is no sign of a red incoherent floor.
+- **The within-day 0.8 m/s is the Sun's p-modes.** It is common to both
+  halves (r 0.6-0.9) and to both pipelines. It falls much faster than
+  white noise, from 0.75-0.84 to 0.21-0.31 m/s, once a bin spans one 5-min
+  p-mode period (4 exposures = 5.5-6.2 min). What is left after that bin
+  (~0.2-0.3 m/s against ~0.11 photon) is granulation plus noise, from ~5
+  bins a day.
+- So "within-day specfast 0.80 vs DRP 0.78" was never a photon-floor gap:
+  both are p-mode dominated. The remaining specfast-DRP difference (0.20-
+  0.27 m/s per exposure at noon) is within what two pipelines using 18 vs
+  77 orders of the same photons should differ by.
+- **Verdict (pre-registered rule):** specfast is at its photon limit on
+  the Sun, to its formal error x ~1.1. The ~10-15% formal-error
+  underestimate is white (it bins down), so it is an error-model scale,
+  not a floor. Reported to specfast core; whether it is NEID-specific is
+  open.
