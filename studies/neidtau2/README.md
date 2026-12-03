@@ -90,3 +90,19 @@ m102, m99.
   0.5 with the CI upper bound < 1.
 
 Every statistic gets a ledger row.
+
+## Amendment before computing Part C (2026-12-03)
+
+A look at the CAL fibre's raw signal (integrated S/N per order; no line
+fits, no statistic of the tests) shows the etalon light varies with
+epoch. 2023B and 2025B frames have clean lines (spacing 15-16 px, peaks
+1,800-3,600 counts in m123-m129). In the 2024B frames the CAL fibre
+carries almost no light from ~520 nm redward (integrated S/N <= 200, often
+<= 0) and pure noise in m129 on 2024-09-05. The pre-registered reference
+frame (first frame of the first 20240902-era night, a 2024B frame) would
+therefore have no etalon lines in the green orders. **Changed:** the
+reference frame per era is the era's frame with the highest integrated CAL
+S/N summed over the green orders, and the line list is built per era. All
+other Part C choices are unchanged. Eras or orders with too few lines
+are reported as untestable by the existing coverage rule
+(fit_stable_model's default min_frac = 0.5).
