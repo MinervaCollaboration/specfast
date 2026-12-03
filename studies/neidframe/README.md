@@ -109,3 +109,38 @@ its autocorrelation at the shift (~0.2-0.5).
   over days p < 0.05. Under noise: 0.
 
 Every statistic above gets a ledger row.
+
+## Amendments before unblinding (2026-12-03, committed before any frame statistic on the real residuals)
+
+1. **Shift sign.** In specfast's convention the observed redshift is
+   z_meas = (1 + v/c)/(1 + zb) - 1, so delta_e = [ln(1 + z_meas,e) -
+   ln(1 + s_e)] / (d ln lambda / d pixel). The formula above had the sign
+   of the zb term wrong. The code uses specfast.conventions.measured_redshift.
+2. **2025-12-18 dropped (15 days).** In the first fit its block velocities
+   scattered at 13-20 sigma (other days 1.5-3). Its header drift is 83
+   m/s (other days 1-4), and its reference wavelengths are offset
+   non-uniformly across orders. Its wavelengths are not the era master,
+   which breaks this study's one-solution assumption. Refit without it.
+   Only block-velocity scatter was looked at, never the pixel-residual
+   frame statistics.
+3. **Discriminator validation** (validate.py, injected into the first
+   fit's frame layout, 63 segments, 85,838 same and 147,817 separated
+   pairs):
+
+   | injected (rms 1e-3) | f_det | f_star | pre-registered verdict |
+   |---|---|---|---|
+   | pixel-scale detector pattern | 0.995 | 0.000 | DETECTOR |
+   | stellar-frame pattern, ~1.3 px Gaussian scale | 0.715 | 0.981 | **MIXED** (margin 0.27 < 0.3) |
+   | photon noise only | (C_same p = 0.29) | | NEITHER |
+
+   A line-scale stellar pattern stays ~0.7 correlated at the 1-2 px shifts
+   the Sun allows, so the 0.3 margin cannot call STELLAR. The
+   pre-registered verdict stays the primary. Alongside it the **validated
+   rule** is reported: the same rule with a 0.15 margin, which calls both
+   injections correctly. Under noise only, S0's statistic came out at
+   rho = +0.27 (p = 0.02) against the real X, so S0 is reported against
+   that null, not against 0.
+4. Observation from the first fit, not a test: on normal days block z rms
+   is 1.5-2.2 (X ~ 1.3-3.8), far above the 2021/2024 runs (X 0.26). Those
+   spanned 2 months; these days span a year (solar annual BERV range ~1.4
+   km/s), with one per-segment offset for the year.
