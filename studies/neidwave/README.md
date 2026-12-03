@@ -137,3 +137,13 @@ removes its day-to-day local changes.
 - Secondary: the same ratio on the control orders in those groups (141,
   135, 111; prediction ~1), and the paired change of neidframe's within-day
   and day-to-day X per order.
+
+## Arm W status (2026-12-03): blocked on data
+
+None of the 112 L2 files could be downloaded: the public archive answered
+"File is not available" for every one. A fresh metadata query returns no
+solar frames for 2025-02-13, 2024-05-17 or 2026-11-01-02, while night-time
+targets on the same dates are still listed. The solar L2 files were
+listed and downloadable when the line-atlas caches were built (2026-11),
+and those caches keep only the SCI fibre. Arm W waits until the solar L2
+files are public again. Nothing of arm W has been computed.
