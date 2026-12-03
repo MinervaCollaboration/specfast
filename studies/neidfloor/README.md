@@ -105,8 +105,9 @@ Half-difference binning slope over N = 1, 2, 4: -0.82 / -0.33 (2021 S / O),
   bins a day.
 - So "within-day specfast 0.80 vs DRP 0.78" was never a photon-floor gap:
   both are p-mode dominated. The remaining specfast-DRP difference (0.20-
-  0.27 m/s per exposure at noon) is within what two pipelines using 18 vs
-  77 orders of the same photons should differ by.
+  0.27 m/s per exposure at noon) is about one formal error, the size
+  expected when one pipeline uses 18 orders and the other 77 orders of the
+  same photons (not tested further here).
 - **Verdict (pre-registered rule):** specfast is at its photon limit on
   the Sun, to its formal error x ~1.1. The ~10-15% formal-error
   underestimate is white (it bins down), so it is an error-model scale,
