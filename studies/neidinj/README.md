@@ -93,7 +93,7 @@ removed) is the clean check of error propagation.
   (beta_true 0.98 +- 0.01, slightly conservative; exposure level 1.06 +-
   0.07).
 - **(b) passes:** learning the template from the same frames adds nothing
-  (beta_b - beta_a = -0.008 +- 0.02). Over one day the template's noise is
+  (beta_b - beta_a = -0.008, paired over seeds 95% CI -0.010 to -0.005: nonzero but negligible). Over one day the template's noise is
   common to all exposures and goes into the segment offsets. No core
   template or combine issue.
 - **The excess is real:** beta_R / beta_synthetic = 1.069 / 0.936 = 1.14,

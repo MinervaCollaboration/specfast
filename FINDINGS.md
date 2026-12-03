@@ -6023,7 +6023,7 @@ variance.
   0.07).
 - **Template inference adds no hidden error:** infer mode on the same
   noise gives the same block scatter as the fixed template (difference
-  -0.008 +- 0.02). Over a day, template noise goes into the segment
+  -0.008, paired 95% CI -0.010 to -0.005). Over a day, template noise goes into the segment
   offsets.
 - **The excess is in the real data:** real/synthetic block scatter =
   1.14. The L1 variance is ~3% low per pixel (8% in the top S/N decile;
