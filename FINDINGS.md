@@ -6010,3 +6010,35 @@ with the TOI catalogue to a median of 0.2-0.4".
 
 Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
 (11, with the NRES results; not added to ledger.csv; 0 validation errors).
+
+## 2026-12-03: NEID residual frame test: no detector or stellar pattern; the excess is noise-like and chromatic, plus day-to-day segment offsets at 475-525 nm (branch neidframe)
+
+Pre-registered (studies/neidframe/README.md; amendments before unblinding:
+a sign fix, 2025-12-18 dropped for a non-master wavelength solution, and a
+discriminator validation). New specfast infer fits on 15 solar days of
+2025 (one DRP v1.5.3 wavelength master, 112 frames, 10 orders 435-620 nm,
+63 segments). The question: do the pixel residuals cohere between days in
+detector coordinates (a flat-field/PRNU map for the PR #10 detector hook),
+in the stellar frame (template under-fit), or in neither?
+
+- **Neither.** Between days, at the same stellar and detector position,
+  pixel residuals do not reproduce: C_same = -6e-8 (fractional^2), as
+  expected from the template's own degrees of freedom. A static detector
+  pattern with rms > ~3e-4 would have shown. Injection checks call a 1e-3
+  detector pattern DETECTOR and noise NEITHER. A line-scale stellar pattern
+  is only MIXED under the pre-registered margin (it correlates ~0.7 at
+  1-2 px shifts), which is why a validated margin is reported too.
+- **Not S/N:** at fixed wavelength, within orders, the excess does not
+  follow S/N (rho +0.14, p 0.15). The fractional pixel term rises with
+  wavelength (eps 3e-4 at 435 nm to 8e-4 at 620 nm). No time correlation
+  within a day. The neidtell S/N lead was wavelength in disguise.
+- **So for specfast core:** no detector map to populate yet, and no
+  template-module change. The error model needs a per-order
+  (wavelength-dependent) noise inflation. The noise-like excess is +0.02
+  sigma^2 at 435-475 nm, growing to 0.37 at 600-620 nm (within-day).
+- Exploratory: over a year most of the block excess is day-to-day,
+  segment-specific offsets in 475-525 nm orders (up to 4.9 sigma^2;
+  +-5-10 m/s per segment, +-25-33 m/s in m129 on two days; order means
+  stable). These are the same orders that stepped between seasons in the
+  tau Cet study. Candidate: local day-to-day distortions of NEID's
+  wavelength solution there. Next NEID-side test.

@@ -144,3 +144,63 @@ Every statistic above gets a ledger row.
    is 1.5-2.2 (X ~ 1.3-3.8), far above the 2021/2024 runs (X 0.26). Those
    spanned 2 months; these days span a year (solar annual BERV range ~1.4
    km/s), with one per-segment offset for the year.
+
+## Results (2026-12-03; analyze.py -> frame_out.txt)
+
+15 days, 112 frames, 63 segments; 85,825 same-shift pairs and 100,045
+separated pairs (different days). Fits: two groups converged; the 141-123
+group stopped at 6 sweeps (last changes < 0.03 m/s).
+
+- **Primary: NEITHER (both the pre-registered and the validated rule).**
+  C_same = -6.0e-8 (fractional^2), one-sided p(<= 0) = 0.88. f_det and
+  f_star are undefined (C_same <= 0). Per order, C_same is between -3e-7
+  and -3e-8 in 9 of 10 orders (m120 +3e-7).
+- **Reading and sensitivity.** The slightly negative C_same is the template
+  fit's own effect. The template is learned from these frames, so
+  residuals of different frames anticorrelate by about -sigma^2/N ~ -1e-7
+  (fractional sigma ~ 1/300, N = 112). So no reproducible pixel pattern
+  exceeds variance ~1e-7 (rms ~3e-4) at a fixed stellar or detector
+  position. The ~7e-4 fractional term suggested by neidinj/neidtell
+  (variance ~5e-7) would have shown clearly if it were a static detector
+  pattern; pixel-scale detector structure cannot be absorbed by the
+  template when the shifts spread over ~2 px. **The excess is not a static
+  flat-field / PRNU map**, and not stellar-frame template under-fit.
+- **S0:** rho(X, C_same) = +0.32 (p 0.006). Not informative: noise-only
+  injection gave +0.27 (p 0.02) against the same X (amendment 3).
+- **S1 fails:** within-order rho(X, S/N) = +0.14, p = 0.15. At fixed
+  wavelength the excess does not follow S/N. Pixel eps per order rises with
+  wavelength, not common: 2.8e-4 (435 nm), ~0-3e-4 (454-499), 4.4e-4 (524),
+  5.3-6.1e-4 (553-568), 8.1-8.3e-4 (601-620). The intercepts (zero-S/N
+  normalised variance) are 1.06-1.10 (m120 1.34), consistent with the L1
+  variance running ~4% low in sigma (neidinj). The neidtell S/N
+  correlation was S/N standing in for wavelength.
+- **S2:** lag-1 autocorrelation -0.131 [-0.181, -0.097]. The statistic
+  demeans each (segment, day) of ~7.5 frames, which forces about -1/(n-1)
+  = -0.15 by itself (a flaw in the pre-registered statistic). Against
+  that, it is ~0 (+0.02): no time correlation within a day, which is
+  against a drifting coherent pattern.
+
+**Verdict:** the pixel-level excess is noise-like (no reproducible
+detector or stellar pattern, no time correlation). It grows with wavelength
+and does not follow S/N within an order. Per the decision tree the core
+action is in the error model. The evidence asks for a per-order (wavelength-
+dependent) noise inflation, not a single fractional term.
+
+### Exploratory (not pre-registered; split_explore.txt)
+
+Over a year the block excess is much larger (X = 1.06) than over the 2021
+and 2024 two-month day sets (0.26). Split per order into within-day and
+day-to-day parts:
+- **Within-day excess** grows to the red: +0.02 at 435-475 nm, 0.10-0.25
+  at 499-568 nm, 0.37 at 601-620 nm. This is the red-growing excess of the
+  earlier studies, now shown to be noise-like.
+- **Day-to-day per-segment offsets** carry most of the cross-year excess.
+  They are concentrated in m129-m117 (475-525 nm): 4.9, 2.0, 1.8, 1.0
+  sigma^2 against 0.1-0.35 elsewhere. They are uncorrelated with BERV (|r|
+  <= 0.16, except -0.37 in m135). They are segment-specific, not
+  order-level: order means stay within ~+-2 m/s while segments move +-5-10
+  m/s with alternating signs, and in m129 by +-25-33 m/s on 2025-07-15 and
+  08-24. These are the same orders as the 2023B/2024B step in the tau Cet
+  study (FINDINGS 2026-11-25). Local, day-to-day distortions of NEID's
+  wavelength solution in the 475-525 nm orders are the leading candidate
+  (or day-specific data defects). Untested.
