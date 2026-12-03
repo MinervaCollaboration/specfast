@@ -6010,3 +6010,30 @@ with the TOI catalogue to a median of 0.2-0.4".
 
 Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
 (11, with the NRES results; not added to ledger.csv; 0 validation errors).
+
+## 2026-12-03: NEID injection test: specfast's errors are right; the 1.13 block excess is in the data (branch neidinj)
+
+Pre-registered (studies/neidinj/README.md). One solar day (2021-04-03, 40
+frames) and four orders (454-620 nm, 1000 blocks). The real infer fit is
+taken as truth, and four noise realisations are drawn from NEID's L1
+variance.
+
+- **Error propagation is right:** with the template fixed at truth,
+  block errors scatter at 0.98 +- 0.01 of formal (exposure level 1.06 +-
+  0.07).
+- **Template inference adds no hidden error:** infer mode on the same
+  noise gives the same block scatter as the fixed template (difference
+  -0.008 +- 0.02). Over a day, template noise goes into the segment
+  offsets.
+- **The excess is in the real data:** real/synthetic block scatter =
+  1.14. The L1 variance is ~3% low per pixel (8% in the top S/N decile;
+  slightly more in the continuum than in line cores), which accounts for
+  ~20% of the excess variance. The rest is real per-segment velocity
+  scatter, ~0.5 sigma per block.
+- Exploratory: that scatter grows to the red (real/synthetic 1.05 at
+  454-499 nm, 1.12 at 524 nm, 1.31 at 620 nm). Candidate: telluric
+  absorption below the 0.99 mask, changing with airmass through the day.
+  Untested.
+- Consequence: no change to the template module or the velocity
+  combination. NEID formal errors should carry a ~1.03 pixel-noise scale,
+  and the red-order excess is the next NEID-side test.
