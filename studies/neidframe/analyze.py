@@ -175,6 +175,15 @@ def main(files):
     else:
         verdict = "MIXED / UNRESOLVED"
     print(f"PRIMARY verdict: {verdict}")
+    if p_same >= 0.01:
+        v2 = "NEITHER (no reproducible structure)"
+    elif fd0 >= 0.5 and fd0 - fs0 >= 0.15 and lo > 0:
+        v2 = "DETECTOR"
+    elif fs0 >= 0.5 and fs0 - fd0 >= 0.15 and hi < 0:
+        v2 = "STELLAR"
+    else:
+        v2 = "MIXED / UNRESOLVED"
+    print(f"validated-rule verdict (margin 0.15, amendment 3): {v2}")
     # per-order breakdown (descriptive)
     print("per order: m  C_same  f_det  f_star  (n same, n sep)")
     for m in sorted(set(segOrder.values()), reverse=True):
