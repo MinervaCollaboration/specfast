@@ -92,3 +92,48 @@ variant, per-frame E). Paired statistic: the day-to-day segment excess
 (neidframe's split), before and after. Ledgered as a paired row.
 
 Every statistic above gets a ledger row.
+
+## Test M results (2026-12-03; wave_m.py -> wave_m_out.txt; run before any L2 download)
+
+| set | n (d, s) | sd(O) | sd(delta_NEID) | r(O, delta_NEID) | slope |
+|---|---|---|---|---|---|
+| green (m129-m117) | 360 | 4.77 m/s | 5.30 m/s | **+0.894 [+0.746, +0.933]** | **+0.81 [+0.74, +0.84]** |
+| control | 585 | 5.35 m/s | 1.39 m/s | +0.145 [+0.052, +0.255] | +0.56 [+0.19, +0.99] |
+
+- **Pre-registered M1 verdict: partial**, only because the slope's CI
+  excludes 1 (r = 0.89 is far above 0.5). Substantively, NEID's delivered
+  SCI wavelengths change **locally from day to day** in the 475-525 nm
+  orders (sd 5.3 m/s per segment beyond the day's uniform drift, against
+  1.4 m/s in the other orders). The segment-day velocity offsets follow
+  those changes with slope 0.81, about 80% of their variance (r^2). The
+  changes behave as errors of NEID's daily solution, not as tracking of a
+  real instrument change: if they were real, correcting for them would
+  have removed the offsets, not caused them. A slope below 1 may be
+  errors-in-variables (a pixel median vs a line-weighted velocity) or a
+  real ~20% part. Not separated here.
+- M2: every day uses WAVECAL LFCplusThAr and the same DRIFTREF master. The
+  three worst days (green across-segment sd 10.5, 9.8, 5.8 m/s on 07-15,
+  08-24, 10-21) are the three with the zero-point drift (header ZPTDRIFT)
+  furthest from the others' -95..-104: -86.0, -89.8, -62.8 (10-21 also has
+  drift0 -5.3). 11-13 and 11-28 (sd 4.3-4.4; -90.2, -88.9) follow the same
+  pattern. Descriptive only.
+
+## Addendum (2026-12-03, written after test M and before running it): arm S, a static era wavelength map
+
+Prompted by M1 and declared before computing. Refit the neidframe groups
+containing the green orders (orders 141,135,129,123 and 120,117,111; same
+frames and settings) with each frame's SCI wavelengths replaced by a
+**static map times a uniform scale**: lambda_e(x) = lambda_med(x) x
+exp(u_e). Here lambda_med is the per-pixel median over the 15 days of
+NEID's daily wavelengths, and u_e is the median over all 76 cached orders'
+pixels of ln(lambda_e / lambda_med). This keeps NEID's uniform drift and
+removes its day-to-day local changes.
+
+- **Primary of arm S:** ratio var(O_S) / var(O) over green (d, s), with
+  O_S recomputed from the refit the same way. Day bootstrap. Prediction
+  from M1 (1 - r^2): ~0.2.
+  - **"A static map removes the offsets"** if the ratio is <= 0.5 with the
+    95% CI upper bound < 1.
+- Secondary: the same ratio on the control orders in those groups (141,
+  135, 111; prediction ~1), and the paired change of neidframe's within-day
+  and day-to-day X per order.
