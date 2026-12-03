@@ -6010,3 +6010,32 @@ with the TOI catalogue to a median of 0.2-0.4".
 
 Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
 (11, with the NRES results; not added to ledger.csv; 0 validation errors).
+
+## 2026-12-03: NEID red-growing block excess: not tellurics; tracks S/N (branch neidtell)
+
+Pre-registered on five solar days never explored (2021-05-02, 05-29,
+2024-04-22, 05-17, 06-03; no new fits, existing per-block velocities).
+The test: is the per-segment excess X (mean z^2 - 1) driven by weak
+tellurics below the solar runs' 0.99 mask?
+
+- The primary statistic passes (rho(X, weak-telluric depth) = +0.63, p =
+  1e-4), but the pre-registered confound check fails: telluric depth and
+  wavelength correlate at 0.84, and the partial given wavelength is +0.12
+  (p = 0.11). The excess also does not vanish without tellurics: 74
+  telluric-free segments have X = 0.18 [0.13, 0.24], above the 0.10
+  allowed. **Verdict: a red-growing excess, not tellurics.**
+- The excess rises from ~495 nm in telluric-free orders, is largest in
+  m99 (620 nm, X up to 1.2) where unmasked tellurics are negligible, and
+  peaks mid-order. Within the most telluric segments it does grow with
+  airmass (+0.86 +- 0.34 per unit airmass; control tercile null), so
+  tellurics may add a part.
+- Exploratory: X tracks segment S/N (rho +0.70; partial given wavelength
+  +0.38; mean X 0.08 / 0.17 / 0.53 by S/N tercile). A fractional pixel
+  noise of ~7e-4 x flux (flat-field-like) fits the injection test's pixel
+  excess (1.02 at S/N 300, 1.08 at 600). It would have to act coherently,
+  e.g. a static pattern the spectrum drifts across, to give X ~ 0.5. A
+  pre-registered within-order test on fresh days is the next step.
+- Consequence: the PR #10 telluric-model follow-up is not warranted by this
+  result (it was conditional on attribution to tellurics). A fractional or
+  pattern noise term is the candidate error-model addition, pending the
+  next test.

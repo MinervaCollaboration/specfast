@@ -74,3 +74,47 @@ Follow-up for specfast core (sent there, not done here): does the PR #10
 engine's per-exposure water-column telluric model, or a deeper mask (T <
 0.999), absorb the excess? Done as a run with a paired ledger row against
 the solar runs.
+
+## Results (2026-12-03; tell.py -> tell_out.txt)
+
+21,364 test-day blocks, 109 segments. Overall X = 0.259 (beta 1.12).
+
+| Test | Result | Pre-registered call |
+|---|---|---|
+| **Primary** rho(X, W) | **+0.625**, p = 0.0001 | **pass** |
+| S1 partial rho(X, W given lambda) | +0.122, p = 0.105 | **fail** |
+| S2 airmass slope, top-W tercile | +0.86 +- 0.34 per unit airmass, p = 0.004 | pass |
+| S2 control, bottom-W tercile | +0.03 +- 0.15 | consistent with 0, as predicted |
+| S3 telluric-free segments (74) | mean X 0.178 [0.130, 0.236]; top-W tercile 0.426 | **fail** (0.178 > 0.10; below half the top tercile) |
+| S4 rho(X, N_lines) | +0.498, p = 0.0001 | (variant) |
+
+For reference: rho(X, lambda) = +0.69 and rho(W, lambda) = +0.84.
+
+**Verdict by the pre-registered rule: a red-growing excess, not attributed
+to tellurics.** The primary passes on independent days, but W and
+wavelength are too collinear across these segments (0.84) to separate
+(S1). The excess does not vanish where there are no tellurics (S3). The
+per-segment table (tell_out.txt) shows it directly. The excess rises from
+~495 nm in orders with no unmasked tellurics at all (m120: X 0.14-0.49,
+W = 0). It is largest in m99 (615-624 nm, X up to 1.19), whose unmasked
+pixels are nearly telluric-free (W <= 0.025). It peaks mid-order and falls
+at the order edges (m99 s0 0.00, m102 s6 -0.07). Weak tellurics may add
+something in the most telluric segments (S2 is positive there and null in
+the control), but they are not the main cause.
+
+### Exploratory (NOT pre-registered; snr_explore.py -> snr_explore_out.txt)
+
+Prompted by the mid-order peaks, X against the segment's median S/N:
+rho(X, S/N) = +0.70. Partial given wavelength +0.38, partial given W +0.51.
+Wavelength given S/N still has +0.34, and W given S/N +0.34. By S/N
+tercile, mean X is 0.08 / 0.17 / 0.53. S/N, wavelength and W all
+co-vary, so this suggests rather than shows. It is consistent with the
+injection test's pixel finding (real/synthetic pixel rms 1.02 at S/N ~300,
+1.08 at S/N ~600). A fractional pixel-noise term sigma^2 = var_L1 +
+(eps F)^2 with eps ~ 7e-4 reproduces both numbers. A white term of that
+size gives only X ~ 0.1 at S/N 500, not 0.5, so if it is the cause it acts
+coherently: for example, a static flat-field pattern that the spectrum
+drifts across during the day. Proposed next test, pre-registered and on
+fresh days: within single orders (where the blaze decouples S/N from
+wavelength), pixel and block excess against S/N, plus the time
+autocorrelation of the per-segment residuals.
