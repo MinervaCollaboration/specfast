@@ -86,7 +86,7 @@ def interorder_background(
         lo = np.clip(np.floor(np.where(good, c, -1e4) - mask_half_width).astype(int), 0, ny)
         hi = np.clip(np.ceil(np.where(good, c, -1e4) + mask_half_width).astype(int) + 1, 0, ny)
         for x in np.nonzero(good)[0]:
-            mask[lo[x]:hi[x], x] = True
+            mask[lo[x] : hi[x], x] = True
     mask |= ~np.isfinite(img)
     nb = max(1, nx // xbin)
     B = np.full((ny, nb), np.nan)
