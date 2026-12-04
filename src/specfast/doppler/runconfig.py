@@ -172,6 +172,10 @@ class EraMapConfig:
     #: Eras with fewer frames than this get no map (their frames are
     #: skipped and logged).
     min_frames: int = 3
+    #: Eras whose frames come from fewer distinct nights than this are
+    #: logged with a WARNING (the map is then effectively one night's
+    #: solution, not a static map); the run goes on.
+    min_nights: int = 5
     iterations: int = 4
     #: Clipping of the drift fit [robust sigma].
     clip_sigma: float = 5.0
@@ -413,9 +417,10 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
             raise ConfigError("model.wavelength: static_table is not used with base era_map")
         if e.drift_order < 0 or e.drift_order > 4:
             raise ConfigError("model.wavelength.era_map.drift_order must be in 0..4")
-        if e.min_frames < 1 or e.iterations < 1 or e.clip_sigma <= 0:
+        if e.min_frames < 1 or e.min_nights < 1 or e.iterations < 1 or e.clip_sigma <= 0:
             raise ConfigError(
-                "model.wavelength.era_map: min_frames, iterations >= 1 and clip_sigma > 0"
+                "model.wavelength.era_map: min_frames, min_nights, iterations >= 1 "
+                "and clip_sigma > 0"
             )
         if list(e.breaks) != sorted(set(e.breaks)):
             raise ConfigError("model.wavelength.era_map.breaks: increasing dates")

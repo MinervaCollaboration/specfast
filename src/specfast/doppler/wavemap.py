@@ -37,6 +37,14 @@ simultaneous-reference spectrum is not implemented: the products the engine
 reads carry no reference spectrum, and on short exposures that light is
 too faint to measure local structure anyway (FINDINGS 2026-12-03).
 
+**Nights per era** (``min_nights``): an era map built from the frames of
+fewer distinct nights (local noon to noon at the site; UTC MJD days without
+a site) than ``min_nights`` is effectively one night's solution, not a
+static map; it is kept, with a WARNING. The era map changes velocities only
+where the pipeline re-derived the wavelength solution per night; where the
+delivered maps already are one master times a drift, the option (and the
+era map) is a no-op.
+
 **Calibration frames** (``source: calibration``): the era map fitted from
 bright etalon/comb frames instead of the science frames' delivered maps.
 :func:`fit_era_map_from_calibrations` is the interface; it has no
@@ -48,8 +56,9 @@ provenance; reusable as ``era_map.file``): ``format``, ``eras`` (str),
 ``channels`` (str), ``orders`` (int), ``drift_order``, ``lnlam`` (era,
 channel, order, column; NaN where there is no wavelength), ``nframes``
 (frames per era map), ``provenance`` (JSON: source, era definition, drift
-estimator, and every input frame with its era and a hash of its delivered
-wavelengths), and this run's drifts: ``frame``, ``frame_era``, ``drift``
+estimator, every input frame with its era and a hash of its delivered
+wavelengths, and ``n_nights``: the distinct nights per era map), and this
+run's drifts: ``frame``, ``frame_era``, ``drift``
 (frame, channel, term), ``drift_mps`` (the uniform term in m/s) and
 ``wiggle_mps`` (robust rms of the delivered map about era map + drift).
 """
@@ -80,6 +89,7 @@ __all__ = [
     "frame_era",
     "identity_mismatch",
     "legacy_identity",
+    "night_of",
     "prepare",
     "wavelength_identity",
 ]
@@ -182,6 +192,15 @@ def build_era_map(
 
 
 # -------------------------------------------------------------------- eras
+def night_of(mjd: float, site=None) -> int:
+    """Night label of an observation: the MJD of the local (mean solar)
+    noon that starts it at the site's longitude; the UTC MJD day without a
+    site."""
+    if site is None or site.longitude_deg is None:
+        return int(np.floor(mjd))
+    return int(np.floor(mjd + site.longitude_deg / 360.0 - 0.5))
+
+
 def frame_era(header, date: datetime.date, ec) -> str | None:
     """Era label of a frame (``EraMapConfig``): ``KEY=value`` of the header
     keyword and/or the date interval of ``breaks``; ``all`` with neither.
@@ -436,7 +455,8 @@ def prepare(cfg, instrument, frames, orders, log: list, out) -> EraMaps:
             drift_order=ec.drift_order,
         )
     nch = len(channels)
-    eras_of, refs, stacks, names, hashes = {}, {}, {}, {}, {}
+    eras_of, refs, stacks, names, hashes, nights = {}, {}, {}, {}, {}, {}
+    site = getattr(instrument, "site", None)
     fdrift = {}  # frame -> (coefficients (channel, term), wiggle (channel,))
     for fr in frames:
         try:
@@ -473,8 +493,9 @@ def prepare(cfg, instrument, frames, orders, log: list, out) -> EraMaps:
             ref[fill] = ln[fill]
         stacks.setdefault(era, []).append((ln - ref).astype(np.float32))
         names.setdefault(era, []).append(fr.name)
+        nights.setdefault(era, set()).add(night_of(fr.mjd_mid, site))
 
-    used = {}
+    used, n_nights = {}, {}
     if fixed is None:
         eras, lnmaps, nfr = [], [], []
         for era in sorted(stacks):
@@ -499,6 +520,19 @@ def prepare(cfg, instrument, frames, orders, log: list, out) -> EraMaps:
             lnmaps.append(emap)
             nfr.append(n)
             used[era] = names[era]
+            n_nights[era] = nn = len(nights[era])
+            if nn < ec.min_nights:
+                log.append(
+                    (
+                        "",
+                        "",
+                        "",
+                        "era_map_few_nights",
+                        f"WARNING era {era}: frames from {nn} night(s) < min_nights "
+                        f"{ec.min_nights}: the map is effectively one night's solution, "
+                        "not a static map",
+                    )
+                )
         npix = lnmaps[0].shape[-1] if lnmaps else 0
         maps = EraMaps(
             eras=tuple(eras),
@@ -525,6 +559,7 @@ def prepare(cfg, instrument, frames, orders, log: list, out) -> EraMaps:
         drift_estimator="delivered map minus era map (robust fit of the drift basis)",
         map_frames={e: [[f, hashes[f]] for f in fs] for e, fs in used.items()},
         run_frames=[[f, eras_of[f], hashes[f]] for f in fnames],
+        n_nights=n_nights if fixed is None else (fixed.provenance or {}).get("n_nights"),
         previous=fixed.provenance if fixed is not None else None,
     )
     maps.save(Path(out) / "wavelength_era_map.npz")

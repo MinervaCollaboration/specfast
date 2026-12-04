@@ -799,6 +799,42 @@ class OrderWorker:
             free = [f for f in free if f != ("wavelength", "coeffs")]
         return free
 
+    def seed_templates(self):
+        """Cold start of ``infer`` targets: one template step before the
+        first velocity fit. A flat start template carries no velocity
+        information (fitting against it returns the start velocity with a
+        zero error), so the data are first stacked at the provisional
+        velocities the blocks start from (catalogue velocity; barycentric
+        correction in the context). The step needs only each block's
+        continuum level, fitted here from the start parameters with the
+        velocity and everything else held. Templates loaded from a warm
+        state are left alone. Returns the number of templates seeded."""
+        targets = targets_of(self.cfg)
+        warm = getattr(self, "warm_templates", set())
+        n = 0
+        for (o, t), sol in self.solvers.items():
+            if targets[t].mode != "infer" or (o, t) in warm:
+                continue
+            for i in self.sol_index[(o, t)]:
+                b, p = self.blocks[o][i], self.params[o][i]
+                try:
+                    s1 = fit_block_fast(
+                        b.model,
+                        b.data,
+                        b.sigma,
+                        b.ctx,
+                        p,
+                        [("continuum", "coeffs")],
+                        max_iter=self.cfg.solver.max_iter_block,
+                    )
+                    p["continuum"] = s1.params["continuum"]
+                except Exception as exc:  # noqa: BLE001
+                    self.log.append((b.key[0], b.key[1], o, "seed_fit_error", repr(exc)))
+            sol._sync()
+            sol.template_step()
+            n += 1
+        return n
+
     def fit(self, shared, cold=False, want_schur=True):
         water = shared.get("water", {})
         illum = shared.get("illum", {})
@@ -1027,6 +1063,7 @@ class OrderWorker:
         to another wavelength model; every block keeps its start
         wavelength and is cold. Returns the number of cold blocks."""
         self.cold = set()
+        self.warm_templates = set()
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
             for b, p in zip(self.blocks[o], self.params[o], strict=True):
@@ -1056,6 +1093,7 @@ class OrderWorker:
                 if sol.flux[o].shape == d["flux"].shape:
                     sol.flux[o] = np.array(d["flux"])
                     sol.zero_point[o] = float(d["zp"])
+                    self.warm_templates.add((o, t))
                 for k, v in d.get("learned", {}).items():
                     if k in sol.learned[o] and sol.learned[o][k].shape == v.shape:
                         sol.learned[o][k] = np.array(v)
@@ -1334,6 +1372,9 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     if cfg.model.wavelength.base == "era_map":
         wave_era = WM.prepare(cfg, ins, frames, orders, log, out)
         _progress(out, _era_map_summary(wave_era))
+        for row in log:
+            if row[3] == "era_map_few_nights":
+                _progress(out, row[4])
     if cfg.solver.warm_start:
         with open(cfg.solver.warm_start, "rb") as fh:
             warm = pickle.load(fh)
@@ -1383,6 +1424,11 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 }
                 pool.call("search", shifts=med, half_range=3.0, step=0.25, only_cold=True)
             _progress(out, f"warm start: {ncold} blocks without saved state (searched, cold fit)")
+        if any(t.mode == "infer" for t in targets_of(cfg)):
+            # infer from a flat start: template first, then velocities
+            nseed = sum(pool.call("seed_templates"))
+            if nseed:
+                _progress(out, f"cold start: {nseed} infer template(s) stacked at start velocities")
         prev = None
         templ = any(t.mode != "fixed" for t in targets_of(cfg))
         f_berv = None
@@ -1403,6 +1449,8 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             bl = _block_table(rows, keys, zb)
             ok = np.isfinite(bl["v"]) & np.isfinite(bl["sv"]) & (bl["sv"] > 0) & (bl["sv"] < 1e3)
             ok &= bl["conv"] & (bl["frac"] <= cfg.solver.template_max_frac_rms)
+            if not ok.any():
+                raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
             # outlying blocks (failed fits, wrong minima): more than the
             # tolerance from their order's median velocity
             for o in np.unique(bl["group"]):
@@ -1414,10 +1462,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                         & (np.abs(bl["v"] - med) > cfg.solver.template_max_dev_mps)
                     )
             if not ok.any():
-                raise RuntimeError(
-                    "no block passed the fit gates (failed fits, frac_rms > "
-                    f"{cfg.solver.template_max_frac_rms}): nothing to combine"
-                )
+                raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
             vel, off = combine_velocities(
                 bl["v"][ok],
                 bl["sv"][ok],
@@ -1528,6 +1573,26 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         json.dump(conv, fh, indent=1, default=float)
     _progress(out, f"done ({time.time() - t_start:.0f} s)")
     return out
+
+
+def _gate_failure(bl, max_frac) -> str:
+    """Why no block passed the fit gates: counts per reason (a block can
+    fail several)."""
+    v, sv = bl["v"], bl["sv"]
+    with np.errstate(invalid="ignore"):
+        reasons = [
+            ("non-finite v", ~np.isfinite(v)),
+            ("sv <= 0", np.isfinite(sv) & ~(sv > 0)),
+            ("sv non-finite or >= 1e3", ~np.isfinite(sv) | (sv >= 1e3)),
+            ("failed (unconverged) fits", ~np.asarray(bl["conv"], bool)),
+            (f"frac_rms > {max_frac}", ~(bl["frac"] <= max_frac)),
+        ]
+    parts = [f"{name}: {int(np.sum(m))}" for name, m in reasons if np.any(m)]
+    return (
+        f"no block passed the fit gates ({len(v)} blocks; "
+        + (", ".join(parts) or "outlying velocities")
+        + "): nothing to combine"
+    )
 
 
 def _era_map_summary(m) -> str:
