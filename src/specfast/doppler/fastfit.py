@@ -466,6 +466,7 @@ def project_block(
     shape_terms: Sequence[str] = tuple(SHAPE_TERMS),
     segment_continuum: int | None = None,
     min_good_fraction: float = 0.1,
+    max_vif: float = 1e4,
 ) -> dict:
     """Joint weighted projection of the block residual (at ``params``, a
     converged solution) on: ``nseg`` segment velocities (equal pixel
@@ -485,8 +486,13 @@ def project_block(
 
     A segment with fewer than ``min_good_fraction`` of its pixels unmasked
     (finite, positive ``sigma``) has no velocity: its ``vseg`` and its rows
-    and columns of ``vseg_cov`` (and of ``shape_v_cov``) are NaN and
-    ``seg_good`` is False."""
+    and columns of ``vseg_cov`` (and of ``shape_v_cov``) are NaN,
+    ``seg_good`` is False and ``seg_flag`` 1. So has a segment whose
+    velocity column is (nearly) a combination of the other columns: not
+    identifiable, or a variance inflation factor above ``max_vif`` (its
+    velocity information all but absorbed by the nuisances); ``seg_flag``
+    2, and the projection is solved again without it. The solve is a
+    column-scaled SVD, never the normal equations."""
     s = np.asarray(sigma, dtype=np.float64)
     w = np.where(np.isfinite(s) & (s > 0), 1.0 / np.where(s > 0, s, 1.0), 0.0)
     d = np.where(w > 0, np.asarray(data, dtype=np.float64), 0.0)
@@ -528,46 +534,36 @@ def project_block(
     vcol = J[:, 0]
     npx = vcol.size
     edges = np.linspace(0, npx, nseg + 1).astype(int)
-    good = np.array(
-        [
-            edges[j + 1] > edges[j]
-            and np.count_nonzero(w[edges[j] : edges[j + 1]])
-            >= max(min_good_fraction * (edges[j + 1] - edges[j]), 1)
-            for j in range(nseg)
-        ]
-    )
-    ig = np.where(good)[0]
-    seg = np.zeros((npx, ig.size))
-    for k, j in enumerate(ig):
-        seg[edges[j] : edges[j + 1], k] = vcol[edges[j] : edges[j + 1]]
-    # nuisances: the block's local parameters, plus per-segment continuum
-    nuis = J[:, 1 : 1 + n_loc]
-    if segment_continuum is not None and segment_continuum >= 0:
-        ic = [k for k, lab in enumerate(labels) if lab[0] == model.continuum.name]
-        base = J[:, ic[0]] if ic else flux
-        sc = []
-        for j in ig:
-            a, b = edges[j], edges[j + 1]
-            tt = np.linspace(-1.0, 1.0, b - a) if b - a > 1 else np.zeros(b - a)
-            for k in range(segment_continuum + 1):
-                c = np.zeros(npx)
-                c[a:b] = base[a:b] * tt**k
-                sc.append(c)
-        if sc:
-            nuis = np.concatenate([nuis, np.stack(sc, axis=1)], axis=1)
-    keep = _independent(nuis * w[:, None])
-    nuis = nuis[:, keep]
+    nz = np.array([np.count_nonzero(w[edges[j] : edges[j + 1]]) for j in range(nseg)])
+    size = np.diff(edges)
+    flag = np.where((size > 0) & (nz >= np.maximum(min_good_fraction * size, 1)), 0, 1)
+    ic = [k for k, lab in enumerate(labels) if lab[0] == model.continuum.name]
+    base = J[:, ic[0]] if ic else flux
+    nuis0 = J[:, 1 : 1 + n_loc]
     shp = np.concatenate([J[:, 1 + n_loc :], *[c[:, None] for c in lsf_cols]], axis=1)
-    X = np.concatenate([seg, shp, nuis], axis=1) * w[:, None]
     r = (d - flux) * w
-    A = X.T @ X
-    try:
-        C = np.linalg.inv(A)
-    except np.linalg.LinAlgError:
-        C = np.linalg.pinv(A)
-    coef = C @ (X.T @ r)
     v0 = float(np.atleast_1d(params[star]["v"])[0])
-    ng = ig.size
+    # solve; segments found degenerate are flagged and the solve repeated
+    # without them
+    while True:
+        ig = np.where(flag == 0)[0]
+        ng = ig.size
+        seg = np.zeros((npx, ng))
+        for k, j in enumerate(ig):
+            seg[edges[j] : edges[j + 1], k] = vcol[edges[j] : edges[j + 1]]
+        nuis = nuis0
+        if segment_continuum is not None and segment_continuum >= 0 and ng:
+            sc = [
+                _segment_continuum(base, w, edges[j], edges[j + 1], segment_continuum) for j in ig
+            ]
+            nuis = np.concatenate([nuis, *sc], axis=1)
+        nuis = nuis[:, _independent(nuis * w[:, None])]
+        X = np.concatenate([seg, shp, nuis], axis=1) * w[:, None]
+        coef, C, ident, vif = _lstsq(X, r)
+        bad = ~ident[:ng] | (vif[:ng] > max_vif)
+        if not bad.any():
+            break
+        flag[ig[bad]] = 2
     # shape columns: star terms (``names``) then LSF terms; reported LSF first
     i_star = list(range(ng, ng + len(names)))
     i_lsf = list(range(ng + len(names), ng + shp.shape[1]))
@@ -579,16 +575,71 @@ def project_block(
     vcov[np.ix_(ig, ig)] = C[:ng, :ng]
     svc = np.full((len(idx), nseg), np.nan)
     svc[:, ig] = C[np.ix_(idx, list(range(ng)))]
+    shape = {n: float(coef[i]) if ident[i] else np.nan for n, i in zip(all_names, idx, strict=True)}
     return {
         "vseg": vseg,
         "vseg_cov": vcov,
-        "seg_good": good,
+        "seg_good": flag == 0,
+        "seg_flag": flag,
         "shape_names": all_names,
-        "shape": {n: float(coef[i]) for n, i in zip(all_names, idx, strict=True)},
+        "shape": shape,
         "shape_cov": C[np.ix_(idx, idx)],
         "shape_v_cov": svc,
-        "chi2": float(r @ r - coef @ (X.T @ r)),
+        "chi2": float(np.sum((r - X @ np.nan_to_num(coef)) ** 2)),
     }
+
+
+def _segment_continuum(base, w, a, b, degree):
+    """Per-segment continuum columns ``base * P_k(u)`` (Legendre, k =
+    0..degree) on pixels a..b-1, with ``u`` spanning -1..1 over the
+    segment's *unmasked* pixels (a basis on the whole segment would be
+    extrapolated, and nearly collinear, where only a cluster survives)."""
+    npx = base.size
+    out = np.zeros((npx, degree + 1))
+    g = np.where(w[a:b] > 0)[0]
+    if g.size == 0:
+        return out
+    lo, hi = a + g[0], a + g[-1]
+    pix = np.arange(a, b, dtype=float)
+    u = (pix - 0.5 * (lo + hi)) / max(0.5 * (hi - lo), 0.5)
+    for k in range(degree + 1):
+        out[a:b, k] = base[a:b] * np.polynomial.legendre.legval(u, np.eye(degree + 1)[k])
+    return out
+
+
+def _lstsq(X, r, rcond=1e-10):
+    """Least squares by SVD of the unit-norm columns of ``X`` (no normal
+    equations: their condition number is the square of the design's, and
+    the raw columns differ in scale by many orders of magnitude). Returns
+    (coef, cov, identifiable, vif): directions below ``rcond`` times the
+    largest singular value are dropped; a coefficient with a component in
+    that null space is not identifiable (coef, its covariance row and
+    column NaN); ``vif`` is the variance inflation factor of each column
+    (1 / the fraction of its norm left after projecting out the others)."""
+    n = X.shape[1]
+    nrm = np.sqrt(np.sum(X * X, axis=0))
+    live = nrm > 0
+    coef = np.full(n, np.nan)
+    C = np.full((n, n), np.nan)
+    ident = np.zeros(n, bool)
+    vif = np.full(n, np.inf)
+    if not live.any():
+        return coef, C, ident, vif
+    Xs = X[:, live] / nrm[live]
+    U, sv, Vt = np.linalg.svd(Xs, full_matrices=False)
+    keep = sv > rcond * sv[0]
+    Vk, sk = Vt[keep], sv[keep]
+    cs = Vk.T @ ((U[:, keep].T @ r) / sk)
+    Cs = (Vk.T / sk**2) @ Vk
+    null = Vt[~keep]
+    il = np.where(live)[0]
+    ok = np.sqrt(np.sum(null**2, axis=0)) < 1e-6 if null.size else np.ones(il.size, bool)
+    ident[il] = ok
+    sel = il[ok]
+    coef[sel] = cs[ok] / nrm[sel]
+    C[np.ix_(sel, sel)] = Cs[np.ix_(ok, ok)] / np.outer(nrm[sel], nrm[sel])
+    vif[sel] = np.diag(Cs)[ok]
+    return coef, C, ident, vif
 
 
 def velocity_shift(v_mps: float) -> float:

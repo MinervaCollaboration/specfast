@@ -212,6 +212,8 @@ def _run(world, name, **kw):
 def test_default_segments_carry_the_continuum_wiggle(world):
     tmp, cfg, v_true = world
     out = _run(world, "default")
+    t = Table.read(out / "blocks.fits")
+    assert np.all(np.asarray(t["vseg_flag"]) == 0) and "VSEGFLAG" in t.meta
     chi, exc, cb = segment_scatter(out, v_true, 4)
     assert np.median(chi) > 2.5, chi
     assert cb < np.median(chi)
