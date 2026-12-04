@@ -6286,3 +6286,22 @@ re-run on the core conditioning fix:
 Design consequence: for NEID, segment velocities should come from
 sub-order blocks, not from projecting whole-order fits.
 `studies/neidera3/`.
+
+## 2026-12-04: NEID era map on tau Ceti: question closed (rounds 1-3)
+
+Answered for tau Ceti: **the era map gives no measurable night-to-night
+gain**. Three pre-registered rounds, 23 nights each:
+- whole-order segment projection: +0.013 [-0.092, +0.104] m/s;
+- sub-order blocks: -0.026 [-0.133, +0.067];
+- fixed projection: +0.009 [-0.101, +0.102] and +0.011 [-0.095, +0.103].
+
+Secondary, without verdicts:
+- The era map removes the green-order night-to-night jumps (X from
+  0.6-7.4 to 0.07-0.19 sigma^2), except m120.
+- The stack (era map + split 9) gives a within-night rms of 0.466 m/s
+  against 0.315 formal.
+
+No further arms on this question. NEID setting: `model.blocks: {split: 9}`
+for anything finer than an order; `segment_continuum` does not remove the
+projection scatter on NEID. Open: whether the null holds for other NEID
+standards, and order m120.
