@@ -82,3 +82,50 @@ As neidera V2 and neidera2:
 
 Every statistic gets a ledger row. Engine problems go to core. No setting
 changes after the primary is computed.
+
+## Results (2026-12-04)
+
+The four runs ran one at a time, 6 workers each, all with rc 0, in 6-7
+minutes each. MemAvailable was 25 GB at each launch.
+- **Peak tree RSS: 20.4-22.4 GB**, summed over the whole process tree.
+  This overcounts pages the forked workers share, so the true peak is
+  lower, but these runs use most of radish's 30 GB.
+- Scoring: `score_r3.py` (committed before the runs, 497984b), output
+  `r3_out.txt`.
+
+**Engine check:**
+- The m117 defect is gone. Over good segments, |vseg - v|/sd is
+  0.87 / 5.2 / 27.0 (50 / 99 / max percentiles) in Ac3, against 4.4e5
+  in round 2's Ac.
+- vseg_flag: 80.2% 0, 19.8% 1 (too few pixels: the edge segments the
+  blaze floor masks), no 2 and no -1. The fractions are identical in all
+  four runs.
+- The default path still reaches |dv|/sd 27: Ad3,
+  neidL2_20251125T045653, m123 segment 7, dv -146.9 m/s, sd 5.44, flag 0.
+- `segment_continuum: 2` was applied (provenance), but it barely changes
+  the segment velocities. |vseg(Ac3) - vseg(Ad3)| is 0.15 m/s median and
+  25 m/s at the 99th percentile, and the sd ratio is 1.001.
+
+| statistic (23 nights unless noted) | A | B | B - A [95% CI] |
+|---|---|---|---|
+| **Primary: segment-continuum vseg, Ac3/Bc3** | 0.958 | 0.967 | **+0.009 [-0.101, +0.102]** |
+| Ac3/Bc3, 25 nights | 0.974 | 0.995 | +0.021 [-0.090, +0.131] |
+| Ac3/Bc3, 20240902 era only (11) | 0.863 | 0.873 | +0.010 [-0.284, +0.237] |
+| Secondary: default vseg, Ad3/Bd3 | 1.020 | 1.031 | +0.011 [-0.095, +0.103] |
+| Ad3/Bd3, 25 nights | 1.041 | 1.065 | +0.024 [-0.083, +0.131] |
+| Ad3/Bd3, 20240902 era only (11) | 0.913 | 0.928 | +0.016 [-0.272, +0.249] |
+| engine exposures.fits (all four runs) | 0.586 | 0.554 | (no verdict) |
+
+Verdicts:
+- **Primary: no measurable change at exposure level.**
+- **Secondary: no measurable change at exposure level.**
+- **Remedy checks: neither projection removes the projection scatter.**
+  Ac3 is 0.958 and Ad3 1.020, both above 0.70 and close to round 1's
+  1.017.
+  - The fixed default projection reproduces round 1: the conditioning
+    flaw was not the source of the ~0.4 m/s.
+  - Sub-order blocks remain the only remedy found (round 2's A2: 0.527).
+- Within-night rms: 0.58 m/s (formal 0.36) for the projections, against
+  0.466 for round 2's sub-blocks.
+- Per-order night-to-night X: same pattern as rounds 1-2. The era map
+  lowers the green orders except m120 (5.47 -> 2.88).

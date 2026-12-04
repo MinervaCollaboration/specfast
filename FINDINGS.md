@@ -6262,3 +6262,27 @@ A summary of the two entries above. No new statistics.
 - **Projected segment continuum** (`outputs.segment_continuum`) is
   unscored until core fixes its conditioning on masked or partial
   segments. Any further arm is a new pre-registration.
+
+## 2026-12-04: NEID tau Ceti round 3: the fixed segment projection still adds ~0.4 m/s; sub-order blocks remain the remedy (segcont ac13b1a; branch neidera2, studies/neidera3)
+
+Pre-registered. Round 2's arm (ii) and round 1's default projection were
+re-run on the core conditioning fix:
+- **The m117 defect is gone:** the largest |vseg - v|/sd falls from
+  4.4e5 to 27. No segments are flagged degenerate; 19.8% are flagged
+  "too few pixels" (blaze-masked edges).
+- **Era map:** segment-continuum projection +0.009 [-0.101, +0.102] m/s;
+  default projection +0.011 [-0.095, +0.103]. Both show no measurable
+  change.
+- **Projection scatter** (23 nights, delivered-L1 run): segment
+  continuum 0.958 m/s, default 1.020. Neither reaches 0.70, and the
+  default reproduces round 1's 1.017.
+  - The extra ~0.4 m/s over order level (0.583) was not caused by the
+    conditioning flaw, and per-segment continuum terms in the projection
+    do not remove it.
+  - Sub-order blocks do: 0.527 (round 2).
+- **Memory:** whole-order 6-worker NEID runs peak at 20-22 GB summed
+  tree RSS (an overcount: shared pages are counted per worker).
+
+Design consequence: for NEID, segment velocities should come from
+sub-order blocks, not from projecting whole-order fits.
+`studies/neidera3/`.
