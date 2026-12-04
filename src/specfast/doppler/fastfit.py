@@ -437,6 +437,23 @@ def _lsf_shape_kernels(model, params, term, h):
     return [(a - b) / (2 * h) for a, b in zip(kp, km, strict=True)]
 
 
+def _independent(X: np.ndarray, rtol: float = 1e-9) -> np.ndarray:
+    """Indices (sorted) of a maximal linearly independent subset of the
+    columns of ``X`` (pivoted QR of the unit-norm columns)."""
+    import scipy.linalg
+
+    if X.shape[1] == 0:
+        return np.zeros(0, int)
+    nrm = np.sqrt(np.sum(X * X, axis=0))
+    live = np.where(nrm > 0)[0]
+    if live.size == 0:
+        return np.zeros(0, int)
+    _, R, piv = scipy.linalg.qr(X[:, live] / nrm[live], mode="economic", pivoting=True)
+    d = np.abs(np.diag(R))
+    rank = int(np.sum(d > rtol * d[0]))
+    return np.sort(live[piv[:rank]])
+
+
 def project_block(
     model: ForwardModel,
     params: Mapping,
@@ -447,6 +464,8 @@ def project_block(
     nseg: int = 4,
     star: str = "star",
     shape_terms: Sequence[str] = tuple(SHAPE_TERMS),
+    segment_continuum: int | None = None,
+    min_good_fraction: float = 0.1,
 ) -> dict:
     """Joint weighted projection of the block residual (at ``params``, a
     converged solution) on: ``nseg`` segment velocities (equal pixel
@@ -454,17 +473,28 @@ def project_block(
     segment), the ``local`` nuisances (velocity excluded) and the shape
     terms. Returns {"vseg": (nseg,), "vseg_cov": (nseg, nseg),
     "shape": {name: value}, "shape_cov": (m, m), "shape_names": [...],
-    "chi2": ...}; velocities [m/s] are the block velocity plus the
-    projected segment offset."""
+    "seg_good": (nseg,) bool, "chi2": ...}; velocities [m/s] are the block
+    velocity plus the projected segment offset.
+
+    ``segment_continuum`` = d >= 0 adds a polynomial of degree d in the
+    segment's own scaled pixel to the continuum of each segment (columns
+    ``dF/dc_0 * t_seg^k``, k = 0..d) as nuisances: segment-scale continuum
+    shape the block's one polynomial cannot follow is then not absorbed by
+    the segment velocities. Nuisance columns that are linear combinations
+    of others (e.g. the block continuum when d >= its degree) are dropped.
+
+    A segment with fewer than ``min_good_fraction`` of its pixels unmasked
+    (finite, positive ``sigma``) has no velocity: its ``vseg`` and its rows
+    and columns of ``vseg_cov`` (and of ``shape_v_cov``) are NaN and
+    ``seg_good`` is False."""
     s = np.asarray(sigma, dtype=np.float64)
     w = np.where(np.isfinite(s) & (s > 0), 1.0 / np.where(s > 0, s, 1.0), 0.0)
     d = np.where(w > 0, np.asarray(data, dtype=np.float64), 0.0)
     loc = [lp for lp in local if lp != (star, "v")]
     # star-frame perturbations of the fine spectrum
     comp = model.factor(star)
-    ln = model.grid.lnlam
     others = model.fine_spectrum(params, ctx, skip=(star,))
-    S = comp.evaluate(params[star], ln, ctx)
+    S = comp.evaluate(params[star], model.grid.lnlam, ctx)
     du = model.grid.step_mps / 1e3  # km/s per sample
     extra, names = [], []
     d1 = np.gradient(S, du)
@@ -483,9 +513,9 @@ def project_block(
     flux, J, labels, st = model_and_jacobian(
         model, params, ctx, [(star, "v"), *loc], extra_fine=extra
     )
-    cols = [J[:, 1:]]
+    n_loc = J.shape[1] - 1 - len(names)
     # LSF shape columns
-    lsf_names = []
+    lsf_cols, lsf_names = [], []
     for t in shape_terms:
         if not t.startswith("lsf_"):
             continue
@@ -493,15 +523,42 @@ def project_block(
         if dk is None:
             continue
         c = _cti(model, params, st, st.pixel_factor * _blend(model, st, dkernels=dk))
-        cols.append(c[:, None])
+        lsf_cols.append(c)
         lsf_names.append(t)
     vcol = J[:, 0]
     npx = vcol.size
     edges = np.linspace(0, npx, nseg + 1).astype(int)
-    seg = np.zeros((npx, nseg))
-    for j in range(nseg):
-        seg[edges[j] : edges[j + 1], j] = vcol[edges[j] : edges[j + 1]]
-    X = np.concatenate([seg, *cols], axis=1) * w[:, None]
+    good = np.array(
+        [
+            edges[j + 1] > edges[j]
+            and np.count_nonzero(w[edges[j] : edges[j + 1]])
+            >= max(min_good_fraction * (edges[j + 1] - edges[j]), 1)
+            for j in range(nseg)
+        ]
+    )
+    ig = np.where(good)[0]
+    seg = np.zeros((npx, ig.size))
+    for k, j in enumerate(ig):
+        seg[edges[j] : edges[j + 1], k] = vcol[edges[j] : edges[j + 1]]
+    # nuisances: the block's local parameters, plus per-segment continuum
+    nuis = J[:, 1 : 1 + n_loc]
+    if segment_continuum is not None and segment_continuum >= 0:
+        ic = [k for k, lab in enumerate(labels) if lab[0] == model.continuum.name]
+        base = J[:, ic[0]] if ic else flux
+        sc = []
+        for j in ig:
+            a, b = edges[j], edges[j + 1]
+            tt = np.linspace(-1.0, 1.0, b - a) if b - a > 1 else np.zeros(b - a)
+            for k in range(segment_continuum + 1):
+                c = np.zeros(npx)
+                c[a:b] = base[a:b] * tt**k
+                sc.append(c)
+        if sc:
+            nuis = np.concatenate([nuis, np.stack(sc, axis=1)], axis=1)
+    keep = _independent(nuis * w[:, None])
+    nuis = nuis[:, keep]
+    shp = np.concatenate([J[:, 1 + n_loc :], *[c[:, None] for c in lsf_cols]], axis=1)
+    X = np.concatenate([seg, shp, nuis], axis=1) * w[:, None]
     r = (d - flux) * w
     A = X.T @ X
     try:
@@ -510,18 +567,26 @@ def project_block(
         C = np.linalg.pinv(A)
     coef = C @ (X.T @ r)
     v0 = float(np.atleast_1d(params[star]["v"])[0])
-    n_loc = J.shape[1] - 1 - len(names)
-    i_shape_star = list(range(nseg + n_loc, nseg + n_loc + len(names)))
-    i_shape_lsf = list(range(nseg + n_loc + len(names), X.shape[1]))
-    idx = i_shape_lsf + i_shape_star
+    ng = ig.size
+    # shape columns: star terms (``names``) then LSF terms; reported LSF first
+    i_star = list(range(ng, ng + len(names)))
+    i_lsf = list(range(ng + len(names), ng + shp.shape[1]))
+    idx = i_lsf + i_star
     all_names = lsf_names + names
+    vseg = np.full(nseg, np.nan)
+    vseg[ig] = v0 + coef[:ng]
+    vcov = np.full((nseg, nseg), np.nan)
+    vcov[np.ix_(ig, ig)] = C[:ng, :ng]
+    svc = np.full((len(idx), nseg), np.nan)
+    svc[:, ig] = C[np.ix_(idx, list(range(ng)))]
     return {
-        "vseg": v0 + coef[:nseg],
-        "vseg_cov": C[:nseg, :nseg],
+        "vseg": vseg,
+        "vseg_cov": vcov,
+        "seg_good": good,
         "shape_names": all_names,
         "shape": {n: float(coef[i]) for n, i in zip(all_names, idx, strict=True)},
         "shape_cov": C[np.ix_(idx, idx)],
-        "shape_v_cov": C[np.ix_(idx, list(range(nseg)))],
+        "shape_v_cov": svc,
         "chi2": float(r @ r - coef @ (X.T @ r)),
     }
 

@@ -177,6 +177,69 @@ def test_fast_fit_recovers_velocity_and_projection():
     assert abs(1.2 + dw[0] - 1.0) < 0.02
 
 
+def _projection_setup():
+    model, p = _rich_model()
+    ctx = ExposureContext(z_bary=2e-5, airmass=1.1)
+    truth = {c: dict(d) for c, d in p.items()}
+    truth["star"] = {"v": np.array([123.4])}
+    data = model.evaluate(truth, ctx)
+    sigma = np.sqrt(np.abs(data))
+    free = [("star", "v"), ("wavelength", "coeffs"), ("iodine", "k"), ("continuum", "coeffs")]
+    return model, truth, ctx, data, sigma, free
+
+
+def test_projection_masked_segments_are_nan():
+    """A segment with no (or too few) unmasked pixels has no velocity: NaN
+    with NaN covariance rows and columns, not the block velocity with a
+    zero covariance; the other segments are unaffected."""
+    model, truth, ctx, data, sigma, free = _projection_setup()
+    npx = data.size
+    edges = np.linspace(0, npx, 5).astype(int)
+    sig = sigma.copy()
+    sig[edges[1] : edges[2]] = np.inf  # segment 1 wholly masked
+    n3 = edges[4] - edges[3]
+    sig[edges[3] : edges[3] + int(0.95 * n3)] = np.inf  # segment 3: 5% left
+    pr = project_block(model, truth, ctx, data, sig, free, nseg=4)
+    assert list(pr["seg_good"]) == [True, False, True, False]
+    assert np.isnan(pr["vseg"][[1, 3]]).all()
+    assert np.allclose(pr["vseg"][[0, 2]], 123.4, atol=1e-2)
+    cov = pr["vseg_cov"]
+    assert np.isnan(cov[[1, 3], :]).all() and np.isnan(cov[:, [1, 3]]).all()
+    good = cov[np.ix_([0, 2], [0, 2])]
+    assert np.all(np.isfinite(good)) and np.all(np.diag(good) > 0)
+    assert np.isnan(pr["shape_v_cov"][:, [1, 3]]).all()
+    assert np.isfinite(pr["shape_v_cov"][:, [0, 2]]).all()
+    # a lower threshold keeps the 5% segment
+    pr2 = project_block(model, truth, ctx, data, sig, free, nseg=4, min_good_fraction=0.01)
+    assert list(pr2["seg_good"]) == [True, False, True, True]
+    assert np.isfinite(pr2["vseg"][3]) and pr2["vseg_cov"][3, 3] > 0
+
+
+def test_projection_segment_continuum_absorbs_a_segment_tilt():
+    """A continuum tilt inside one segment (which the block's quadratic
+    cannot follow) moves that segment's velocity in the plain projection;
+    per-segment continuum terms absorb it."""
+    model, truth, ctx, data, sigma, free = _projection_setup()
+    npx = data.size
+    nseg = 4
+    edges = np.linspace(0, npx, nseg + 1).astype(int)
+    a, b = edges[1], edges[2]
+    tilt = np.ones(npx)
+    tilt[a:b] += 0.01 * np.linspace(-1, 1, b - a)
+    bent = data * tilt
+    plain = project_block(model, truth, ctx, bent, sigma, free, nseg=nseg)
+    seg = project_block(model, truth, ctx, bent, sigma, free, nseg=nseg, segment_continuum=1)
+    # noise-free: the plain projection is biased, the segment continuum not
+    bias = np.abs(plain["vseg"] - 123.4)
+    assert bias[1] > 1.0, bias
+    assert np.all(np.abs(seg["vseg"] - 123.4) < 0.1 * bias[1]), seg["vseg"]
+    # on unbent data the option changes nothing but the errors (larger)
+    flat = project_block(model, truth, ctx, data, sigma, free, nseg=nseg, segment_continuum=1)
+    assert np.allclose(flat["vseg"], 123.4, atol=1e-2)
+    base = project_block(model, truth, ctx, data, sigma, free, nseg=nseg)
+    assert np.all(np.diag(flat["vseg_cov"]) >= np.diag(base["vseg_cov"]) * (1 - 1e-9))
+
+
 @pytest.mark.parametrize("sampling", ["average", "point"])
 def test_template_operator_matches_model(sampling):
     from specfast.doppler.template import block_pixel_operator

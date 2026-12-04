@@ -596,6 +596,120 @@ model:
       min_nights: 5             # fewer distinct nights: WARNING
 ```
 
+### Sub-order blocks and segment continua (2026-12-04)
+
+Blocks are cut in the engine (`OrderWorker._build_order`): one per
+(exposure, channel, order), over the order minus `buffer_angstrom` at each
+end. Converters and instruments only deliver whole orders. The projection
+(`fastfit.project_block`) splits a block into `outputs.segments` equal
+pixel ranges. Each segment gets its own velocity column, but the
+continuum and all other nuisances stay block-wide.
+
+On a long order (NEID: 9216 px, one quadratic continuum) this leaves
+continuum shape on the segment scale that changes from night to night.
+The segment velocities absorb it: NEID tau Ceti V2 showed about 0.8 m/s
+of segment-level scatter that the block velocities do not have. The
+engine has two remedies:
+
+- `model.blocks.split: N` (or `max_pixels: P`): each trace is cut into N
+  equal sub-blocks, the same pixel ranges as N projection segments. Each
+  sub-block has its own continuum, velocity and other block-local
+  parameters, and its own fine grid, a slice of the order's grid (same
+  step and phase, 60 km/s margin). The sub-blocks of a trace share its
+  wavelength solution (base curve, perturbation held), its LSF map (whose
+  nodes span the whole window) and the order's template and zero point.
+  This needs `wavelength.fit_perturbation: false`. `blocks.fits` gets one
+  row per sub-block (column `sub`, header `NSUB`). The exposure velocity
+  combines all sub-blocks, and warm-start states key sub-blocks by
+  (frame, channel, sub). CTI trails do not cross sub-block edges.
+- `outputs.segment_continuum: d`: the projection adds a degree-d
+  polynomial in each segment's own pixel coordinate (columns
+  dF/dc0 * t_seg^k) to its nuisances. Nuisance columns spanned by
+  others, such as the block continuum when d >= its degree, are dropped
+  by a pivoted QR. The fit itself is unchanged, so the block and
+  exposure velocities do not move. Segment errors grow.
+
+Also, a segment with fewer than `outputs.segment_min_good` (default 0.1)
+of its pixels unmasked now returns NaN velocity and NaN covariance rows
+and columns. Before, it returned the block velocity with zero covariance.
+
+Synthetic test (`tests/test_segments.py`): 1200 px, 4 segments, 24
+exposures, two channels, no gas cell, held wavelengths, the true template.
+The continuum carries a per-exposure 2% sinusoid with a random phase.
+The table gives the median reduced chi2 of the segment velocities about
+the truth (excess scatter beyond errors in brackets) and the exposure
+chi2r:
+
+| wiggle period | default | split: 4 | segment_continuum: 2 |
+|---|---|---|---|
+| 3 segments | 2.24 (5.5 m/s); exp 1.72 | 0.82 (0); exp 1.02 | 0.90 (0); exp 1.72 |
+| 1.5 segments | 3.91 (8.5 m/s); exp 1.60 | 1.31 (3.2); exp 1.09 | 1.21 (2.2); exp 1.60 |
+| 1.5 segments, other seed | 5.39 (10.2); exp 2.10 | 2.26 (7.5); exp 1.55 | 2.37 (5.0); exp 2.10 |
+| 0.75 segments | 3.07 (7.5); exp 1.41 | 8.19 (20.3); exp 7.00 | 7.75 (13.1); exp 1.41 |
+
+At 1% amplitude with a 1.5-segment period: default 1.65, split 0.90,
+segment_continuum 0.98. `segment_continuum: 1` removes less
+(3.91 -> 3.04).
+
+- On structure at or above the segment scale, both remedies remove the
+  segment excess.
+- Only sub-blocks also improve the exposure velocities, as the NEID
+  prototype did (0.575 -> 0.466).
+- Structure finer than a segment is made **worse** by both. A local
+  quadratic that cannot follow it couples its residual into the
+  velocity more strongly than a block-wide one does. So check the
+  scale of the residual continuum structure before choosing N or d.
+
+Infer mode: unlike the fixed and modify modes, a **cold** infer start
+with sub-blocks converges very slowly. The template's shape on the
+sub-block scale trades against the sub-block continua, which the
+barycentric spread separates only weakly. Same world, no wiggle, exposure
+velocity scatter about the truth:
+
+- whole-order infer: 1.6 m/s after 6 sweeps;
+- `split: 4`: 8.2 m/s after 6 sweeps and 4.7 after 30;
+- `split: 4` with `relaxation: 1.4`: 4.0 after 30 sweeps;
+- modify mode with `split: 4`: 1.6 m/s.
+
+The engine warns about a cold infer start with sub-blocks. The working
+recipe has two stages. First run infer with whole-order blocks. Then
+warm-start the split run from its `state.pkl`: the template carries
+over, and every sub-block starts cold because its state key differs.
+Results with the 2% wiggle at a 1.5-segment period:
+
+| run | segment chi2r | exposure chi2r |
+|---|---|---|
+| whole-order infer (8 sweeps) | 4.86 | 2.03 |
+| whole-order infer + `segment_continuum: 2` | 1.20 | 2.03 |
+| whole-order infer, then `split: 4` warm (4 sweeps) | 1.24 | 1.08 |
+
+Without the wiggle, the warm split run gives 0.83 and 1.03.
+
+Memory: one 9216-px order, Gaussian LSF, `processes: 1`, peak RSS of the
+worker. With a fixed template, about 200 MB either way (the import
+baseline). In infer mode (3 sweeps) the peak drops from 643 to 504 MB
+(4 exposures x 2 channels) and from 611 to 468 MB (8 x 2) with
+`split: 9`. That is about a third of the part above the baseline. The
+peak does not grow with the number of exposures here: it is the
+transient of one block's or one order's step, which sub-blocks shrink.
+It is not a measurement of NEID's 2.4 GB per worker, which has a
+Gauss-Hermite LSF with 5 nodes. Runtime rises by 10-50% (more blocks,
+margins).
+
+Configuration (NEID-like):
+
+```yaml
+model:
+  wavelength: {base: era_map, fit_perturbation: false}
+  blocks: {split: 9}            # 1024-px sub-blocks of a 9216-px order
+  star: {mode: infer}
+solver:
+  warm_start: <whole-order infer run>/state.pkl   # stage 2 of 2
+outputs:
+  segments: 1                   # one segment per sub-block
+  # or, the whole-order run alone: segments: 9, segment_continuum: 2
+```
+
 ## Stage 1: extraction
 
 Cross-talk is not a driver: measured leakage is <= 1e-3, worth under
