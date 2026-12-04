@@ -81,3 +81,13 @@ As neidera V2:
 
 Every statistic gets a ledger row. Engine problems go to core.
 No setting changes after the primary is computed.
+
+## Diagnostic for N (computed after the rule above was committed)
+
+`ndiag.py`, output `ndiag_out.txt`: correlation of nightly segment anomalies
+between segments k and k+L of an order in round 1's run A: lag 1 +0.029,
+lag 2 +0.010, lag 3 +0.016, lag 4 +0.002 (1,544-2,894 pairs). Lag 1 is
+< 0.1, so **by the rule the structure is finer than a segment and neither
+remedy is expected to help**. Caveat: each segment's nightly mean carries
+photon noise of several m/s, so this correlation is diluted and the test
+is weak. N stays 9 as fixed. The runs go ahead.
