@@ -178,7 +178,59 @@ engine returns with zero variance count as no data. These are wholly
 masked segments, which the engine reports with vseg equal to the block
 velocity and a covariance of 0; this was reported to core.
 
-V2 waited on a core fix (now in, cdd7963): in infer mode the engine fits velocities against a
-flat template in its first sweep, every block returns sigma 0 and fails the
-fit gates. Reported to core, which is fixing it on PR #19. The study stays
-in infer mode.
+V2 waited on a core fix (now in, cdd7963): in infer mode the engine fit
+velocities against a flat template in its first sweep, every block
+returned sigma 0 and failed the fit gates. The study stayed in infer mode.
+
+### V2: no measurable change at exposure level (registered statistic)
+
+Runs A and B: 122 frames, 18 orders, 2,196 blocks, all converged in 3
+sweeps. A first attempt ran A and B in parallel and run A was OOM-killed
+(12 workers x ~2.4 GB on a 30 GB machine); A was rerun alone, unchanged.
+`score_v2.py`, output `v2_out.txt`.
+
+| nights | excess A (delivered) | excess B (era map) | B - A [95% CI] |
+|---|---|---|---|
+| **23 (primary: 20201216 + 20240902 eras)** | 1.017 | 1.030 | **+0.013 [-0.092, +0.104]** |
+| 25 (prototype definition; prototype -0.109 [-0.184, -0.015]) | 1.037 | 1.062 | +0.025 [-0.080, +0.132] |
+| 11 (20240902 era only) | 0.904 | 0.923 | +0.019 [-0.266, +0.253] |
+
+**Verdict: no measurable change at exposure level.** The engine does not
+reproduce the prototype's improvement on this statistic. Within-night rms
+0.587 m/s in both runs (formal 0.356). 20260130-era nights (A -> B):
+2025-12-22 +1.61 -> +1.79, 2026-01-06 -0.13 -> -0.27 m/s.
+
+Per-order night-to-night segment X (sigma^2) does reproduce the
+prototype's pattern: green m132 1.31 -> 0.11, m129 0.58 -> 0.11, m126 2.91
+-> 0.08, m123 7.40 -> 0.19, m120 5.47 -> 2.89, m117 1.03 -> 0.16; other
+orders change little (e.g. m111 0.23 -> 0.07, m102 0.73 -> 0.69). Within-night X
+is unchanged. The era map removes the segment-scale night-to-night
+structure in green, as on the prototype; m120 keeps the largest remainder
+(prototype: 0.51).
+
+But the registered statistic is dominated by a term the prototype does not
+have. The night-to-night excess from the engine's segment velocities is
+~1.0 m/s, against 0.575 for the prototype's L1 baseline. Nightly means of
+engine A vs tau_inf correlate at r 0.24 (rms difference 1.1 m/s).
+
+### Post hoc (after the registered result; no verdicts)
+
+`posthoc_v2.py`, output `posthoc_v2_out.txt`.
+- The same paired test on the engine's block (whole-order) velocities, one
+  offset per (order, era): excess **0.583 -> 0.548, B - A -0.035 [-0.131,
+  +0.049]**. On the engine's own exposure velocities (exposures.fits): 0.584
+  -> 0.553. Within-night rms 0.472 (formal 0.315).
+- So at block level the engine's L1 baseline matches the prototype's
+  (0.575), and the era map moves it about a third as far as the prototype's
+  (0.466). The ~1.0 m/s comes from combining the projected segment
+  velocities (`vseg`). Their within-block correlations are modest (median
+  +0.11) and do not explain it. Segment velocities projected out of a
+  whole-order fit carry night-to-night scatter that the block velocity does
+  not. Reported to core. Candidate: a quadratic continuum over 9216 px
+  leaves segment-scale shape that varies night to night and is absorbed
+  segment by segment. The prototype fitted a separate continuum per
+  1024-px segment.
+- Engine vs prototype exposure velocities (per-season offsets only): their
+  difference has 0.10 m/s rms within a night, 0.51 m/s night to night.
+  The engine's provisional barycentric correction differs from NEID's
+  (SSBZ, m129) by 2.83 +- 0.28 m/s, too little to explain it.

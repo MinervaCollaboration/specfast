@@ -1,0 +1,4 @@
+(1) within-block segment correlations (run A): median +0.112, 5-95% [+0.008, +0.257]
+(2a) block velocities, offsets per (order, era), 23 nights: 23 nights; excess A 0.583 -> B 0.548 m/s; B - A -0.035 [-0.131, +0.049]; within-night rms A 0.472 B 0.473 (formal 0.315)
+(2b) engine exposures.fits run A, 23 nights: excess 0.584 m/s (rms nightly 0.635); within-night rms 0.472, formal 0.315
+(2b) engine exposures.fits run B, 23 nights: excess 0.553 m/s (rms nightly 0.607); within-night rms 0.473, formal 0.315
