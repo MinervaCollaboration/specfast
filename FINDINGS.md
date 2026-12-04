@@ -6240,3 +6240,25 @@ Night-to-night excess, 23 nights, paired bootstrap over nights.
 Design consequence: for NEID, use sub-order blocks rather than projected
 segments for anything finer than an order. Code: `studies/neidera2/`
 (README, ndiag.py, score_r2.py, posthoc_r2.py and their outputs).
+
+## 2026-12-04: NEID wavelength calibration through specfast-doppler: where it stands (tau Ceti, rounds 1-2)
+
+A summary of the two entries above. No new statistics.
+- **Era map** (`wavelength.base: era_map`, DRIFTREF eras, uniform drift)
+  works as built. On the 23 nights of the 20201216 + 20240902 eras it
+  shows no measurable change in night-to-night excess against the
+  delivered L1 wavelengths, either at segment level (round 1, +0.013
+  [-0.092, +0.104] m/s) or at sub-block level (round 2, -0.026 [-0.133,
+  +0.067]). The prototype's -0.109 m/s improvement is not reproduced
+  through the engine.
+- **Sub-order blocks** (`model.blocks: {split: 9}`) are the right
+  resolution for NEID.
+  - Night-to-night excess: 0.53 m/s, against 1.02 for projected segments
+    and 0.58 for whole orders.
+  - Within-night rms: 0.466 m/s against 0.315 formal.
+- **Remaining structure:** order m120 still dominates the per-order
+  night-to-night excess (X 1.5 sigma^2 with the era map). Its remainder
+  stays NEID-side, with no tuning on it.
+- **Projected segment continuum** (`outputs.segment_continuum`) is
+  unscored until core fixes its conditioning on masked or partial
+  segments. Any further arm is a new pre-registration.
