@@ -17,5 +17,5 @@ names = Path(__file__).with_name("frames.txt").read_text().split()
 for i, n in enumerate(names):
     d = out / f"{n}.proc.fits"
     if not d.exists():
-        write_neid_proc(l2 / f"{n}.fits", d)
+        write_neid_proc(l2 / f"{n}.fits", d, blaze=True)
     print(i, n, flush=True)

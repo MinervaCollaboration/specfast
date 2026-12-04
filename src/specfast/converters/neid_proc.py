@@ -14,6 +14,13 @@ copied, so header keywords such as ``DRIFTREF`` (the calibration master,
 the era key of ``wavelength.base: era_map``) reach the engine; ``AIRMASS``
 is also written as ``AIRMASS1`` (the engine reads it per channel). Orders
 the DRP leaves without wavelengths keep wavelength 0 and mask 0.
+
+``blaze=True`` (L2 files: ``SCIBLAZE``, ``SKYBLAZE``, ``CALBLAZE``) divides
+flux by the DRP blaze and variance by its square, and masks pixels where the
+blaze is below ``blaze_floor`` of its order maximum. NEID's L1 flux keeps the
+blaze shape (a factor ~50 along an order), which the engine's low-order
+continuum over a whole 9216-px order cannot follow. Header ``X2BLAZE``
+records it.
 """
 
 from __future__ import annotations
@@ -31,16 +38,31 @@ __all__ = ["write_neid_proc"]
 _SKIP = ("SIMPLE", "BITPIX", "NAXIS", "EXTEND", "BSCALE", "BZERO", "X2GAIN", "AIRMASS1")
 
 
-def write_neid_proc(src: str | Path, dest: str | Path, overwrite: bool = False) -> Path:
+def write_neid_proc(
+    src: str | Path,
+    dest: str | Path,
+    overwrite: bool = False,
+    blaze: bool = False,
+    blaze_floor: float = 0.15,
+) -> Path:
     """Write NEID file ``src`` (L1 or L2) as ``dest`` (``*.proc.fits``),
-    with all three channels (SCI, SKY, CAL) of all 122 orders."""
+    with all three channels (SCI, SKY, CAL) of all 122 orders; with
+    ``blaze``, divided by the DRP blaze (see the module docstring)."""
     src, dest = Path(src), Path(dest)
     spec, _ = read_neid(src, hash_input=False)
     a = spec.arms[0]
     good = (a.mask == 0) & np.isfinite(a.variance) & (a.variance > 0)
+    fl, va = a.flux, a.variance
+    if blaze:
+        with fits.open(src, memmap=False) as hl:
+            bz = np.stack([np.asarray(hl[f"{c}BLAZE"].data, np.float64) for c in a.channels])
+        peak = np.nanmax(np.where(np.isfinite(bz), bz, -np.inf), axis=-1, keepdims=True)
+        good &= np.isfinite(bz) & (bz > 0) & (bz >= blaze_floor * peak)
+        bz = np.where(good, bz, 1.0)
+        fl, va = fl / bz, va / bz**2
     with np.errstate(divide="ignore"):
-        ivar = np.where(good, 1.0 / np.where(good, a.variance, 1.0), 0.0)
-    flux = np.where(good, a.flux, 0.0)
+        ivar = np.where(good, 1.0 / np.where(good, va, 1.0), 0.0)
+    flux = np.where(good, fl, 0.0)
     wave = np.where(np.isfinite(a.wavelength), a.wavelength, 0.0)
     prim = fits.getheader(src, 0)
     hdr = fits.Header()
@@ -58,6 +80,10 @@ def write_neid_proc(src: str | Path, dest: str | Path, overwrite: bool = False) 
         hdr["AIRMASS1"] = (float(am), "AIRMASS of the SCI fibre")
     except (TypeError, ValueError):
         pass
+    hdr["X2BLAZE"] = (
+        f"DRP blaze divided, floor {blaze_floor}" if blaze else "none",
+        "blaze handling (specfast neid_proc)",
+    )
     hdr["X2SRC"] = (src.name, "NEID file converted by specfast.converters.neid_proc")
     hl = fits.HDUList(
         [

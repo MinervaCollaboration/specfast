@@ -88,3 +88,16 @@ prototype's static fit and of engine A vs tau_inf_era.
 
 Every statistic gets a ledger row. Engine problems go to specfast core with
 evidence. No engine setting changes after V2 is computed.
+
+## Amendment 1 (2026-12-04, before any velocity statistic)
+
+The first pilot run (continuum degree 2) failed the engine's fit gates in
+every block. Cause: NEID's L1 flux keeps the blaze (a factor ~50 along an
+order), and the engine fits one block per whole 9216-px order with a
+low-order continuum (fit frac_rms 5-60). The prototype divided by the DRP
+blaze (SCIBLAZE) and used only pixels with blaze >= 15% of the order
+maximum. **Changed:** the converter does the same (`write_neid_proc(...,
+blaze=True)`: flux / blaze, variance / blaze^2, pixels below 15% of the
+order's blaze peak masked). Nothing else changes; the continuum-degree
+pilot is rerun on the new products. Only fit-quality numbers (frac_rms,
+chi2) were seen.
