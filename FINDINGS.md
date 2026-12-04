@@ -6011,6 +6011,156 @@ with the TOI catalogue to a median of 0.2-0.4".
 Tables: `studies/match2/` (toi_summary.csv, vet_table.csv, changed_rows.csv). Ledger rows `match2_`
 (11, with the NRES results; not added to ledger.csv; 0 validation errors).
 
+## 2026-12-03: specfast-doppler on tau Ceti, all eras: does the 1.78 m/s common nightly excess survive the joint model? (PR #10)
+
+First full-archive run of the merged realdata branch (main merged, 144 tests
+pass) at the adopted iodine sampling (0.125 km/s grid, cell-averaged x4,
+atlas linear in transmission). Inputs reproduce the frozen v5 chain's
+choices, converted from the test bed's products into the documented
+`doppler.calib` formats: the x2-0.4 extraction (`.x2.proc.fits` +
+diagnostics), the NIST 2018-08 FTS iodine scan, the DSST template, the
+kiwispec.yaml per-telescope breaks plus the v5 extra T2 break and T3
+exclusion, timing and T2 count-slope corrections recorded as correction
+tables. The joint model adds the per-era B-star GH LSF maps (Be0), the
+optics wavelength (static curves + D(p) + S(p) + per-block quadratic), the
+learned iodine correction, modelled tellurics, a modify-mode template and
+CTI in the forward model. Run configs and converters are
+collaboration-private.
+
+**Scoring is the threeway chain itself**: the engine's per-block
+velocities go through the test bed's v5 chain (gates, timing from all
+eras + T2 count slope, level 1 with REML error scale, era zero-points
+jointly with sigma Dra's x2-0.4 fits) and `episodes_budget`. On the test
+bed's own fits this reproduces the reference exactly: ML nightly excess
+1.78 [1.62, 1.96], within-night 0.00 [0.00, 0.28], per-telescope part
+< 0.62 m/s (95%). Paired differences use the night-block bootstrap
+(evaluation protocol). The engine follows the instrument description's
+exclusion windows (2017 vacuum outage, 2019-10, 2020-09), so it scores
+325-326 of the 352 exposures; on the 324 common ones v5 has 1.65 m/s.
+The coordinator-requested misfit metric is the per-trace pixel chi2_r
+(median over the traces that enter level 1) and its square root, the
+residual/formal ratio.
+
+**All eras** (ML excess: 68% profile interval):
+
+| Run | N / nights | nightly wrms | within-night excess | ML nightly excess | per-tel part (95%) | pixel chi2_r (ratio) | REML beta |
+|---|---|---|---|---|---|---|---|
+| test bed v5, x2-0.4 + CTI | 352 / 214 | 2.43 | 0.00 | 1.78 [1.62, 1.96] | < 0.62 | 4.66 (2.16) | 0.81 |
+| specfast v5-equivalent | 326 / 195 | 2.35 | 0.00 | 1.65 [1.48, 1.84] | < 0.70 | 4.52 (2.13) | 0.79 |
+| specfast joint, 8 sweeps | 325 / 195 | 2.46 | 0.94 [0.75, 1.13] | 2.30 [2.14, 2.48] | < 1.05 | 1.39 (1.18) | 1.15 |
+
+Paired on identical exposures (v5 -> run, 95% CI):
+
+| Comparison | ML excess d | wrms d |
+|---|---|---|
+| test bed v5 -> specfast v5-equivalent (324 exp) | +0.00 [-0.13, +0.12] | -0.00 [-0.08, +0.07] |
+| test bed v5 -> joint (324 exp) | **+0.65 [+0.25, +1.04]** | +0.11 [-0.18, +0.38] |
+| same, 2016 / 2017 | +4.08 / +1.13 [+0.58, +1.93] | +1.58 / +0.85 [+0.21, +1.26] |
+| same, 2018-19 / 2020+ | +0.19 [-0.38, +0.74] / +0.49 [-0.42, +1.75] | -0.17 [-0.59, +0.25] / -0.19 [-0.65, +0.30] |
+| joint of 11-25 (0.25 km/s, point-sampled) -> joint | -0.11 [-0.16, -0.04] | -0.11 [-0.17, -0.04] |
+
+- **The port is exact.** The engine's v5-equivalent configuration and the
+  test bed agree to 0.00 m/s in ML excess and wrms.
+- **The joint model fits the pixels 3.3x better and the RVs no better.**
+  Pixel chi2_r falls from 4.5 to 1.39 (residual/formal 2.13 -> 1.18), so
+  the formal errors shrink by ~30% (exposure median 2.01 -> 1.42 m/s,
+  photon floor nightly 1.04 -> 0.77). The nightly scatter does not
+  shrink: wrms is unchanged overall, slightly (not significantly) lower
+  from 2018 on, and worse in 2016-17. With smaller errors and the same
+  scatter, the ML excess rises to 2.30 (2.19 beyond the within-night
+  term), and within-night is no longer photon-limited (0.94 m/s).
+- **No BERV or season dependence**: r(nightly residual, BERV) +0.06;
+  removing BERV and season terms leaves 2.27.
+- **Mostly common to all telescopes, but the joint errors expose a
+  per-telescope part.** With honest errors the telescope-differential
+  series have excesses of 1.70, 1.49, 1.50, 0.58 m/s (T1-T4), zero under
+  v5's inflated errors. Their combined per-exposure share is < 1.05 m/s
+  (95%), so at least ~2.0 of the 2.3 m/s is common. v5's "per-telescope
+  part < 0.62" bound was set at an error scale ~1.75x photon
+  (sqrt(chi2_r) x beta), which hides telescope disagreements of that size.
+- The adopted iodine sampling helps a little over the 11-25 joint run
+  (-0.11 in both metrics, every era).
+
+**Ablations on one season** (2018-07..2019-01, 93 exposures, 60 nights;
+the full-data ablations cost ~3.5 h each at 4 workers and were not run).
+Cold-started joint fit (4 sweeps), then each variant warm-started for 3
+sweeps; the control is the joint model continued for the same 3 sweeps.
+Paired against the control:
+
+| Variant | pixel chi2_r | ML excess | d ML excess | d wrms |
+|---|---|---|---|---|
+| control (joint, +3 sweeps) | 1.34 | 1.47 | (+0.05 vs before) | (+0.04) |
+| frozen Gaussian LSF instead of the GH map | 1.38 | 1.35 | -0.12 [-0.32, +0.11] | -0.07 [-0.21, +0.09] |
+| + illumination kernel, GH | 1.34 | 1.89 | **+0.42 [+0.11, +0.71]** | **+0.31 [+0.09, +0.52]** |
+| + illumination kernel, B-star basis | 1.34 | 1.88 | **+0.41 [+0.17, +0.63]** | **+0.33 [+0.14, +0.49]** |
+| learned iodine correction off | 1.59 | 5.85 | **+4.38 [+3.17, +5.47]** | **+3.99 [+2.94, +4.90]** |
+| fixed DSST template, no learned correction | 4.00 | 1.84 | +0.37 [-0.29, +1.02] | **+0.61 [+0.21, +1.05]** |
+| per-block polynomial wavelength from stored wavelengths (cold blocks) | 1.37 | 1.41 | -0.06 [-0.27, +0.16] | -0.05 [-0.22, +0.12] |
+
+The per-block polynomial lowers the total chi2 by 28% at the same median
+chi2_r, so the optics base fits a tail of poor blocks worse; the RVs do
+not notice.
+
+On these exposures v5 has ML excess 1.65 and wrms 2.23. The season joint
+fit beats it on wrms (-0.47 [-0.87, -0.07] for the control) but not on
+excess (-0.18 [-0.74, +0.42]). The season-only template sees one season's
+BERV range; the all-era joint does not repeat the wrms gain in 2018-19
+(-0.17, n.s.).
+
+**What the pixel misfit is.** Inside the joint model the LSF shape is not
+where the chi2 lives. A frozen Gaussian fits nearly as well as the per-era
+GH map (1.38 vs 1.34), and the illumination kernel lowers chi2 by 1.2-1.4%
+while making the RVs worse (the lsfillum result, reproduced). The step
+from ~4 to ~1.35 is the star: the tabulated DSST template gives chi2_r 4.00
+(the v5 value); learning the template takes it to 1.59; the learned
+iodine correction takes it to 1.34. So the ~0.8% line-scale misfit that v5
+leaves is mostly template mismatch, which the modify-mode template absorbs
+(with the observed-frame iodine correction keeping the atlas error out of
+the template).
+
+**Answer: the common nightly excess survives the joint model.** Removing
+the pixel misfit (chi2_r 4.5 -> 1.4) does not reduce the nightly scatter,
+so the e2esim reading "noise-only 0.90 m/s, with the misfit 1.78" does not
+hold in this direction: the misfit inflates v5's errors but is not what
+scatters the nightly RVs. None of the model components the engine can
+switch (LSF map vs Gaussian, illumination kernel, learned iodine
+correction, template, wavelength base) takes the term. It remains
+mostly common to all telescopes and not BERV- or season-dependent. It
+lies outside the spectral model, so it is instrumental (feed, guiding,
+timing) or stellar. Compare it as nightly wrms (2.35-2.46 m/s in
+every model here), not as an excess over formal errors, because the excess
+depends on the error scale each model reports.
+
+**Engine issues found** (for the specfast core):
+- The (exposure, channel) velocity combination's error ignores the
+  block-to-block scatter. A starved fibre whose blocks scatter by km/s
+  (frac_rms 0.4-0.9, mostly unconverged) comes out at +711 m/s with a
+  13 m/s error. It passes the < 20 m/s filter of the convergence metric
+  (dv_max 98-107 m/s in sweeps where nothing else moves) and the 1000 m/s
+  template gate. The scorer's frac_rms gate removes it, so the RVs here
+  are unaffected.
+- Warm start across a change of `wavelength.base` (optics -> pipeline)
+  silently reuses the per-block wavelength coefficients, which are
+  perturbations of a different base: every block diverges and the run
+  stops with "no block passed the fit gates". The run here used a state
+  copy without per-block parameters.
+- With `star.mode: fixed`, `iodine.learned_correction: true` is accepted
+  and ignored (no correction grid is built, a `correction_file` is not
+  applied); the run is identical to the correction-off run to the last
+  digit. A fixed template cannot carry a learned or transferred iodine
+  correction, so template and correction cannot be separated in that
+  direction.
+- The alternation is not monotone. Total chi2 rises between sweeps in the
+  season runs (control: 48.40M -> 50.31M -> 50.61M), and the all-era run
+  plateaus at dv_p95 0.5-0.9 m/s and per-order offset rms 1.25 m/s per
+  sweep (tolerance 0.2 not reached in 8 sweeps), as on 11-25.
+- Cost: 0.125 km/s with x4 cell averaging runs ~30 min of block fits
+  plus ~25-40 min of template step per sweep for 18,812 blocks at 4
+  workers (8 h for 8 sweeps), peak ~6.7 GB across the process tree.
+
+Ledger rows `sf_season_*`, `sf_joint_g0125`, `sf_v5eq_g0125`,
+`sf_joint_x04_1125`, `v5_x04_cti` (study "specfast PR #10 tau Cet
+validation").
 ## 2026-12-03: NEID red-growing block excess: not tellurics; tracks S/N (branch neidtell)
 
 Pre-registered on five solar days never explored (2021-05-02, 05-29,
