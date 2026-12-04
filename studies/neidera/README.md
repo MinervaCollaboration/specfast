@@ -171,6 +171,13 @@ Run A settings, first 6 frames, 3 sweeps, all 108 blocks converged:
 
 Rule: smallest degree within 2% of the next -> **continuum_degree 2**.
 
+Scoring (`score_v2.py`) was written and committed before runs A and B
+finished. It was smoke-tested only on two pilot outputs (6 frames, run A
+settings at degree 2 vs 4). Scoring detail fixed then: segments the
+engine returns with zero variance count as no data. These are wholly
+masked segments, which the engine reports with vseg equal to the block
+velocity and a covariance of 0; this was reported to core.
+
 V2 waited on a core fix (now in, cdd7963): in infer mode the engine fits velocities against a
 flat template in its first sweep, every block returns sigma 0 and fails the
 fit gates. Reported to core, which is fixing it on PR #19. The study stays
