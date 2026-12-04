@@ -387,6 +387,10 @@ class OutputConfig:
     #: Segments with fewer than this fraction of their pixels unmasked get
     #: NaN velocities and covariances.
     segment_min_good: float = 0.1
+    #: Segments whose velocity column is (nearly) a combination of the
+    #: other columns of the projection (variance inflation factor above
+    #: this, or not identifiable) get NaN velocities and ``vseg_flag`` 2.
+    segment_max_vif: float = 1e4
 
 
 @dataclass(frozen=True)
@@ -455,6 +459,8 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         raise ConfigError("outputs.segments must be >= 1")
     if o.segment_continuum is not None and o.segment_continuum < 0:
         raise ConfigError("outputs.segment_continuum must be >= 0 (or null)")
+    if not o.segment_max_vif > 1.0:
+        raise ConfigError("outputs.segment_max_vif must be > 1")
     if not 0.0 <= o.segment_min_good <= 1.0:
         raise ConfigError("outputs.segment_min_good must be in [0, 1]")
     w = m.wavelength

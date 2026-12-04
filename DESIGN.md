@@ -633,6 +633,41 @@ Also, a segment with fewer than `outputs.segment_min_good` (default 0.1)
 of its pixels unmasked now returns NaN velocity and NaN covariance rows
 and columns. Before, it returned the block velocity with zero covariance.
 
+The projection is solved by an SVD of the column-normalized design
+(`fastfit._lstsq`), never by inverting the normal equations. The raw
+columns differ in scale by many decades (velocity per m/s, continuum per
+flux unit, shape terms). With partly masked segments the normal matrix
+reached condition numbers of 1e16-1e32, and `inv` then returned segment
+velocities hundreds of sigma off with tiny errors. NEID V2 with
+`segment_continuum: 2` showed this: m117 had vseg up to 1.8e6 m/s with
+sd 4 m/s while the block velocity was fine.
+
+The per-segment continuum basis is Legendre on the segment's unmasked
+pixels. It used to be a power basis on the whole segment, extrapolated
+and nearly collinear where only a cluster of pixels survives.
+
+A segment velocity with a component in the design's numerical null space
+(singular values below 1e-10 of the largest), or with a variance
+inflation factor above `outputs.segment_max_vif` (default 1e4), is set to
+NaN and flagged. The projection is then solved again without that
+segment. `blocks.fits` carries `vseg_flag` per segment: 0 ok, 1 too few
+unmasked pixels, 2 degenerate, -1 no projection.
+
+Randomized test, 300 synthetic blocks: blaze with a floor, blaze-floor
+and telluric masks, one segment cut to a cluster just above the 10% gate,
+velocity and continuum free. The table gives the largest |vseg - v| / sd,
+how many blocks exceed 10 sigma, and the 99th percentile:
+
+| | max | blocks > 10 sigma | p99 |
+|---|---|---|---|
+| before, segment_continuum: 2 | 990 | 9 | 83 |
+| before, default projection | 730 | 4 | 17 |
+| after, either | 3.4 | 0 | 2.8 |
+
+The fix comes from the SVD solve, the null-space check and the basis;
+the result is the same with the VIF gate off. 31 of 2700 segments are
+flagged 2.
+
 Synthetic test (`tests/test_segments.py`): 1200 px, 4 segments, 24
 exposures, two channels, no gas cell, held wavelengths, the true template.
 The continuum carries a per-exposure 2% sinusoid with a random phase.

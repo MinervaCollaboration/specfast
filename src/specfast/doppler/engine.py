@@ -1040,7 +1040,7 @@ class OrderWorker:
         return stats
 
     # ------------------------------------------------------------ project
-    def project(self, nseg, projection, segment_continuum=None, min_good=0.1):
+    def project(self, nseg, projection, segment_continuum=None, min_good=0.1, max_vif=1e4):
         rows = []
         for o in self.orders:
             for i, (b, p, m) in enumerate(
@@ -1065,6 +1065,7 @@ class OrderWorker:
                             nseg=nseg,
                             segment_continuum=segment_continuum,
                             min_good_fraction=min_good,
+                            max_vif=max_vif,
                         )
                 except Exception as exc:  # noqa: BLE001
                     self.log.append((m["frame"], m["ch"], o, "project_error", repr(exc)))
@@ -1654,6 +1655,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 projection=cfg.outputs.projection,
                 segment_continuum=cfg.outputs.segment_continuum,
                 min_good=cfg.outputs.segment_min_good,
+                max_vif=cfg.outputs.segment_max_vif,
             )
             for r in rr
         ]
@@ -1854,6 +1856,7 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
         if pr is not None:
             r["vseg"] = np.asarray(pr["vseg"], float)
             r["vseg_cov"] = np.asarray(pr["vseg_cov"], float).ravel()
+            r["vseg_flag"] = np.asarray(pr["seg_flag"], np.int16)
             r["shape"] = np.array([pr["shape"].get(n, np.nan) for n in SHAPE_ORDER])
             idx = [
                 pr["shape_names"].index(n) if n in pr["shape_names"] else -1 for n in SHAPE_ORDER
@@ -1868,6 +1871,7 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
         else:
             r["vseg"] = np.full(nseg, np.nan)
             r["vseg_cov"] = np.full(nseg * nseg, np.nan)
+            r["vseg_flag"] = np.full(nseg, -1, np.int16)
             r["shape"] = np.full(len(SHAPE_ORDER), np.nan)
             r["shape_cov"] = np.full(len(SHAPE_ORDER) ** 2, np.nan)
         lab = p.get("labels")
@@ -1883,6 +1887,7 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
     t = Table(rows=rows)
     t.meta["SHAPES"] = ",".join(SHAPE_ORDER)
     t.meta["NSEG"] = nseg
+    t.meta["VSEGFLAG"] = "0 ok, 1 too few unmasked px, 2 degenerate, -1 no projection"
     t.meta["NSUB"] = int(bl["sub"].max()) + 1 if len(bl["sub"]) else 1
     t.meta["VUNIT"] = "m/s"
     t.meta["CZ"] = "c * z_meas, raw measured redshift (no barycentric correction)"
