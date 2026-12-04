@@ -101,3 +101,48 @@ blaze=True)`: flux / blaze, variance / blaze^2, pixels below 15% of the
 order's blaze peak masked). Nothing else changes; the continuum-degree
 pilot is rerun on the new products. Only fit-quality numbers (frac_rms,
 chi2) were seen.
+
+## Results so far (2026-12-04)
+
+### V1: the engine builds the era maps correctly; the prototype's maps used a different frame set
+
+`v1.py` (output `v1_out.txt`), `v1_frames.py` (`v1_frames.txt`).
+
+| era (DRIFTREF) | frames | map vs prototype rms (max) | drift vs prototype rms, r | pre-registered call |
+|---|---|---|---|---|
+| 20201216_v002 | 57 | 0.15 (0.93) m/s | 0.000 m/s, +1.000 | pass |
+| 20240902_v001 | 57 | 3.16 (13.6) m/s | 0.000 m/s, +1.000 | fail |
+| 20260130_v001 | 8 | 12.8 (96) m/s | 0.000 m/s, +1.000 | fail |
+
+**Formal verdict: differences** (two eras fail the 0.3 m/s map criterion).
+They come from the prototype, not the engine:
+- In every era, the engine's map equals a direct per-pixel median of the
+  run's own frames (drift removed) to 0.000 m/s.
+- The prototype's eras.npz was built from all 132 cached frames, including
+  the 10 that the RV-blind frame cut later dropped: 62 vs 57 frames in
+  20240902, and 10 vs 8 in 20260130. In those two eras the median is
+  sensitive to which nights are in it, because whole nights differ (below).
+  In 20260130 the median switches between the 2025-12-23 solution and the
+  2026-01-07 one.
+- The per-frame uniform drifts are identical (rms 0.000 m/s, r = 1.000).
+  Each NEID frame's delivered map is its night's solution times a uniform
+  scale, so the median over 18 or 24 orders gives the same number.
+
+What the maps show (per night, delivered minus era map, uniform part out):
+- **20201216 era:** every night's solution equals the era map to 0.2-0.6
+  m/s per segment. In this era the DRP applied the master times the drift,
+  so an era map changes nothing here.
+- **20240902 era:** each night has its own local solution. It is identical
+  for all frames of a night and differs from the era map by a median
+  |segment| of 0.3-2.1 m/s, with tails to hundreds of m/s. The worst
+  segments are at the low-blaze order ends, which the blaze floor masks in
+  the fits.
+- **20260130 era:** two nights only. The map is the 2025-12-23 solution,
+  and 2026-01-07 differs from it by a median |segment| of 1.9 m/s.
+So the era map can only change velocities in the 20240902 and 20260130
+eras.
+
+V2 waits on a core fix: in infer mode the engine fits velocities against a
+flat template in its first sweep, every block returns sigma 0 and fails the
+fit gates. Reported to core, which is fixing it on PR #19. The study stays
+in infer mode.
