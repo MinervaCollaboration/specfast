@@ -158,7 +158,20 @@ What the maps show (per night, delivered minus era map, uniform part out):
 So the era map can only change velocities in the 20240902 and 20260130
 eras.
 
-V2 waits on a core fix: in infer mode the engine fits velocities against a
+### Continuum-degree pilot (after core cdd7963: infer starts cold)
+
+Run A settings, first 6 frames, 3 sweeps, all 108 blocks converged:
+
+| degree | median chi2r | median frac_rms |
+|---|---|---|
+| 2 | 0.9527 | 0.0062 |
+| 4 | 0.9523 | 0.0062 |
+| 6 | 0.9518 | 0.0062 |
+| 8 | 0.9513 | 0.0062 |
+
+Rule: smallest degree within 2% of the next -> **continuum_degree 2**.
+
+V2 waited on a core fix (now in, cdd7963): in infer mode the engine fits velocities against a
 flat template in its first sweep, every block returns sigma 0 and fails the
 fit gates. Reported to core, which is fixing it on PR #19. The study stays
 in infer mode.
