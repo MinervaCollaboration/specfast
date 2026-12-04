@@ -182,3 +182,14 @@ def test_identity():
         cfg(base="era_map", era_map=dict(breaks=["2024-09-02", "2024-01-01"]))
     with pytest.raises(ConfigError, match="calibration_frames"):
         cfg(base="era_map", era_map=dict(source="calibration"))
+
+
+def test_night_of():
+    from specfast.instrument import Site
+
+    # local noon to noon: at longitude -90 local noon is 18h UT
+    w = Site(name="w", latitude_deg=0.0, longitude_deg=-90.0, height_m=0.0)
+    assert WM.night_of(60000.70, w) == WM.night_of(60001.70, w) - 1
+    assert WM.night_of(60000.80, w) == WM.night_of(60001.20, w)  # same night
+    assert WM.night_of(60000.70, w) != WM.night_of(60000.80, w)  # across local noon
+    assert WM.night_of(60000.9) == 60000

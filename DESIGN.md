@@ -247,6 +247,9 @@ frame) and mapped to pixels for every exposure.
 - **Outputs per exposure**: every segment velocity with its covariance,
   the fitted nuisance parameters, residuals and quality flags. Nothing
   is discarded at this stage; the combination stage decides.
+- **Blaze**: the engine assumes blaze-flattened orders, or blocks short
+  enough that the low-order continuum absorbs the blaze. NEID L1 keeps
+  the blaze (a factor ~50 along an order), so converters divide by it.
 
 ## Templates
 
@@ -256,6 +259,10 @@ frame) and mapped to pixels for every exposure.
   differ, with regularization; iterate template and RVs. Exposures
   without iodine (where they exist) are a stronger prior. This is the
   mode for TOIs without a DSST template.
+  Cold start (2026-12-04): the engine stacks the data at the start
+  velocities (catalogue velocity plus barycentric correction) into a
+  first template before the first velocity fit; a flat template carries
+  no velocity information.
 - **Synthetic (Korg)**: a precomputed grid or emulator for speed; Korg
   itself is Julia, called out of process, never inside the fit loop.
 - **Template zero-points are a template property.** Each DSST carries
@@ -533,6 +540,13 @@ delivered per-frame solution is not taken as fixed truth:
   gauge puts the median over frames of each drift coefficient at zero.
   Eras with fewer than `min_frames` frames get no map; their frames are
   logged and skipped.
+  Eras whose frames come from fewer than `min_nights` (default 5)
+  distinct nights keep their map with a WARNING (progress.log, log.tsv):
+  such a map is effectively one night's solution, not a static map; the
+  map file's provenance records `n_nights` per era. The era map changes
+  velocities only where the pipeline re-derived the wavelength solution
+  per night; where the delivered maps already are master x drift, it is a
+  no-op.
 - **Drift** (implemented: `drift_source: delivered`): the delivered map
   minus the era map, robustly fitted (median for a uniform drift, clipped
   least squares otherwise). It keeps the delivered large-scale drift (on
@@ -579,6 +593,7 @@ model:
       drift_source: delivered
       source: science
       min_frames: 3
+      min_nights: 5             # fewer distinct nights: WARNING
 ```
 
 ## Stage 1: extraction

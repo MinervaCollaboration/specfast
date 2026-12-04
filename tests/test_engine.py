@@ -226,6 +226,43 @@ def test_engine_recovers_injected_velocities(tmp_path, variant):
     assert np.all(np.isfinite(np.asarray(t["vseg"], float)))
 
 
+def test_engine_infers_the_template_from_cold(tmp_path):
+    """``infer`` from a flat start: the engine stacks the data at the start
+    velocities into a first template before fitting velocities (a flat
+    template carries no velocity information: every block would return the
+    start velocity with a zero error and fail the gates)."""
+    cfg, v_true, zb = _world(tmp_path)
+    cfg["model"]["star"] = dict(mode="infer")
+    cfg["solver"]["sweeps"] = 8
+    out = run(parse_run_config(cfg))
+    assert "cold start: 1 infer template(s)" in (out / "progress.log").read_text()
+    t = Table.read(out / "blocks.fits")
+    assert len(t) == 2 * len(v_true)
+    for ch in ("A", "B"):
+        s = t[t["channel"] == ch]
+        s.sort("file")
+        v = np.asarray(s["v"], float)
+        err = np.asarray(s["v_err"], float)
+        # infer mode: only relative velocities mean anything
+        resid = v - v_true - np.mean(v - v_true)
+        assert np.std(resid) < 2.0 * np.median(err), (ch, resid, np.median(err))
+        assert np.std(resid) < 0.5 * np.std(v_true)  # the orbit is recovered
+
+
+def test_gate_failure_names_the_reasons():
+    from specfast.doppler.engine import _gate_failure
+
+    bl = dict(
+        v=np.array([1.0, 1.0, np.nan, 2.0]),
+        sv=np.array([0.0, 0.0, np.inf, 5.0]),
+        conv=np.array([True, True, False, True]),
+        frac=np.array([0.01, 0.01, np.nan, 0.5]),
+    )
+    msg = _gate_failure(bl, 0.15)
+    assert "4 blocks" in msg and "non-finite v: 1" in msg and "sv <= 0: 2" in msg
+    assert "failed (unconverged) fits: 1" in msg and "frac_rms > 0.15: 2" in msg
+
+
 def test_static_positions_loader(tmp_path):
     from specfast.doppler.calib import StaticPositions
 
@@ -333,6 +370,12 @@ def test_engine_era_map_holds_wavelengths_without_the_wiggles(tmp_path):
             assert np.max(np.abs(np.log(lam / w[ci, 0]))) * C_MPS < 1.0
             assert np.max(np.abs(np.log(stored[ci, 0] / w[ci, 0]))) * C_MPS > 30.0
     assert "era maps: 2 era(s)" in (out / "progress.log").read_text()
+    # 4 nights per era < min_nights 5: kept, with a warning
+    assert prov["n_nights"] == {"WAVEREF=master_a": 4, "WAVEREF=master_b": 4}
+    prog = (out / "progress.log").read_text()
+    assert prog.count("WARNING era WAVEREF=master_") == 2
+    assert "from 4 night(s) < min_nights 5" in prog
+    assert (out / "log.tsv").read_text().count("era_map_few_nights") == 2
 
 
 def test_warm_start_across_a_wavelength_model_change(tmp_path):
