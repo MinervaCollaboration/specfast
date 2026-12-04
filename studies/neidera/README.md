@@ -1,0 +1,90 @@
+# NEID tau Ceti through specfast-doppler with the static era map (PR #19)
+
+Pre-registration, written 2026-12-04 before any statistic below was
+computed. It validates the core option `model.wavelength.base: era_map`
+(specfast PR #19, branch staticwave) against the neidtau2 prototype
+(PR #17, FINDINGS 2026-12-03 "NEID tau Ceti: ... static maps cut the
+night-to-night excess"). It is NEID's first run through the doppler engine
+(`specfast-doppler`); the prototype ran the template module directly.
+
+## Data
+
+The 122 tau Ceti frames of neidtau2 B2 (25 nights, 2023B-2025B; frame list
+`frames.txt`), NEID DRP L2 files (L1 extensions unchanged). Echelle orders
+m = 150, 147, 144, 141, 138, 135, 132, 129, 126, 123, 120, 117, 114, 111,
+108, 102, 99, 96 (L1 index 173 - m), the 18 orders of tau_inf and B2. SCI
+channel only. Eras (DRIFTREF): 20201216_v002 (58 frames), 20240902_v001,
+20260130_v001 (8 frames).
+
+## Product conversion (`specfast.converters.neid_proc`)
+
+The engine reads only `.proc.fits`. Each L2 file is written in that layout
+from `read_neid`: flux / inverse variance / wavelength / mask, shape (SCI,
+SKY, CAL) x 122 orders x 9216 px, flux in electrons with `X2GAIN = 1`, the
+NEID primary header copied (DATE-OBS, EXPTIME, DRIFTREF, ...), plus
+`AIRMASS1` = AIRMASS. Check before any fit: `read_proc` of the written file
+returns `read_neid`'s flux, variance and wavelengths to float32 precision.
+
+## Engine configuration (fixed now)
+
+- star: tau Ceti from the frames' queue header (QRA, QDEC, QEPOCH 2015.5,
+  QPMRA/QPMDEC in arcsec/yr, QPLX, QRV); provisional barycentric only.
+- `model.star.mode: infer`, one template per order over all frames.
+- LSF: `gaussian`, sigma 1.157 km/s (R = 110,000) for every order, fixed
+  (as the prototype).
+- No iodine (`iodine.learned_correction: false`, no atlas).
+- Tellurics: `mask` with threshold 0.99, the atlas being the per-wavelength
+  minimum over the 122 frames of NEID's own telluric model (L2 TELLURIC),
+  as the prototype's `--tell mask`.
+- `wavelength.fit_perturbation: false`; CTI, detector map, BERV pattern
+  off; `outputs.segments: 9` (~1024 px); solver defaults (10 sweeps, tol
+  0.05 m/s), 6 processes.
+- `continuum_degree`: chosen on a pilot of run A on the first 6 frames
+  (2 nights) at degrees 2, 4, 6, 8: the smallest degree whose median
+  reduced chi2 is within 2% of the next degree's. Only chi2 is looked at
+  in the pilot.
+
+Two runs differ only in the era definition:
+
+- **Run A (delivered):** `era_map.keyword: DATE-OBS`, `min_frames: 1`.
+  Every frame is its own era, so its map is its own delivered L1
+  wavelengths and its drift is 0: the engine's equivalent of tau_inf's
+  "L1 wavelengths fixed". Check: drift 0 and wiggle 0 for every frame.
+- **Run B (era map):** `era_map.keyword: DRIFTREF`, `drift_order: 0`,
+  `min_frames: 3`, `source: science`.
+
+## V1 (primary, implementation): does the engine build the prototype's maps?
+
+From run B's `wavelength_era_map.npz` against neidtau2's `eras.npz`
+(lambda_era = per-pixel median of the era's L1 wavelengths, u_e = median
+over 24 cached orders of ln(lambda_e / lambda_era)):
+
+- Map: per (era, order, segment of 1024 px) c x median of ln(M_engine /
+  lambda_era), minus its median over all of that era's (order, segment).
+  **rms <= 0.3 m/s in every era.**
+- Drift: engine drift (m/s) minus c x u_e per frame, each minus its era
+  median. **rms <= 1.0 m/s** (the prototype's u used 24 orders, the
+  engine's drift uses the run's 18).
+- Verdict "**implemented as prototyped**" if both hold; otherwise the
+  differences go to specfast core before V2 is read.
+
+## V2 (primary, velocities): does the engine reproduce the improvement?
+
+Exposure velocities from the engine's segment velocities (`vseg`, `vseg_cov`
+diagonal) with one offset per (order, segment, master era), solved jointly
+(neidtau2 score.py `exposure_v`). Night-to-night excess as neidtau2 B2:
+rms of nightly means beyond the within-night expectation, per-season
+offsets removed. Paired bootstrap over nights (2,000, seed 0).
+
+- **"Reproduces"** if the B - A difference's 95% CI is below 0.
+  Otherwise "no measurable change at exposure level".
+- Reported against the prototype: B - A vs the prototype's -0.109 m/s
+  [-0.184, -0.015] (static vs per-master L1 baseline).
+
+Secondary (reported, no verdict): per-order night-to-night segment X, A ->
+B (prototype: green m132-m117 fall from 0.65-3.8 to 0.06-0.51); within-night
+rms vs formal; r and rms of the nightly means of engine B vs the
+prototype's static fit and of engine A vs tau_inf_era.
+
+Every statistic gets a ledger row. Engine problems go to specfast core with
+evidence. No engine setting changes after V2 is computed.
