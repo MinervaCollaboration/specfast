@@ -102,6 +102,22 @@ order's blaze peak masked). Nothing else changes; the continuum-degree
 pilot is rerun on the new products. Only fit-quality numbers (frac_rms,
 chi2) were seen.
 
+## Amendment 2 (2026-12-04, before any velocity statistic): the 20260130 era
+
+V1 showed the 20260130 era has only 2 nights (2025-12-23, 2026-01-07), so
+its "static map" is one night's solution. Fixed now, before V2 is computed:
+- Both runs still fit all 122 frames, unchanged.
+- **Primary V2** is computed over the **23 nights of the 20201216 and
+  20240902 eras** (the 2 nights of the 20260130 era are left out of the
+  night-to-night excess; exposure velocities and offsets are solved on all
+  frames first). Decision rule unchanged.
+- Reported separately, no verdict: the same statistic over all 25 nights
+  (the original definition, comparable to the prototype's -0.109), and the
+  two 20260130 nights' nightly means A vs B.
+- Also reported, no verdict: the primary statistic restricted to the 11
+  nights of the 20240902 era, the only era where V1 found per-night local
+  solutions.
+
 ## Results so far (2026-12-04)
 
 ### V1: the engine builds the era maps correctly; the prototype's maps used a different frame set
