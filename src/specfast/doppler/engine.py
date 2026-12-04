@@ -5,7 +5,9 @@ assembled from the run configuration (:mod:`specfast.doppler.runconfig`):
 
 - wavelength: optics curve + D(p) + per-block polynomial
   (:class:`~specfast.doppler.library.OpticsWavelength`), or a polynomial
-  started from the product's stored wavelengths;
+  started from the product's stored wavelengths, or a static per-era map
+  built from the stored wavelengths times a per-frame drift, plus the
+  per-block polynomial (:mod:`~specfast.doppler.wavemap`);
 - LSF: the per-era Gauss-Hermite map varying along the order plus the
   per-(exposure, channel) illumination kernel under a hierarchical
   (channel, era) prior (:class:`~specfast.doppler.library.GaussHermiteLSF`),
@@ -62,6 +64,7 @@ from specfast.config import TemplateConfig
 from specfast.conventions import C_KMS, C_MPS, measured_redshift
 from specfast.converters.kiwispec_proc import read_proc
 from specfast.doppler import calib as CB
+from specfast.doppler import wavemap as WM
 from specfast.doppler.components import ExposureContext
 from specfast.doppler.fastfit import fit_block_fast, project_block, schur_terms
 from specfast.doppler.grid import LnGrid, convolve
@@ -339,8 +342,10 @@ def _cut(lnlam, values, lo, hi, fill):
 class OrderWorker:
     """Owns the blocks of some orders (one process)."""
 
-    def __init__(self, cfg, instrument, frames, orders, log):
+    def __init__(self, cfg, instrument, frames, orders, log, wave_era=None):
         self.cfg = cfg
+        #: Era maps and drifts (``wavelength.base: era_map``).
+        self.wave_era = wave_era
         self.ins = instrument
         self.arm = instrument.arms[0]
         self.channels = tuple(cfg.model.channels or self.arm.channels)
@@ -362,8 +367,12 @@ class OrderWorker:
 
     # ---------------------------------------------------------------- build
     def _initial_wavelength(self, fr, ch, order, wave_row, npix):
-        """(base coeffs, base centre, base scale, D, start lambda(p))."""
+        """(base coeffs, base centre, base scale, D, start lambda(p), base
+        table)."""
         m = self.cfg.model.wavelength
+        if m.base == "era_map":
+            lam = self.wave_era.wavelength(fr.name, ch, order) if self.wave_era else None
+            return None if lam is None else (None, 0.0, 1.0, None, lam, lam)
         D = self.cal.distortion.get(fr.mjd_mid) if (m.distortion and self.cal.distortion) else None
         if m.static_table:
             if self.cal.static is None:
@@ -383,10 +392,10 @@ class OrderWorker:
                 return None
             coeffs, xc, xs = row
             lam = np.polynomial.polynomial.polyval((pd - xc) / xs, coeffs)
-            return coeffs, xc, xs, D, lam
+            return coeffs, xc, xs, D, lam, None
         if wave_row is None or not np.all(wave_row > 0):
             return None
-        return None, 0.0, 1.0, D, np.asarray(wave_row, float)
+        return None, 0.0, 1.0, D, np.asarray(wave_row, float), None
 
     def build(self):
         cfg = self.cfg
@@ -526,7 +535,7 @@ class OrderWorker:
         blocks, meta, params = [], [], []
         for r in rows:
             fr, ch = r["fr"], r["ch"]
-            coeffs, bxc, bxs, D, lam = r["init"]
+            coeffs, bxc, bxs, D, lam, table = r["init"]
             win = np.where((lam >= lam[0] + buff) & (lam <= lam[-1] - buff))[0]
             if win.size < 200:
                 continue
@@ -542,10 +551,11 @@ class OrderWorker:
                 base_center=bxc,
                 base_scale=bxs,
                 distortion=D,
+                base_table=table,
             )
             # perturbation start reproducing the start lambda (pipeline:
-            # the full polynomial; optics: zero)
-            if coeffs is None:
+            # the full polynomial; optics and era map: zero)
+            if coeffs is None and table is None:
                 t = wave.scaled(pixels)
                 a0 = np.polynomial.polynomial.polyfit(t, lam[p0 : p1 + 1], mcfg.wavelength.degree)
             else:
@@ -751,6 +761,8 @@ class OrderWorker:
         around 0 over +-``half_range`` px, or around the given per-(frame,
         channel) shifts. Returns {(frame, ch): [(order, shift, dchi2)]}."""
         out = {}
+        if not self.cfg.model.wavelength.fit_perturbation:
+            return out  # wavelength held: nothing to search
         hr = self.cfg.model.wavelength.search_px if half_range is None else half_range
         for o in self.orders:
             for b, p in zip(self.blocks[o], self.params[o], strict=True):
@@ -781,6 +793,12 @@ class OrderWorker:
             sh.append(("lsf", "illum"))
         return sh
 
+    def _local_free(self, p):
+        free = [lf for lf in LOCAL_FREE if lf[0] in p]
+        if not self.cfg.model.wavelength.fit_perturbation:
+            free = [f for f in free if f != ("wavelength", "coeffs")]
+        return free
+
     def fit(self, shared, cold=False, want_schur=True):
         water = shared.get("water", {})
         illum = shared.get("illum", {})
@@ -792,7 +810,7 @@ class OrderWorker:
                     p["telluric"]["water"] = np.array([water[fname]])
                 if "illum" in p.get("lsf", {}) and b.key in illum:
                     p["lsf"]["illum"] = np.array(illum[b.key], float)
-                free = [lf for lf in LOCAL_FREE if lf[0] in p]
+                free = self._local_free(p)
                 flat = self.meta[o][i].get("flat", False)
                 if flat:
                     free = [f for f in free if f != ("star", "v")]
@@ -926,7 +944,7 @@ class OrderWorker:
             for i, (b, p, m) in enumerate(
                 zip(self.blocks[o], self.params[o], self.meta[o], strict=True)
             ):
-                free = [lf for lf in LOCAL_FREE if lf[0] in p]
+                free = self._local_free(p)
                 out = dict(order=o, index=i)
                 lam = b.model.wavelength.evaluate(p["wavelength"], b.model.pixels[[0, -1]], b.ctx)
                 out["l1"], out["l2"] = float(lam[0]), float(lam[1])
@@ -1002,19 +1020,24 @@ class OrderWorker:
             }
         return st
 
-    def load_state(self, st):
+    def load_state(self, st, drop_wavelength=False):
         """Warm start from a saved state; blocks without a saved state stay
         cold (``self.cold``) and get the wavelength search and the two-stage
-        fit. Returns the number of cold blocks."""
+        fit. ``drop_wavelength``: the state's wavelength coefficients belong
+        to another wavelength model; every block keeps its start
+        wavelength and is cold. Returns the number of cold blocks."""
         self.cold = set()
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
             for b, p in zip(self.blocks[o], self.params[o], strict=True):
                 j = idx.get(b.key)
-                if j is None:
+                if j is None or drop_wavelength:
                     self.cold.add(id(b))
+                if j is None:
                     continue
                 for c, d in st[o]["params"][j].items():
+                    if c == "wavelength" and drop_wavelength:
+                        continue
                     if c in p:
                         for k, v in d.items():
                             if k in p[c] and np.shape(p[c][k]) == np.shape(v):
@@ -1094,10 +1117,10 @@ def _apply_shift(b: Block, p, s):
 
 
 # --------------------------------------------------------------- processes
-def _worker_main(conn, cfg, ins, frames, orders):
+def _worker_main(conn, cfg, ins, frames, orders, wave_era=None):
     log: list = []
     try:
-        w = OrderWorker(cfg, ins, frames, orders, log)
+        w = OrderWorker(cfg, ins, frames, orders, log, wave_era)
         w.build()
         conn.send(("ok", sum(len(v) for v in w.blocks.values())))
     except Exception:  # noqa: BLE001
@@ -1117,12 +1140,14 @@ def _worker_main(conn, cfg, ins, frames, orders):
 
 
 class _Pool:
-    def __init__(self, cfg, ins, frames, order_sets):
+    def __init__(self, cfg, ins, frames, order_sets, wave_era=None):
         ctx = mp.get_context("fork")
         self.procs, self.conns = [], []
         for orders in order_sets:
             a, b = ctx.Pipe()
-            pr = ctx.Process(target=_worker_main, args=(b, cfg, ins, frames, orders), daemon=True)
+            pr = ctx.Process(
+                target=_worker_main, args=(b, cfg, ins, frames, orders, wave_era), daemon=True
+            )
             pr.start()
             self.procs.append(pr)
             self.conns.append(a)
@@ -1305,17 +1330,21 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     sets = [orders[i::nproc] for i in range(nproc)]
     conv = dict(sweeps=[], started=datetime.datetime.now(datetime.UTC).isoformat())
     _progress(out, f"{len(frames)} frames, orders {orders}, {nproc} processes")
-    pool = _Pool(cfg, ins, frames, sets)
+    wave_era, warm, drop_wave = None, None, False
+    if cfg.model.wavelength.base == "era_map":
+        wave_era = WM.prepare(cfg, ins, frames, orders, log, out)
+        _progress(out, _era_map_summary(wave_era))
+    if cfg.solver.warm_start:
+        with open(cfg.solver.warm_start, "rb") as fh:
+            warm = pickle.load(fh)
+        drop_wave = _check_warm_wavelength(cfg, warm, out, log)
+    pool = _Pool(cfg, ins, frames, sets, wave_era)
     _progress(out, f"built {pool.nblocks} blocks ({time.time() - t_start:.0f} s)")
     cal = Calibrations.load(cfg)
     frames_era = {f.name: (cal.lsf_map.era(f.mjd_mid) if cal.lsf_map else 0) for f in frames}
     zb = {f.name: f.z_bary for f in frames}
     shared = {"water": {f.name: 1.0 for f in frames}, "illum": {}}
     hyper: dict = {}
-    warm = None
-    if cfg.solver.warm_start:
-        with open(cfg.solver.warm_start, "rb") as fh:
-            warm = pickle.load(fh)
     try:
         if warm is None:
             # coarse wavelength search: per block, then per-(frame, channel)
@@ -1330,13 +1359,14 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 for k, lst in per.items()
             }
             pool.call("search", shifts=med, half_range=3.0, step=0.25)
+            msh = np.median(np.abs(list(med.values()))) if med else 0.0
             _progress(
                 out,
                 f"wavelength search done ({time.time() - t_start:.0f} s); "
-                f"median |shift| {np.median(np.abs(list(med.values()))):.2f} px",
+                f"median |shift| {msh:.2f} px",
             )
         else:
-            ncold = sum(pool.call("load_state", st=warm["workers"]))
+            ncold = sum(pool.call("load_state", st=warm["workers"], drop_wavelength=drop_wave))
             shared = warm["shared"]
             for f in frames:
                 shared.setdefault("water", {}).setdefault(f.name, 1.0)
@@ -1443,7 +1473,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 json.dump(conv, fh, indent=1, default=float)
             converged = prev is not None and rec.get("dv_p95", np.inf) < cfg.solver.tol_mps
             prev = vel
-            _save_state(out, pool, shared, hyper)
+            _save_state(out, pool, shared, hyper, WM.wavelength_identity(cfg))
             if sweep == cfg.solver.sweeps or converged:
                 break
             if templ:
@@ -1500,6 +1530,52 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     return out
 
 
+def _era_map_summary(m) -> str:
+    """One progress line on the era maps and drifts."""
+    parts = [f"era maps: {len(m.eras)} era(s)"]
+    for i, e in enumerate(m.eras):
+        sel = [j for j, fe in enumerate(m.frame_era) if fe == e]
+        d = C_MPS * m.drift[sel, :, 0] if sel else np.zeros(0)
+        w = m.wiggle_mps[sel] if sel else np.zeros(0)
+        parts.append(
+            f"[{e}: {int(m.nframes[i])} map frames, {len(sel)} run frames, uniform drift "
+            f"rms {np.sqrt(np.nanmean(d**2)) if d.size else np.nan:.2f} m/s, delivered-map "
+            f"wiggle median {np.nanmedian(w) if w.size else np.nan:.2f} m/s]"
+        )
+    return " ".join(parts)
+
+
+def _check_warm_wavelength(cfg, warm, out, log) -> bool:
+    """Is the warm state's wavelength model this run's? Returns True when
+    its per-block wavelength coefficients must be dropped (logged), raises
+    under ``solver.warm_start_wavelength: error``. States saved before the
+    identity was stored get one inferred from their coefficients."""
+    current = WM.wavelength_identity(cfg)
+    saved = warm.get("wavelength_model")
+    how = "saved"
+    if saved is None:
+        saved, how = WM.legacy_identity(warm.get("workers", {})), "inferred (older state)"
+    diff = WM.identity_mismatch(saved, current)
+    if not diff:
+        return False
+    msg = (
+        f"warm start: the state's wavelength model ({how}: "
+        + ", ".join(f"{k}={saved.get(k)!r}" for k in diff)
+        + ") is not this run's ("
+        + ", ".join(f"{k}={current.get(k)!r}" for k in diff)
+        + ")"
+    )
+    mode = cfg.solver.warm_start_wavelength
+    if mode == "error":
+        raise ValueError(msg + "; set solver.warm_start_wavelength: reset to drop them")
+    if mode == "keep":
+        _progress(out, "WARNING " + msg + "; coefficients kept (warm_start_wavelength: keep)")
+        return False
+    _progress(out, "WARNING " + msg + "; per-block wavelength coefficients dropped")
+    log.append(("", "", "", "warm_start_wavelength_reset", msg))
+    return True
+
+
 def run_config_hash(cfg) -> str:
     """sha256 of the run configuration's canonical JSON (dates as ISO)."""
     text = json.dumps(dataclasses.asdict(cfg), sort_keys=True, separators=(",", ":"), default=str)
@@ -1513,13 +1589,15 @@ def _progress(out: Path, msg: str):
         fh.write(line + "\n")
 
 
-def _save_state(out, pool, shared, hyper):
+def _save_state(out, pool, shared, hyper, wavelength_model=None):
     st = {}
     for s in pool.call("state"):
         st.update(s)
     tmp = out / "state.pkl.tmp"
     with open(tmp, "wb") as fh:
-        pickle.dump(dict(workers=st, shared=shared, hyper=hyper), fh)
+        pickle.dump(
+            dict(workers=st, shared=shared, hyper=hyper, wavelength_model=wavelength_model), fh
+        )
     tmp.replace(out / "state.pkl")
 
 
@@ -1692,6 +1770,8 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
             inputs[f"template_{t.star.name}"] = t.template
     if cfg.model.iodine.correction_file:
         inputs["iodine_correction"] = cfg.model.iodine.correction_file
+    if cfg.model.wavelength.base == "era_map" and cfg.model.wavelength.era_map.file:
+        inputs["wavelength_era_map"] = cfg.model.wavelength.era_map.file
     prov = Provenance.create("doppler", config_sha256=run_config_hash(cfg), inputs=inputs)
     with open(out / "provenance.json", "w") as fh:
         json.dump(

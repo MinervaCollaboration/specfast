@@ -58,7 +58,9 @@ header:
 STAR = dict(name="S", ra_deg=26.0, dec_deg=-15.9, rv_kms=-10.0)
 
 
-def _world(tmp_path, n_exp=8, seed=4):
+def _world(tmp_path, n_exp=8, seed=4, true_wave=False):
+    """Synthetic products; ``true_wave``: the stored wavelengths are the
+    true ones (with each frame's drift), else the drift-free base."""
     rng = np.random.default_rng(seed)
     disp = LAM0 * 1.2 / C_KMS
     half = 0.5 * (NPIX - 1)
@@ -148,7 +150,8 @@ def _world(tmp_path, n_exp=8, seed=4):
             f = m.evaluate(p, ExposureContext(z_bary=zb[e]))
             f = f + rng.normal(0, 1, NPIX) * np.sqrt(f)
             flux[c, 0], ivar[c, 0] = f / GAIN, GAIN**2 / f
-            wave[c, 0] = np.polynomial.polynomial.polyval((pix - half) / half, base)
+            wb = base + np.array([drift, 0, 0]) if true_wave else base
+            wave[c, 0] = np.polynomial.polynomial.polyval((pix - half) / half, wb)
         h = fits.PrimaryHDU(flux.astype(np.float32))
         h.header["DATE-OBS"] = d.isoformat(timespec="milliseconds")
         h.header["EXPTIME"] = 300.0
@@ -264,6 +267,117 @@ def test_engine_warm_start_with_new_frames(tmp_path):
         assert np.std(resid) < 2.0 * np.median(np.asarray(s["v_err"], float))
 
 
+def _degrade_stored_wavelengths(data_dir, wiggle_mps=40.0):
+    """Give the stored wavelengths of every product a frame-to-frame local
+    wiggle (a 40 m/s bump, at its own place in each frame of an era, as a
+    pipeline's per-day solution would) and a header era keyword WAVEREF
+    (two eras of four frames). Returns the frame stems in date order."""
+    paths = sorted(data_dir.glob("*.proc.fits"))
+    pix = np.arange(NPIX, dtype=float)
+    for e, path in enumerate(paths):
+        with fits.open(path, mode="update") as h:
+            w = np.array(h[2].data, float)
+            c = 100.0 + 150.0 * (e % 4)
+            bump = wiggle_mps / C_MPS * np.exp(-0.5 * ((pix - c) / 15.0) ** 2)
+            w *= np.exp(bump)[None, None, :]
+            h[2].data = w
+            h[0].header["WAVEREF"] = "master_a" if e < 4 else "master_b"
+    return [p.name.split(".proc")[0] for p in paths]
+
+
+def test_engine_era_map_holds_wavelengths_without_the_wiggles(tmp_path):
+    """Stored wavelengths = truth + frame-to-frame local wiggles. The era-map
+    base with the perturbation held recovers the velocities (photon
+    limited), the drifts it records follow the true per-frame drifts, and
+    the map file carries its provenance."""
+    cfg, v_true, zb = _world(tmp_path, true_wave=True)
+    paths = sorted((tmp_path / "data").glob("*.proc.fits"))
+    truth = {p.name.split(".proc")[0]: fits.getdata(p, 2).astype(float) for p in paths}
+    _degrade_stored_wavelengths(tmp_path / "data")
+    cfg["model"]["wavelength"] = dict(
+        base="era_map",
+        fit_perturbation=False,
+        # drift_order 1: the synthetic drifts are additive in Angstrom, so
+        # not quite uniform in ln lambda
+        era_map=dict(keyword="WAVEREF", min_frames=3, drift_order=1),
+    )
+    cfg["model"]["lsf"] = dict(model="gaussian", illumination="none")
+    cfg["model"]["star"] = dict(mode="fixed")
+    cfg["solver"]["sweeps"] = 1
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    assert len(t) == 2 * len(v_true)
+    for ch in ("A", "B"):
+        s = t[t["channel"] == ch]
+        s.sort("file")
+        resid = np.asarray(s["v"], float) - v_true
+        resid -= resid.mean()
+        assert np.std(resid) < 2.0 * np.median(np.asarray(s["v_err"], float)), resid
+    z = np.load(out / "wavelength_era_map.npz")
+    assert sorted(z["eras"]) == ["WAVEREF=master_a", "WAVEREF=master_b"]
+    assert list(z["nframes"]) == [4, 4]
+    import json
+
+    prov = json.loads(str(z["provenance"]))
+    assert prov["era_definition"]["keyword"] == "WAVEREF"
+    assert sum(len(v) for v in prov["map_frames"].values()) == 8
+    # era map x drift reproduces the true wavelengths; the stored ones are
+    # 40 m/s off at their bumps
+    from specfast.doppler.wavemap import EraMaps
+
+    maps = EraMaps.load(out / "wavelength_era_map.npz")
+    for name, w in truth.items():
+        stored = fits.getdata(tmp_path / "data" / f"{name}.proc.fits", 2)
+        for ci, ch in enumerate(("A", "B")):
+            lam = maps.wavelength(name, ch, 0)
+            assert np.max(np.abs(np.log(lam / w[ci, 0]))) * C_MPS < 1.0
+            assert np.max(np.abs(np.log(stored[ci, 0] / w[ci, 0]))) * C_MPS > 30.0
+    assert "era maps: 2 era(s)" in (out / "progress.log").read_text()
+
+
+def test_warm_start_across_a_wavelength_model_change(tmp_path):
+    """A state saved with base optics, warm-started with base pipeline: the
+    per-block wavelength coefficients are dropped (logged) and the run
+    converges; ``error`` refuses; states without a stored identity get one
+    inferred from their coefficients."""
+    import pickle
+
+    cfg, v_true, zb = _world(tmp_path)
+    cfg["solver"]["sweeps"] = 2
+    first = dict(cfg, output=str(tmp_path / "first"))
+    run(parse_run_config(first))
+    state = tmp_path / "first" / "state.pkl"
+    with open(state, "rb") as fh:
+        st = pickle.load(fh)
+    assert st["wavelength_model"]["base"] == "optics"
+    second = dict(cfg, output=str(tmp_path / "second"))
+    second["model"] = dict(cfg["model"], wavelength=dict(distortion=False, base="pipeline"))
+    second["solver"] = dict(cfg["solver"], warm_start=str(state), warm_start_wavelength="error")
+    with pytest.raises(ValueError, match="wavelength model"):
+        run(parse_run_config(second))
+    second["solver"]["warm_start_wavelength"] = "reset"
+    out = run(parse_run_config(second))
+    prog = (out / "progress.log").read_text()
+    assert "WARNING warm start: the state's wavelength model (saved: base='optics')" in prog
+    assert "warm_start_wavelength_reset" in (out / "log.tsv").read_text()
+    t = Table.read(out / "blocks.fits")
+    for ch in ("A", "B"):
+        s = t[t["channel"] == ch]
+        s.sort("file")
+        resid = np.asarray(s["v"], float) - v_true
+        resid -= resid.mean()
+        assert np.std(resid) < 2.0 * np.median(np.asarray(s["v_err"], float))
+    # an older state (no identity): inferred from its coefficients
+    del st["wavelength_model"]
+    legacy = tmp_path / "legacy.pkl"
+    with open(legacy, "wb") as fh:
+        pickle.dump(st, fh)
+    third = dict(second, output=str(tmp_path / "third"))
+    third["solver"] = dict(second["solver"], warm_start=str(legacy))
+    out = run(parse_run_config(third))
+    assert "inferred (older state)" in (out / "progress.log").read_text()
+
+
 # ---------------------------------------------------------------------------
 # several stars sharing the observed-frame terms
 # ---------------------------------------------------------------------------
@@ -375,7 +489,7 @@ def _multi_world(tmp_path, n_exp=8, err_scale=0.08, seed=7):
                 f = m.evaluate(p, ExposureContext(z_bary=zb[e]))
                 f = f + rng.normal(0, 1, NPIX) * np.sqrt(f)
                 flux[c, 0], ivar[c, 0] = f / GAIN, GAIN**2 / f
-                wave[c, 0] = np.polynomial.polynomial.polyval((pix - half) / half, base)
+            wave[c, 0] = np.polynomial.polynomial.polyval((pix - half) / half, base)
             h = fits.PrimaryHDU(flux.astype(np.float32))
             h.header["DATE-OBS"] = d.isoformat(timespec="milliseconds")
             h.header["EXPTIME"] = 300.0

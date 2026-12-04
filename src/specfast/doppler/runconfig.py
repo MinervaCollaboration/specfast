@@ -13,6 +13,7 @@ or any ablation of it.
 
 from __future__ import annotations
 
+import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -132,10 +133,64 @@ class CalibrationsConfig:
 
 
 @dataclass(frozen=True)
+class EraMapConfig:
+    """The static per-era wavelength map and the per-frame drift of
+    ``wavelength.base: era_map`` (:mod:`specfast.doppler.wavemap`).
+
+    The era is the wavelength calibration the products were made against
+    (the calibration master), never the pipeline version: two pipeline
+    versions on one master share a map, and one pipeline version across a
+    master change does not."""
+
+    #: Era of a frame: the value of this primary-header keyword of the
+    #: product (e.g. the name of the master wavelength file the delivered
+    #: drift is measured against). None: by ``breaks`` alone.
+    keyword: str | None = None
+    #: Era starts (UTC dates YYYY-MM-DD of the observation), alone or
+    #: combined with ``keyword``. Neither: one era for the whole run.
+    breaks: tuple[datetime.date, ...] = ()
+    #: Drift per (frame, channel) on top of the era map, in ln lambda:
+    #: 0 = uniform (a velocity-like shift), k = Legendre polynomial of total
+    #: degree k in (pixel, order index).
+    drift_order: int = 0
+    #: Drift estimator: ``delivered`` = the frame's delivered wavelength map
+    #: minus the era map (robust fit). The only one so far.
+    drift_source: Literal["delivered"] = "delivered"
+    #: Where the era maps come from: ``science`` = this run's frames' own
+    #: delivered maps (robust median after removing each frame's drift);
+    #: ``calibration`` = fitted from bright calibration frames
+    #: (``calibration_frames``; interface only, see
+    #: :func:`specfast.doppler.wavemap.fit_era_map_from_calibrations`).
+    source: Literal["science", "calibration"] = "science"
+    #: Calibration frames (one product path per line) for ``source:
+    #: calibration``.
+    calibration_frames: str | None = None
+    #: A prebuilt era-map file (the ``wavelength_era_map.npz`` a previous run
+    #: wrote, or one fitted elsewhere); None: built in this run. The
+    #: drifts are always estimated for this run's frames.
+    file: str | None = None
+    #: Eras with fewer frames than this get no map (their frames are
+    #: skipped and logged).
+    min_frames: int = 3
+    iterations: int = 4
+    #: Clipping of the drift fit [robust sigma].
+    clip_sigma: float = 5.0
+
+
+@dataclass(frozen=True)
 class WavelengthModel:
     #: ``optics``: static optical-model curve + perturbation; ``pipeline``:
-    #: polynomial started from the product's stored wavelengths.
-    base: Literal["optics", "pipeline"] = "optics"
+    #: polynomial started from the product's stored wavelengths;
+    #: ``era_map``: static per-era map built from the delivered maps, times
+    #: a per-frame drift (``era_map``), plus the perturbation.
+    base: Literal["optics", "pipeline", "era_map"] = "optics"
+    era_map: EraMapConfig = field(default_factory=EraMapConfig)
+    #: Fit the per-block perturbation polynomial. False holds it at its
+    #: start (zero for ``optics`` and ``era_map``) and skips the pixel-shift
+    #: search: for an instrument without a gas cell, whose velocity and
+    #: wavelength zero point are degenerate within a block.
+    fit_perturbation: bool = True
+    #: ``optics``/``pipeline`` only (an era map holds the instrument's own).
     distortion: bool = True
     #: Apply the static position table S(p) (needs
     #: calibrations.wavelength_static).
@@ -280,6 +335,11 @@ class SolverConfig:
     processes: int = 4
     #: A previous run's state file to start from (warm start).
     warm_start: str | None = None
+    #: The warm state was made with another wavelength model (base, degree,
+    #: era definition): ``reset`` drops its per-block wavelength
+    #: coefficients (logged; those blocks get the cold search and fit),
+    #: ``error`` refuses to start, ``keep`` loads them anyway.
+    warm_start_wavelength: Literal["reset", "error", "keep"] = "reset"
     max_iter_block: int = 30
     #: Blocks enter the template step only if converged, frac_rms below
     #: this, and their combined velocity within ``template_max_dev_mps`` of
@@ -346,6 +406,23 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
     for t in cfg.targets:
         if t.mode in ("modify", "fixed") and not t.template:
             raise ConfigError(f"targets: {t.star.name}: mode {t.mode} needs a template")
+    w = m.wavelength
+    if w.base == "era_map":
+        e = w.era_map
+        if w.static_table:
+            raise ConfigError("model.wavelength: static_table is not used with base era_map")
+        if e.drift_order < 0 or e.drift_order > 4:
+            raise ConfigError("model.wavelength.era_map.drift_order must be in 0..4")
+        if e.min_frames < 1 or e.iterations < 1 or e.clip_sigma <= 0:
+            raise ConfigError(
+                "model.wavelength.era_map: min_frames, iterations >= 1 and clip_sigma > 0"
+            )
+        if list(e.breaks) != sorted(set(e.breaks)):
+            raise ConfigError("model.wavelength.era_map.breaks: increasing dates")
+        if e.source == "calibration" and not (e.calibration_frames or e.file):
+            raise ConfigError(
+                "model.wavelength.era_map: source calibration needs calibration_frames"
+            )
     if cfg.inputs.manifest is None and cfg.inputs.directory is None:
         raise ConfigError("inputs: give a manifest or a directory")
     return cfg
