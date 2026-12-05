@@ -1,0 +1,46 @@
+1000 blocks, 25 segments, 40 exposures
+sweep 1: nuisance 27s, max dv nan (relative nan) m/s, max order offset 0.010 m/s
+sweep 1: template 77s
+sweep 2: nuisance 27s, max dv 0.015 (relative 0.015) m/s, max order offset 0.004 m/s
+R: beta 1.069  (208s)
+seed 1 (a): beta 0.934 beta_true 0.963 exposure 0.937 (formal 0.392)  (53s)
+sweep 1: nuisance 26s, max dv nan (relative nan) m/s, max order offset 0.009 m/s
+sweep 1: template 75s
+sweep 2: nuisance 27s, max dv 0.016 (relative 0.017) m/s, max order offset 0.002 m/s
+seed 1 (b): beta 0.928 beta_true 0.946 exposure 0.938 (formal 0.392)  (202s)
+seed 2 (a): beta 0.911 beta_true 0.956 exposure 1.091 (formal 0.392)  (52s)
+sweep 1: nuisance 27s, max dv nan (relative nan) m/s, max order offset 0.008 m/s
+sweep 1: template 78s
+sweep 2: nuisance 27s, max dv 0.018 (relative 0.019) m/s, max order offset 0.002 m/s
+seed 2 (b): beta 0.902 beta_true 0.927 exposure 1.097 (formal 0.392)  (211s)
+seed 3 (a): beta 0.982 beta_true 1.009 exposure 0.965 (formal 0.392)  (52s)
+sweep 1: nuisance 27s, max dv nan (relative nan) m/s, max order offset 0.010 m/s
+sweep 1: template 82s
+sweep 2: nuisance 27s, max dv 0.038 (relative 0.046) m/s, max order offset 0.001 m/s
+sweep 2: template 77s
+sweep 3: nuisance 26s, max dv 0.004 (relative 0.005) m/s, max order offset 0.000 m/s
+seed 3 (b): beta 0.973 beta_true 0.991 exposure 0.972 (formal 0.392)  (317s)
+seed 4 (a): beta 0.932 beta_true 0.977 exposure 1.229 (formal 0.392)  (53s)
+sweep 1: nuisance 27s, max dv nan (relative nan) m/s, max order offset 0.011 m/s
+sweep 1: template 78s
+sweep 2: nuisance 27s, max dv 0.024 (relative 0.024) m/s, max order offset 0.002 m/s
+sweep 2: template 76s
+sweep 3: nuisance 25s, max dv 0.002 (relative 0.002) m/s, max order offset 0.000 m/s
+seed 4 (b): beta 0.925 beta_true 0.955 exposure 1.218 (formal 0.392)  (311s)
+
+seed  beta_a  beta_a(true)  exp_a  beta_b  beta_b(true)  exp_b
+   1  0.934   0.963        0.937  0.928   0.946        0.938
+   2  0.911   0.956        1.091  0.902   0.927        1.097
+   3  0.982   1.009        0.965  0.973   0.991        0.972
+   4  0.932   0.977        1.229  0.925   0.955        1.218
+mean  0.940+-0.015  0.976+-0.012  1.056+-0.067  0.932+-0.015  0.955+-0.013  1.056+-0.064
+real beta_R 1.069
+
+(c) pixel rms by S/N decile: edges 67 195 235 272 310 342 389 430 470 532 619
+  real   1.014 1.015 1.022 1.017 1.011 1.021 1.021 1.020 1.031 1.066
+  synth  0.992 0.988 0.992 0.991 0.991 0.990 0.990 0.989 0.992 0.989
+  ratio  1.023 1.027 1.030 1.026 1.021 1.031 1.031 1.031 1.039 1.078
+(c) pixel rms by normalised depth: edges -inf 0.02 0.1 0.25 0.5 inf
+  real   1.029 1.020 1.016 1.018 1.011
+  synth  0.990 0.990 0.991 0.992 0.991
+  ratio  1.040 1.030 1.026 1.026 1.020

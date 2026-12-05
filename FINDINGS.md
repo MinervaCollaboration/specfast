@@ -1,17 +1,17 @@
 # specfast: findings log
 
-Dated conclusions from the experiments run on Charlie's code (the test
-bed). Each entry: what was tested, the result, what it means for the
+Dated conclusions from the experiments run on the test bed (the original
+pipeline code). Each entry: what was tested, the result, what it means for the
 design, and where the code and data live. DESIGN.md holds the current
 architecture; this file holds the evidence behind it. Newest last.
 
 Paths below are relative to the project's private local workspace
-(`minerva-rv/`): test-bed repo `charlie/` (branches named below, local
+(`minerva-rv/`): test-bed repo (branches named below, local
 only); results `work/results/`.
 
-## 2026-11-20 Reproduction and review of Charlie's code
+## 2026-11-20 Reproduction and review of the test bed
 
-- Reproduced 51 Peg: K = 54.0 +/- 1.9 m/s (DSST), against Charlie's 52.6 +/- 3.6.
+- Reproduced 51 Peg: K = 54.0 +/- 1.9 m/s (DSST), against the test bed's 52.6 +/- 3.6.
 - Review: `minerva-rv/review/review.md`. Verdict: (c),
   inspiration only. JDE: keep the code as the test bed; specfast is the
   replacement.
@@ -361,7 +361,7 @@ Both atlases ship with the legacy pipeline (`minerva_dopcode/templates/`):
 
 - `MINERVA_I2_0.1_nm.npy`:
   - 500-620 nm, resampled to a uniform grid in wavelength;
-  - used by the legacy dopcode and by Charlie's code, where it is assumed
+  - used by the legacy dopcode and by the test bed, where it is assumed
     to be in vacuum.
 - `MINERVA_NIST_scan_201808.npy`:
   - 469-704 nm, still on its native FTS grid, uniform in wavenumber to
@@ -464,7 +464,7 @@ for the two stars; wait for specfast's extraction (see DESIGN "Extraction").
 Originals verified unchanged (sha256 of 1,423 local files; size, mtime and
 inode of 741 archive files). Products and README:
 `minerva-rv/data/reextract_v1/`; RV results:
-`work/results/reextract/`; Charlie branch `reextract` (f35bb48, 8595a84).
+`work/results/reextract/`; test-bed branch `reextract` (f35bb48, 8595a84).
 
 ## 2026-11-22: Iodine atlas and learned observer-frame correction (branch iodine)
 
@@ -528,7 +528,7 @@ Verdict: use the NIST scan as the reference atlas. A learned
 observer-frame correction is safe but buys no RV precision here; fix the
 continuum model first. The line-scale residual points at the LSF shape.
 
-Code: Charlie branch `iodine` (36b7499..a0afc5b, local). Atlases:
+Code: test-bed branch `iodine` (36b7499..a0afc5b, local). Atlases:
 `work/calib_data/I2_NIST201808_vac.fits`, `I2_0.1_dispcorr.fits`. Results:
 `work/results/iodine/`; plots `work/plots/iodine/`.
 
@@ -600,7 +600,7 @@ Verdict: keep a static mask at 0.98-0.99; treat orders 18-20 specially;
 no fitted atlas-power model; keep the spectral water column as a
 diagnostic. Tellurics don't explain the shared 2-3 m/s.
 
-Code: Charlie branch `telluric` (local; `drivers/run_telluric.py` now
+Code: test-bed branch `telluric` (local; `drivers/run_telluric.py` now
 resumable). Results: `work/results/telluric/`; CAMAL photometry:
 `data/camal/`.
 
@@ -683,7 +683,7 @@ per frame against v1.0.0's ~155 s) plus ~42 CPU-h of L0 fits; ~190 GB
 streamed from the archive (~18 h); ~73 GB of products; ~1 day of wall time
 at 8 processes.
 
-Code: Charlie branch `extract2` (ee8441b..4e256fd, local). Data:
+Code: test-bed branch `extract2` (ee8441b..4e256fd, local). Data:
 `minerva-rv/data/extract2/` (README); results:
 `work/results/extract2/` (README has every table). Originals verified by
 sha256.
@@ -706,7 +706,7 @@ sha256.
   6.07 for the original.
 - **A 2018-07 era break** helps nobody consistently; not adopted.
 
-Frozen as tag x2-0.2 (Charlie branch extract2, 0d548b9). The full
+Frozen as tag x2-0.2 (test-bed branch extract2, 0d548b9). The full
 pre-mid-2018 run started 2026-11-22: 10,435 frames over 501 nights, to
 `minerva-rv/data/extract2/full/`, with a manifest and failure
 log.
@@ -745,7 +745,7 @@ log.
 - Coverage note: only pre-2018-07 frames were re-extracted; later data are
   still the original v1.0.0 products.
 - Products: `minerva-rv/data/extract2/full/` (manifest,
-  failures, run log); results `work/results/extract2/`; code Charlie branch
+  failures, run log); results `work/results/extract2/`; code test-bed branch
   `extract2` (e69a5cd, local). `reextract_v1/raw/` deleted; originals'
   checksums re-verified.
 
@@ -1017,7 +1017,7 @@ T3 -0.25 (weaker than the pilot's -0.46), T4 opposite sign (+0.28).
 near-field width) and T2 (h3), but too small to matter for RV. The post-trip
 T2 count slope is a count-level h3 effect, not the feed. Guide offset and
 seeing don't predict the LSF. The T3 results still support a cladding-mode
-stripper as a hardware fix. Code: Charlie branch `feed` (local); results
+stripper as a hardware fix. Code: test-bed branch `feed` (local); results
 `work/results/feed/`, fetched FAU stamp sizes and autofocus records in
 `data/feed/`.
 
@@ -1626,14 +1626,14 @@ the chain vs the test bed on 2020+ T3 (32 exposures):
     (converged), `v5_x04_cti_i2ss4`, `v5_x04_cti_i2ss4g125`,
     `v5_x04_cti_g0625pt`.
 
-## 2026-11-27: All stars, Charlie's chain as left vs frozen v5 (testbed branch allstars, 1b208d5)
+## 2026-11-27: All stars, the test bed's chain as left vs frozen v5 (testbed branch allstars, 1b208d5)
 
-Form A is Charlie's code as he left it (pristine checkout, paths only).
+Form A is the test bed as left (pristine checkout, paths only).
 Form B is the frozen v5 chain: timing from 2018, CTI, floor 100, frozen
 breaks, era zero-points. Both run on x2-0.4. The timing term exists only
 for tau Cet, sigma Dra and HD 122064 (no FAU or exposure-meter curves for
 the others). 135 targets have frames; scored A on 55 stars, B on 44; 47
-targets Charlie never registered were added (configuration only).
+targets the test bed never registered were added (configuration only).
 Unusable, excluded: HD 16160 (80-110 m/s, cause unknown), HD 219834
 (binary?), Procyon (solar atlas), HD 97601, eta Cas A, HD 9407, HD 93148
 and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
@@ -1649,7 +1649,7 @@ and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
   HD 62613 (+1.90), and for HD 62613 also in 2018-19 and 2020+.
 - **Paired extraction effect (x04 - original):** tau Cet none (A -0.01, B
   -0.06). sigma Dra B +0.37, all in 2016 (+0.86); HD 122064 B +0.94 (2016
-  +1.21). **Charlie's unmodified code shows the same 2016 shift** (sigma
+  +1.21). **The test bed's unmodified code shows the same 2016 shift** (sigma
   Dra +0.89 [+0.17, +1.48]), so the 2016 deficit is the extraction, not
   our corrections. HD 62613 is better on x04 (-0.37).
 - **Planet K recovered** (B / A vs literature): 51 Peg b 55.3 / 55.7
@@ -1669,7 +1669,7 @@ and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
   (r -0.14 / -0.18, p < 0.002; about 80 covariates tested, only this
   survives); not with iodine-cell, bench, CCD temperature or pressure.
   This supersedes the thermal study's "no shared term".
-- Ledger: `as_charlie_x04`, `as_charlie_orig`, `as_v5_x04`, `as_v5_orig`
+- Ledger: `as_testbed_x04`, `as_testbed_orig`, `as_v5_x04`, `as_v5_orig`
   (renamed from the agent's ids to avoid clashing with the overfit runs).
   Flagged stars carry "FLAGGED unusable" in notes.
 
@@ -1789,7 +1789,7 @@ Cet series exactly (1.80; maximum difference 0 m/s on 352 exposures).
   floor(MJD) night key drops half the nights and exaggerates the split
   (1.04 vs 1.87). Water stays a weak suspect, not significant.
 - **Week-long bootstrap blocks widen CIs 1.05-1.6x.** With 7-day blocks:
-  Charlie -> v5 on x04 -0.71 [-1.38, +0.04] (no longer significant;
+  test bed -> v5 on x04 -0.71 [-1.38, +0.04] (no longer significant;
   2018-19 -1.14 [-2.06, +0.09]); no timing -> timing18 -0.61 [-1.09,
   -0.13] (survives; marginal on the original extraction). tau Cet level
   1.80 [1.31, 2.24]. Adopt 7-day blocks for headline comparisons.
@@ -2212,6 +2212,12 @@ unchanged at ~1.8 m/s, now closer to achromatic. Together with the chunk
 analysis, the remaining excess is common across orders and telescopes.
 
 ## 2026-11-28: Stable-line atlas from NEID solar data (specfast branch lineatlas)
+
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
 
 Question: are some solar absorption lines individually stable (in both
 NEID eras and at low and high activity), and does restricting to or
@@ -2834,11 +2840,11 @@ m/s per exposure, 0.23 m/s per day. CIs: 7-day block bootstrap.
   6.3 / 8.6 in 2018-19). The extraction is irrelevant: original vs
   x2-0.4 on the same 253 exposures, 10.75 vs 10.64, paired -0.10
   [-0.33, +0.19].
-- **Charlie's New Year 27 m/s reproduced** (27.4 on 187 exposures, 26.96
+- **The test bed's New Year 27 m/s reproduced** (27.4 on 187 exposures, 26.96
   exactly on the 185 shared with v1.0.0). It is almost all 2018-01-03
   (day mean -721 m/s). The frozen chain gives 7.6 m/s that week on both
   extractions.
-- **Charlie's daytime ramp survives:** +2.56 m/s/hr [+2.03, +3.10], 91% of
+- **The test bed's daytime ramp survives:** +2.56 m/s/hr [+2.03, +3.10], 91% of
   129 days positive; cold / warm / hot days +2.60 / +0.95 / +0.14 m/s/hr.
   Not BERV-like: the within-day and across-day vshift slopes have
   opposite signs. Pointing and airmass are untestable (99% of frames
@@ -4028,6 +4034,17 @@ unweighted rms / nightly / within-night):
 
 ## 2026-11-25: NEID tau Ceti through specfast: the stellar floor and the MINERVA overlap
 
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> **Correction added 2026-12-03:** the master wavelength file did change
+> between 2023B and 2024B (DRIFTREF 20201216_v002 -> 20240902_v001); the
+> 487-524 nm step below follows the masters' local difference (FINDINGS
+> 2026-12-03 "NEID tau Ceti: within-night gap...").
+> This run also held L1 wavelengths fixed; see FINDINGS 2026-12-03 on the
+> static era map.
+
 Public NEID L2 (DRP v1.5.2, one master wavelength solution): 132 frames,
 2023B (12 nights), 2024B and 2025B (including 11 nights MINERVA also
 observed); 124 pass an RV-blind cut on S/N and exposure-meter flux
@@ -4240,6 +4257,12 @@ and T4 in e2024. A consistent per-era run on the new extraction (x2) waits
 for x2-0.4.
 
 ## 2026-11-25: NEID solar data through specfast (PR #9)
+
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
 
 specfast reads NEID's public L1/L2 (converter and instrument description,
 PR #9) and runs its template module with no iodine on the solar feed: six
@@ -6161,6 +6184,233 @@ depends on the error scale each model reports.
 Ledger rows `sf_season_*`, `sf_joint_g0125`, `sf_v5eq_g0125`,
 `sf_joint_x04_1125`, `v5_x04_cti` (study "specfast PR #10 tau Cet
 validation").
+## 2026-12-03: NEID solar floor: specfast is photon-limited; the within-day 0.8 m/s is p-modes (branch neidfloor)
+
+Pre-registered split-half test (studies/neidfloor/README.md) on the
+per-block velocities of the 2026-11-25 solar runs (6 days, 18 orders, no
+new fits). Each exposure's blocks are split into two halves, either
+alternate segments within each order (S) or alternate orders (O). Noon
+blocks: 20-21 exposures a day at a 83-93 s cadence.
+
+- **Photon-limited:** the half-difference scatters at 1.14 / 1.16 (2021,
+  S / O) and 0.84 / 1.13 (2024) times its formal error. So specfast's
+  incoherent noise is its formal error x ~1.1, the same ~13% as the
+  per-block residual/formal excess, and that excess is white (it bins
+  down). It is a ~10-15% scale on the formal errors, not a floor.
+- **The within-day ~0.8 m/s is the Sun's p-modes,** not specfast. It is
+  common to both halves (0.70-0.82 m/s, r 0.6-0.9) and to the DRP. It falls
+  from 0.75-0.84 to 0.21-0.31 m/s (DRP 0.21-0.26) once a bin covers one
+  5-min period (4 exposures). A white signal would have fallen only to
+  0.37-0.42. "specfast 0.80 vs DRP 0.78 within-day" therefore never measured
+  the photon floor.
+- The pre-registered binning-slope test is inconclusive (slopes -0.82,
+  -0.33, -0.59, -0.61; about +-0.2 each from ~15 four-exposure bins; N = 8
+  unmeasurable), with no sign of a red incoherent floor.
+- Open: whether the ~1.1 formal-error scale is NEID-specific (L1 variance)
+  or general to specfast's error model. A day-to-day floor test needs the
+  77-day line-atlas data set.
+## 2026-12-03: NEID injection test: specfast's errors are right; the 1.13 block excess is in the data (branch neidinj)
+
+Pre-registered (studies/neidinj/README.md). One solar day (2021-04-03, 40
+frames) and four orders (454-620 nm, 1000 blocks). The real infer fit is
+taken as truth, and four noise realisations are drawn from NEID's L1
+variance.
+
+- **Error propagation is right:** with the template fixed at truth,
+  block errors scatter at 0.98 +- 0.01 of formal (exposure level 1.06 +-
+  0.07).
+- **Template inference adds no hidden error:** infer mode on the same
+  noise gives the same block scatter as the fixed template (difference
+  -0.008, paired 95% CI -0.010 to -0.005). Over a day, template noise goes into the segment
+  offsets.
+- **The excess is in the real data:** real/synthetic block scatter =
+  1.14. The L1 variance is ~3% low per pixel (8% in the top S/N decile;
+  slightly more in the continuum than in line cores), which accounts for
+  ~20% of the excess variance. The rest is real per-segment velocity
+  scatter, ~0.5 sigma per block.
+- Exploratory: that scatter grows to the red (real/synthetic 1.05 at
+  454-499 nm, 1.12 at 524 nm, 1.31 at 620 nm). Candidate: telluric
+  absorption below the 0.99 mask, changing with airmass through the day.
+  Untested.
+- Consequence: no change to the template module or the velocity
+  combination. NEID formal errors should carry a ~1.03 pixel-noise scale,
+  and the red-order excess is the next NEID-side test.
+## 2026-12-03: NEID red-growing block excess: not tellurics; tracks S/N (branch neidtell)
+
+Pre-registered on five solar days never explored (2021-05-02, 05-29,
+2024-04-22, 05-17, 06-03; no new fits, existing per-block velocities).
+The test: is the per-segment excess X (mean z^2 - 1) driven by weak
+tellurics below the solar runs' 0.99 mask?
+
+- The primary statistic passes (rho(X, weak-telluric depth) = +0.63, p =
+  1e-4), but the pre-registered confound check fails: telluric depth and
+  wavelength correlate at 0.84, and the partial given wavelength is +0.12
+  (p = 0.11). The excess also does not vanish without tellurics: 74
+  telluric-free segments have X = 0.18 [0.13, 0.24], above the 0.10
+  allowed. **Verdict: a red-growing excess, not tellurics.**
+- The excess rises from ~495 nm in telluric-free orders, is largest in
+  m99 (620 nm, X up to 1.2) where unmasked tellurics are negligible, and
+  peaks mid-order. Within the most telluric segments it does grow with
+  airmass (+0.86 +- 0.34 per unit airmass; control tercile null), so
+  tellurics may add a part.
+- Exploratory: X tracks segment S/N (rho +0.70; partial given wavelength
+  +0.38; mean X 0.08 / 0.17 / 0.53 by S/N tercile). A fractional pixel
+  noise of ~7e-4 x flux (flat-field-like) fits the injection test's pixel
+  excess (1.02 at S/N 300, 1.08 at 600). It would have to act coherently,
+  e.g. a static pattern the spectrum drifts across, to give X ~ 0.5. A
+  pre-registered within-order test on fresh days is the next step.
+- Consequence: the PR #10 telluric-model follow-up is not warranted by this
+  result (it was conditional on attribution to tellurics). A fractional or
+  pattern noise term is the candidate error-model addition, pending the
+  next test.
+## 2026-12-03: NEID residual frame test: no detector or stellar pattern; the excess is noise-like and chromatic, plus day-to-day segment offsets at 475-525 nm (branch neidframe)
+
+Pre-registered (studies/neidframe/README.md; amendments before unblinding:
+a sign fix, 2025-12-18 dropped for a non-master wavelength solution, and a
+discriminator validation). New specfast infer fits on 15 solar days of
+2025 (one DRP v1.5.3 wavelength master, 112 frames, 10 orders 435-620 nm,
+63 segments). The question: do the pixel residuals cohere between days in
+detector coordinates (a flat-field/PRNU map for the PR #10 detector hook),
+in the stellar frame (template under-fit), or in neither?
+
+- **Neither.** Between days, at the same stellar and detector position,
+  pixel residuals do not reproduce: C_same = -6e-8 (fractional^2), as
+  expected from the template's own degrees of freedom. A static detector
+  pattern with rms > ~3e-4 would have shown. Injection checks call a 1e-3
+  detector pattern DETECTOR and noise NEITHER. A line-scale stellar pattern
+  is only MIXED under the pre-registered margin (it correlates ~0.7 at
+  1-2 px shifts), which is why a validated margin is reported too.
+- **Not S/N:** at fixed wavelength, within orders, the excess does not
+  follow S/N (rho +0.14, p 0.15). The fractional pixel term rises with
+  wavelength (eps 3e-4 at 435 nm to 8e-4 at 620 nm). No time correlation
+  within a day. The neidtell S/N lead was wavelength in disguise.
+- **So for specfast core:** no detector map to populate yet, and no
+  template-module change. The error model needs a per-order
+  (wavelength-dependent) noise inflation. The noise-like excess is +0.02
+  sigma^2 at 435-475 nm, growing to 0.37 at 600-620 nm (within-day).
+- Exploratory: over a year most of the block excess is day-to-day,
+  segment-specific offsets in 475-525 nm orders (up to 4.9 sigma^2;
+  +-5-10 m/s per segment, +-25-33 m/s in m129 on two days; order means
+  stable). These are the same orders that stepped between seasons in the
+  tau Cet study. Candidate: local day-to-day distortions of NEID's
+  wavelength solution there. Next NEID-side test.
+## 2026-12-03: NEID's day-to-day wavelength changes cause the 475-525 nm segment offsets; a static era map removes them (branch neidwave)
+
+Pre-registered (studies/neidwave/README.md), with arm S added by an
+addendum declared before it was run. Same 15 days of 2025 and the same
+fits as neidframe.
+
+- **Test M:** NEID's delivered SCI wavelengths change locally from day to
+  day in 475-525 nm (m129-m117): sd 5.3 m/s per 1024-px segment beyond each
+  day's uniform drift, against 1.4 m/s elsewhere. The segment-day velocity
+  offsets follow them: r = +0.89 [0.75, 0.93], slope 0.81 [0.74, 0.84]
+  (formal call "partial": the slope CI excludes 1). The worst days are
+  those with unusual header zero-point drift (07-15, 08-24, 10-21).
+- **Arm S:** refitting with one static wavelength map for the era (the
+  median of NEID's daily maps) times NEID's uniform per-frame scale cuts
+  the green segment-day offset sd from 4.77 to 1.81 m/s (variance ratio
+  0.14 [0.09, 0.33]). Day-to-day excess in m129 falls from 4.9 to 0.1
+  sigma^2. Within-day excess is unchanged.
+- **For specfast:** NEID's per-day L1 wavelengths should not be taken as
+  fixed. A static per-era map plus a uniform (or low-order) per-frame drift
+  is better on this data. Most of the cross-year "excess" was NEID's
+  calibration, not noise or the star. Earlier NEID results that took L1
+  wavelengths fixed (solar and tau Cet runs, the line atlas) carry this
+  term. The tau Cet 487-524 nm era step is a likely instance.
+- The arm that would test a reference-fibre (etalon) solution is blocked.
+  The public archive no longer serves solar L2 files (every request
+  answered "not available"; solar frames missing from fresh queries).
+  The remainder in m120/m117 (0.3-0.5 sigma^2) is the open part.
+- **Archive outage (2026-12-03):** solar L2 files from the public NEID
+  archive are not downloadable and solar frames are missing from metadata
+  queries (checked for 2024-05 to 2026-11 dates), while night-time data
+  are still listed. To be re-queried in a few days. The local solar caches
+  (SCI fibre only) and the 2021/2024 solar L2 files on disk are
+  unaffected.
+## 2026-12-03: NEID tau Ceti: within-night gap is common-mode; the 487-524 nm step is the master change; static maps cut the night-to-night excess (branch neidtau2)
+
+Pre-registered (studies/neidtau2/README.md; one amendment before Part C).
+124 tau Ceti frames (25 nights, 2023B-2025B), three NEID master wavelength
+files (DRIFTREF), not one as the 11-25 entry said.
+
+- **Within-night gap (0.51 vs 0.32 m/s) is common to all orders:** in a
+  split-half test the incoherent part is at the formal error (rho 0.91-0.97)
+  and a 0.40 m/s signal is shared by all orders, in both the original and
+  the static-map fit. specfast is photon-limited within a night. The 0.40
+  m/s is stellar (p-modes and granulation at 60-110 s) or
+  instrument-common; not separated here.
+- **The 2023B/2024B step at 487-524 nm follows the master change:** the
+  per-segment step tracks the local difference between NEID's 20201216 and
+  20240902 masters (r 0.91, slope 0.76 [0.68, 0.85]; formal call partial).
+  NEID's local wavelength differences pass into velocities at ~0.8 both
+  here and on the Sun.
+- **Static per-master maps improve tau Ceti:** night-to-night excess 0.561
+  -> 0.466 m/s (paired -0.096 [-0.172, -0.006]; 122 common frames).
+  Segment night-to-night X at 462-525 nm drops 5-30x (m123 3.1 -> 0.10,
+  m126 2.6 -> 0.08). This is the first exposure-level gain from the
+  static-map treatment. tau Ceti's stellar night-to-night upper limit
+  tightens from <= 0.56-0.60 to <= 0.47 m/s.
+- **The simultaneous etalon cannot settle "any real local distortion
+  left?":** on 60-110 s exposures it measures a segment to ~12-15 m/s per
+  night, in 2024B it is nearly dark redward of ~520 nm, and its lines are
+  sparse in m129 and m117. The checks: C1 Q 1.55 [1.08, 2.11]
+  (intermediate), no correlation with NEID's local changes, and it does not
+  remove the remainder (variance ratio 49). The remaining m120/m117 excess
+  needs bright calibration frames.
+
+## 2026-12-05: The joint model's 2016 penalty: a star-differential era step, not the LSF maps' extraction (testbed branch x2bstar)
+
+**What the 2016-17 penalty is.** Mean tau Cet minus sigma Dra velocity per
+era, relative to 2018-19 (m/s):
+
+| run | 16a | 16c | 2017 | 19b |
+|---|---|---|---|---|
+| v5 | +9.0 +- 1.4 | +0.3 +- 0.9 | +0.5 +- 0.5 | -1.4 +- 0.6 |
+| specfast v5-equivalent | +9.0 +- 1.3 | -0.9 +- 0.9 | +0.5 +- 0.5 | -1.0 +- 0.6 |
+| specfast joint | **+17.1 +- 1.2** | **-3.3 +- 0.9** | +0.4 +- 0.5 | -2.3 +- 0.6 |
+
+The scoring fits era zero-points shared by both stars. sigma Dra dominates
+16a (143 exposures against tau Cet's 8), so any star-dependent step lands
+on tau Cet. v5 already carried a 9 m/s one, hidden by its inflated errors.
+The joint doubles it, and that is most of the joint's paired 2016 penalty
+(ML excess +4.08). Correction to the 12-03 entry: 2016-17 does have its own
+B-star maps. Only e2016b falls back to the all-era map, and tau Cet has no
+exposures there.
+
+**Hypothesis tested (pre-registered): the per-era B-star maps were fitted
+on the legacy extraction, while the engine runs on x2-0.4.** Pilot: the
+same B-star fitter on 40 x2-0.4 frames, 20 nights each from e2016a and
+e2018d, paired trace by trace with the legacy fits (1,859 traces). Rule:
+the extraction matters if a CI excludes 0 and |dh3| > 0.002 or |ds0/s0| > 1%.
+
+| era | ds0/s0 | dh3 |
+|---|---|---|
+| 16a | +0.0007 [+0.0005, +0.0010] | +0.0001 [+0.0000, +0.0001] |
+| 18d | +0.0005 [+0.0004, +0.0007] | +0.0000 [-0.0000, +0.0001] |
+
+**Rejected:** every difference is 10-20x below threshold, although the two
+extractions do differ (a 2.3% flux-scale difference and 1.1% pixel scatter
+on a B-star trace). No rebuild is needed.
+
+**The early LSF really was different.** On the x2-0.4 extraction too, the
+16a B-star LSF is symmetric (h3 -0.0003 against +0.0060 in 2018-19), ~2%
+narrower and more peaked (h4 -0.026 against -0.020). The era-0 map is right.
+So the doubled step comes from how the joint handles a real LSF change.
+Next suspects: the era-blind learned components (the template and the
+learned iodine correction are learned mostly in the h3 ~ 0.006 eras),
+tested by a joint with a frozen Gaussian LSF and by one with per-era
+learned corrections, scored on the era-step table.
+
+**Correction (same day): the joint row is not yet star-differential.**
+The scoring chain builds the era zero-points from sigma Dra's test-bed
+v5 fits in every run; sigma Dra has not been through the engine. So the
+joint's "tau Cet minus sigma Dra" compares engine tau Cet with v5 sigma
+Dra. Its extra +8 m/s in 16a (and -3.3 in 16c) may be a common-mode era
+shift of the joint model, which would cancel once both stars share it.
+Only v5's +9 m/s (both stars from v5) is established as star-differential.
+The double-counting reading above is untested. The control is sigma Dra
+through the same joint configuration, then rescoring with both stars from
+the engine.
 
 ## 2026-12-04: NEID tau Ceti through specfast-doppler with the static era map (PR #19; branch neidera)
 

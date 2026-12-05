@@ -1,0 +1,20 @@
+M1 green: n 360, sd(O) 4.77 m/s, sd(delta_NEID) 5.298 m/s, r +0.894 [+0.746, +0.933], slope +0.81 [+0.74, +0.84]
+M1 verdict: partial
+M1 control: n 585, sd(O) 5.35 m/s, sd(delta_NEID) 1.387 m/s, r +0.145 [+0.052, +0.255], slope +0.56 [+0.19, +0.99]
+
+M2 (descriptive): day, green across-segment sd(O) [m/s], WAVECAL, DRIFTREF, drift0 median, zptdrift, dq1, dq2
+  20250213    2.5  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -0.893  -95.83  36028797153237249  0
+  20250227    1.7  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -0.328  -98.74  36028797153237249  0
+  20250321    2.5  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.012  -97.36  36028797153237249  0
+  20250328    2.6  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.921  -99.31  36028797153237249  0
+  20250413    2.1  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -2.181  -98.34  36028797153181696  0
+  20250425    2.1  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.175  -104.07  36028797153181696  0
+  20250502    2.2  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -2.214  -101.89  36028797153181696  0
+  20250511    3.2  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.619  -102.23  36028797153181696  0
+  20250609    2.0  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.773  -98.72  36028797153181696  0
+  20250617    3.3  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.652  -97.79  36028797153181696  0
+  20250715   10.5  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -2.125  -85.99  36028797153181696  0
+  20250824    9.8  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.512  -89.76  36028797153181696  0
+  20251021    5.8  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -5.345  -62.80  36028797153181696  0
+  20251113    4.3  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -0.885  -90.19  36028797153181696  0
+  20251128    4.4  LFCplusThAr  neidMaster_HR_LFCMode20240902_v001.npy  -1.856  -88.87  36028797153181696  0
