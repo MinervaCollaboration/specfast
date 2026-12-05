@@ -2213,6 +2213,12 @@ analysis, the remaining excess is common across orders and telescopes.
 
 ## 2026-11-28: Stable-line atlas from NEID solar data (specfast branch lineatlas)
 
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
+
 Question: are some solar absorption lines individually stable (in both
 NEID eras and at low and high activity), and does restricting to or
 weighting by them lower RV scatter on the Sun and on tau Ceti?
@@ -4028,6 +4034,10 @@ unweighted rms / nightly / within-night):
 
 ## 2026-11-25: NEID tau Ceti through specfast: the stellar floor and the MINERVA overlap
 
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
 > **Correction added 2026-12-03:** the master wavelength file did change
 > between 2023B and 2024B (DRIFTREF 20201216_v002 -> 20240902_v001); the
 > 487-524 nm step below follows the masters' local difference (FINDINGS
@@ -4247,6 +4257,12 @@ and T4 in e2024. A consistent per-era run on the new extraction (x2) waits
 for x2-0.4.
 
 ## 2026-11-25: NEID solar data through specfast (PR #9)
+
+> **Caveat added 2026-12-03:** this run held NEID's L1 (per-day) wavelengths
+> fixed. Those carry day-to-day local errors at 475-525 nm (FINDINGS
+> 2026-12-03, "NEID's day-to-day wavelength changes cause the 475-525 nm
+> segment offsets"); results here include that term until rerun with a
+> static era map.
 
 specfast reads NEID's public L1/L2 (converter and instrument description,
 PR #9) and runs its template module with no iodine on the solar feed: six
@@ -6168,6 +6184,149 @@ depends on the error scale each model reports.
 Ledger rows `sf_season_*`, `sf_joint_g0125`, `sf_v5eq_g0125`,
 `sf_joint_x04_1125`, `v5_x04_cti` (study "specfast PR #10 tau Cet
 validation").
+## 2026-12-03: NEID solar floor: specfast is photon-limited; the within-day 0.8 m/s is p-modes (branch neidfloor)
+
+Pre-registered split-half test (studies/neidfloor/README.md) on the
+per-block velocities of the 2026-11-25 solar runs (6 days, 18 orders, no
+new fits). Each exposure's blocks are split into two halves, either
+alternate segments within each order (S) or alternate orders (O). Noon
+blocks: 20-21 exposures a day at a 83-93 s cadence.
+
+- **Photon-limited:** the half-difference scatters at 1.14 / 1.16 (2021,
+  S / O) and 0.84 / 1.13 (2024) times its formal error. So specfast's
+  incoherent noise is its formal error x ~1.1, the same ~13% as the
+  per-block residual/formal excess, and that excess is white (it bins
+  down). It is a ~10-15% scale on the formal errors, not a floor.
+- **The within-day ~0.8 m/s is the Sun's p-modes,** not specfast. It is
+  common to both halves (0.70-0.82 m/s, r 0.6-0.9) and to the DRP. It falls
+  from 0.75-0.84 to 0.21-0.31 m/s (DRP 0.21-0.26) once a bin covers one
+  5-min period (4 exposures). A white signal would have fallen only to
+  0.37-0.42. "specfast 0.80 vs DRP 0.78 within-day" therefore never measured
+  the photon floor.
+- The pre-registered binning-slope test is inconclusive (slopes -0.82,
+  -0.33, -0.59, -0.61; about +-0.2 each from ~15 four-exposure bins; N = 8
+  unmeasurable), with no sign of a red incoherent floor.
+- Open: whether the ~1.1 formal-error scale is NEID-specific (L1 variance)
+  or general to specfast's error model. A day-to-day floor test needs the
+  77-day line-atlas data set.
+## 2026-12-03: NEID injection test: specfast's errors are right; the 1.13 block excess is in the data (branch neidinj)
+
+Pre-registered (studies/neidinj/README.md). One solar day (2021-04-03, 40
+frames) and four orders (454-620 nm, 1000 blocks). The real infer fit is
+taken as truth, and four noise realisations are drawn from NEID's L1
+variance.
+
+- **Error propagation is right:** with the template fixed at truth,
+  block errors scatter at 0.98 +- 0.01 of formal (exposure level 1.06 +-
+  0.07).
+- **Template inference adds no hidden error:** infer mode on the same
+  noise gives the same block scatter as the fixed template (difference
+  -0.008, paired 95% CI -0.010 to -0.005). Over a day, template noise goes into the segment
+  offsets.
+- **The excess is in the real data:** real/synthetic block scatter =
+  1.14. The L1 variance is ~3% low per pixel (8% in the top S/N decile;
+  slightly more in the continuum than in line cores), which accounts for
+  ~20% of the excess variance. The rest is real per-segment velocity
+  scatter, ~0.5 sigma per block.
+- Exploratory: that scatter grows to the red (real/synthetic 1.05 at
+  454-499 nm, 1.12 at 524 nm, 1.31 at 620 nm). Candidate: telluric
+  absorption below the 0.99 mask, changing with airmass through the day.
+  Untested.
+- Consequence: no change to the template module or the velocity
+  combination. NEID formal errors should carry a ~1.03 pixel-noise scale,
+  and the red-order excess is the next NEID-side test.
+## 2026-12-03: NEID red-growing block excess: not tellurics; tracks S/N (branch neidtell)
+
+Pre-registered on five solar days never explored (2021-05-02, 05-29,
+2024-04-22, 05-17, 06-03; no new fits, existing per-block velocities).
+The test: is the per-segment excess X (mean z^2 - 1) driven by weak
+tellurics below the solar runs' 0.99 mask?
+
+- The primary statistic passes (rho(X, weak-telluric depth) = +0.63, p =
+  1e-4), but the pre-registered confound check fails: telluric depth and
+  wavelength correlate at 0.84, and the partial given wavelength is +0.12
+  (p = 0.11). The excess also does not vanish without tellurics: 74
+  telluric-free segments have X = 0.18 [0.13, 0.24], above the 0.10
+  allowed. **Verdict: a red-growing excess, not tellurics.**
+- The excess rises from ~495 nm in telluric-free orders, is largest in
+  m99 (620 nm, X up to 1.2) where unmasked tellurics are negligible, and
+  peaks mid-order. Within the most telluric segments it does grow with
+  airmass (+0.86 +- 0.34 per unit airmass; control tercile null), so
+  tellurics may add a part.
+- Exploratory: X tracks segment S/N (rho +0.70; partial given wavelength
+  +0.38; mean X 0.08 / 0.17 / 0.53 by S/N tercile). A fractional pixel
+  noise of ~7e-4 x flux (flat-field-like) fits the injection test's pixel
+  excess (1.02 at S/N 300, 1.08 at 600). It would have to act coherently,
+  e.g. a static pattern the spectrum drifts across, to give X ~ 0.5. A
+  pre-registered within-order test on fresh days is the next step.
+- Consequence: the PR #10 telluric-model follow-up is not warranted by this
+  result (it was conditional on attribution to tellurics). A fractional or
+  pattern noise term is the candidate error-model addition, pending the
+  next test.
+## 2026-12-03: NEID residual frame test: no detector or stellar pattern; the excess is noise-like and chromatic, plus day-to-day segment offsets at 475-525 nm (branch neidframe)
+
+Pre-registered (studies/neidframe/README.md; amendments before unblinding:
+a sign fix, 2025-12-18 dropped for a non-master wavelength solution, and a
+discriminator validation). New specfast infer fits on 15 solar days of
+2025 (one DRP v1.5.3 wavelength master, 112 frames, 10 orders 435-620 nm,
+63 segments). The question: do the pixel residuals cohere between days in
+detector coordinates (a flat-field/PRNU map for the PR #10 detector hook),
+in the stellar frame (template under-fit), or in neither?
+
+- **Neither.** Between days, at the same stellar and detector position,
+  pixel residuals do not reproduce: C_same = -6e-8 (fractional^2), as
+  expected from the template's own degrees of freedom. A static detector
+  pattern with rms > ~3e-4 would have shown. Injection checks call a 1e-3
+  detector pattern DETECTOR and noise NEITHER. A line-scale stellar pattern
+  is only MIXED under the pre-registered margin (it correlates ~0.7 at
+  1-2 px shifts), which is why a validated margin is reported too.
+- **Not S/N:** at fixed wavelength, within orders, the excess does not
+  follow S/N (rho +0.14, p 0.15). The fractional pixel term rises with
+  wavelength (eps 3e-4 at 435 nm to 8e-4 at 620 nm). No time correlation
+  within a day. The neidtell S/N lead was wavelength in disguise.
+- **So for specfast core:** no detector map to populate yet, and no
+  template-module change. The error model needs a per-order
+  (wavelength-dependent) noise inflation. The noise-like excess is +0.02
+  sigma^2 at 435-475 nm, growing to 0.37 at 600-620 nm (within-day).
+- Exploratory: over a year most of the block excess is day-to-day,
+  segment-specific offsets in 475-525 nm orders (up to 4.9 sigma^2;
+  +-5-10 m/s per segment, +-25-33 m/s in m129 on two days; order means
+  stable). These are the same orders that stepped between seasons in the
+  tau Cet study. Candidate: local day-to-day distortions of NEID's
+  wavelength solution there. Next NEID-side test.
+## 2026-12-03: NEID's day-to-day wavelength changes cause the 475-525 nm segment offsets; a static era map removes them (branch neidwave)
+
+Pre-registered (studies/neidwave/README.md), with arm S added by an
+addendum declared before it was run. Same 15 days of 2025 and the same
+fits as neidframe.
+
+- **Test M:** NEID's delivered SCI wavelengths change locally from day to
+  day in 475-525 nm (m129-m117): sd 5.3 m/s per 1024-px segment beyond each
+  day's uniform drift, against 1.4 m/s elsewhere. The segment-day velocity
+  offsets follow them: r = +0.89 [0.75, 0.93], slope 0.81 [0.74, 0.84]
+  (formal call "partial": the slope CI excludes 1). The worst days are
+  those with unusual header zero-point drift (07-15, 08-24, 10-21).
+- **Arm S:** refitting with one static wavelength map for the era (the
+  median of NEID's daily maps) times NEID's uniform per-frame scale cuts
+  the green segment-day offset sd from 4.77 to 1.81 m/s (variance ratio
+  0.14 [0.09, 0.33]). Day-to-day excess in m129 falls from 4.9 to 0.1
+  sigma^2. Within-day excess is unchanged.
+- **For specfast:** NEID's per-day L1 wavelengths should not be taken as
+  fixed. A static per-era map plus a uniform (or low-order) per-frame drift
+  is better on this data. Most of the cross-year "excess" was NEID's
+  calibration, not noise or the star. Earlier NEID results that took L1
+  wavelengths fixed (solar and tau Cet runs, the line atlas) carry this
+  term. The tau Cet 487-524 nm era step is a likely instance.
+- The arm that would test a reference-fibre (etalon) solution is blocked.
+  The public archive no longer serves solar L2 files (every request
+  answered "not available"; solar frames missing from fresh queries).
+  The remainder in m120/m117 (0.3-0.5 sigma^2) is the open part.
+- **Archive outage (2026-12-03):** solar L2 files from the public NEID
+  archive are not downloadable and solar frames are missing from metadata
+  queries (checked for 2024-05 to 2026-11 dates), while night-time data
+  are still listed. To be re-queried in a few days. The local solar caches
+  (SCI fibre only) and the 2021/2024 solar L2 files on disk are
+  unaffected.
 ## 2026-12-03: NEID tau Ceti: within-night gap is common-mode; the 487-524 nm step is the master change; static maps cut the night-to-night excess (branch neidtau2)
 
 Pre-registered (studies/neidtau2/README.md; one amendment before Part C).

@@ -247,6 +247,9 @@ frame) and mapped to pixels for every exposure.
 - **Outputs per exposure**: every segment velocity with its covariance,
   the fitted nuisance parameters, residuals and quality flags. Nothing
   is discarded at this stage; the combination stage decides.
+- **Blaze**: the engine assumes blaze-flattened orders, or blocks short
+  enough that the low-order continuum absorbs the blaze. NEID L1 keeps
+  the blaze (a factor ~50 along an order), so converters divide by it.
 
 ## Templates
 
@@ -256,6 +259,10 @@ frame) and mapped to pixels for every exposure.
   differ, with regularization; iterate template and RVs. Exposures
   without iodine (where they exist) are a stronger prior. This is the
   mode for TOIs without a DSST template.
+  Cold start (2026-12-04): the engine stacks the data at the start
+  velocities (catalogue velocity plus barycentric correction) into a
+  first template before the first velocity fit; a flat template carries
+  no velocity information.
 - **Synthetic (Korg)**: a precomputed grid or emulator for speed; Korg
   itself is Julia, called out of process, never inside the fit loop.
 - **Template zero-points are a template property.** Each DSST carries
@@ -319,6 +326,17 @@ activity):
   offsets marginalized and their uncertainty propagated into the RV
   covariance. A known signal (an orbit) can be solved jointly.
 - Era breaks are configuration, with defaults from the instrument log.
+- Era zero-points shared by several stars are set by the star with most
+  data, so a star-dependent step lands on the others. The engine writes
+  the star-differential table (`era_steps.tsv`, `specfast.combine.
+  era_steps`): per channel and era, each star's step relative to a
+  reference era, and pairwise star differences with errors from the
+  night-averaged scatter, flagged beyond 3 sigma.
+- The engine's (exposure, channel) velocity error is the formal one times
+  the Birge ratio sqrt(max(1, chi2_r)) of its block velocities, so a
+  trace whose blocks disagree cannot pass as well measured; channels with
+  an outlying error or channel differential are kept out of the template
+  step and the convergence metric (`solver.channel_max_*`).
 - Line-by-line and activity indicators are computed here from stored
   segment or line velocities, without refitting spectra.
 
@@ -501,6 +519,242 @@ Wavelength component, production form:
   and leaves the RVs unchanged; the quartic gains nothing once D is in
   and can hurt. So: quadratic per (exposure, fibre, order), no quartic
   (FINDINGS 2026-11-24, wavedist).
+
+### Static era map (2026-12-04; FINDINGS 2026-12-03, NEID)
+
+A pipeline that re-derives its wavelength solution every day passes the
+day-to-day changes of that solution into the velocities. On NEID the
+delivered per-day solutions carry local, segment-scale changes (sd 5.3
+m/s per 1024-px segment at 475-525 nm beyond the day's uniform drift),
+and segment velocities follow them at ~0.8 of their size, on the Sun and
+on tau Ceti. A master change (DRIFTREF) moves them the same way. One
+static map per calibration era times a per-frame uniform drift removed
+most of the 462-525 nm day-to-day and night-to-night excess. So the
+delivered per-frame solution is not taken as fixed truth:
+`model.wavelength.base: era_map` (`specfast.doppler.wavemap`).
+
+- **Model**, per (era, channel, order), in ln lambda:
+  `ln lambda_e(p) = M_era(p) + delta_e(p, o)`. The drift `delta_e` is one
+  number per (frame, channel) by default (`drift_order: 0`, a
+  velocity-like shift), or a Legendre polynomial of total degree k in
+  (pixel, order). The per-block perturbation polynomial goes on top. It is
+  free under a gas cell, or held at zero with `fit_perturbation: false`
+  (no gas cell: the velocity and the wavelength zero point are then
+  degenerate within a block).
+- **Era** = the calibration master, never the pipeline version. It comes
+  from a header keyword (e.g. NEID's DRIFTREF), explicit date breaks, or
+  both. Two pipeline versions on one master share a map. One version
+  across a master change does not. The keyword is read from the primary
+  header of the product the engine reads.
+- **Era map** from the science frames' own delivered maps: a robust median
+  over the era's frames after removing each frame's drift, iterated. The
+  gauge puts the median over frames of each drift coefficient at zero.
+  Eras with fewer than `min_frames` frames get no map; their frames are
+  logged and skipped.
+  Eras whose frames come from fewer than `min_nights` (default 5)
+  distinct nights keep their map with a WARNING (progress.log, log.tsv):
+  such a map is effectively one night's solution, not a static map; the
+  map file's provenance records `n_nights` per era. The era map changes
+  velocities only where the pipeline re-derived the wavelength solution
+  per night; where the delivered maps already are master x drift, it is a
+  no-op.
+- **Drift** (implemented: `drift_source: delivered`): the delivered map
+  minus the era map, robustly fitted (median for a uniform drift, clipped
+  least squares otherwise). It keeps the delivered large-scale drift (on
+  NEID, measured from the simultaneous reference) and drops the local
+  structure. A drift measured directly from the simultaneous-reference
+  spectrum is not implemented: the engine's products carry no reference
+  spectrum.
+- **Calibration frames.** The map should eventually come from bright
+  etalon/comb frames (`source: calibration`). Simultaneous reference light
+  in 60-110 s science frames measures a segment only to ~12-15 m/s per
+  night, and is nearly dark in parts of the band. That leaves open whether
+  any real local distortion remains (FINDINGS 2026-12-03, neidtau2).
+  `fit_era_map_from_calibrations` is the interface and is a stub so far.
+  Until it is implemented, a map built elsewhere in the same file format
+  can be given as `era_map.file`.
+- **Cache and provenance**: every run writes `wavelength_era_map.npz` with
+  the maps, the era definition, each input frame with its era and a hash
+  of its delivered wavelengths, and this run's per-frame drifts and
+  delivered-map wiggle (robust rms about map + drift). The file can be
+  passed back as `era_map.file`; drifts are always re-estimated for the
+  run's frames.
+- **Warm starts** store the wavelength-model identity (base, degree,
+  distortion/static table, or the era definition) in `state.pkl`. A warm
+  start under another wavelength model used to reuse incompatible
+  per-block coefficients silently: every block diverged and the run ended
+  with "no block passed the fit gates". It now drops them, with a
+  warning in `progress.log` and a `log.tsv` row, and refits those blocks
+  cold (`solver.warm_start_wavelength: reset`). `error` refuses to start
+  and `keep` loads them anyway. States saved before this get an identity
+  inferred from their coefficients: a pipeline polynomial starts at
+  thousands of Angstrom, an optics perturbation near zero.
+
+Configuration (NEID-like; the era map from the science frames):
+
+```yaml
+model:
+  wavelength:
+    base: era_map
+    fit_perturbation: false     # no gas cell
+    era_map:
+      keyword: DRIFTREF         # the calibration master, not the DRP version
+      breaks: []                # optional extra era starts (YYYY-MM-DD)
+      drift_order: 0            # uniform per frame (velocity-like)
+      drift_source: delivered
+      source: science
+      min_frames: 3
+      min_nights: 5             # fewer distinct nights: WARNING
+```
+
+### Sub-order blocks and segment continua (2026-12-04)
+
+Blocks are cut in the engine (`OrderWorker._build_order`): one per
+(exposure, channel, order), over the order minus `buffer_angstrom` at each
+end. Converters and instruments only deliver whole orders. The projection
+(`fastfit.project_block`) splits a block into `outputs.segments` equal
+pixel ranges. Each segment gets its own velocity column, but the
+continuum and all other nuisances stay block-wide.
+
+On a long order (NEID: 9216 px, one quadratic continuum) this leaves
+continuum shape on the segment scale that changes from night to night.
+The segment velocities absorb it: NEID tau Ceti V2 showed about 0.8 m/s
+of segment-level scatter that the block velocities do not have. The
+engine has two remedies:
+
+- `model.blocks.split: N` (or `max_pixels: P`): each trace is cut into N
+  equal sub-blocks, the same pixel ranges as N projection segments. Each
+  sub-block has its own continuum, velocity and other block-local
+  parameters, and its own fine grid, a slice of the order's grid (same
+  step and phase, 60 km/s margin). The sub-blocks of a trace share its
+  wavelength solution (base curve, perturbation held), its LSF map (whose
+  nodes span the whole window) and the order's template and zero point.
+  This needs `wavelength.fit_perturbation: false`. `blocks.fits` gets one
+  row per sub-block (column `sub`, header `NSUB`). The exposure velocity
+  combines all sub-blocks, and warm-start states key sub-blocks by
+  (frame, channel, sub). CTI trails do not cross sub-block edges.
+- `outputs.segment_continuum: d`: the projection adds a degree-d
+  polynomial in each segment's own pixel coordinate (columns
+  dF/dc0 * t_seg^k) to its nuisances. Nuisance columns spanned by
+  others, such as the block continuum when d >= its degree, are dropped
+  by a pivoted QR. The fit itself is unchanged, so the block and
+  exposure velocities do not move. Segment errors grow.
+
+Also, a segment with fewer than `outputs.segment_min_good` (default 0.1)
+of its pixels unmasked now returns NaN velocity and NaN covariance rows
+and columns. Before, it returned the block velocity with zero covariance.
+
+The projection is solved by an SVD of the column-normalized design
+(`fastfit._lstsq`), never by inverting the normal equations. The raw
+columns differ in scale by many decades (velocity per m/s, continuum per
+flux unit, shape terms). With partly masked segments the normal matrix
+reached condition numbers of 1e16-1e32, and `inv` then returned segment
+velocities hundreds of sigma off with tiny errors. NEID V2 with
+`segment_continuum: 2` showed this: m117 had vseg up to 1.8e6 m/s with
+sd 4 m/s while the block velocity was fine.
+
+The per-segment continuum basis is Legendre on the segment's unmasked
+pixels. It used to be a power basis on the whole segment, extrapolated
+and nearly collinear where only a cluster of pixels survives.
+
+A segment velocity with a component in the design's numerical null space
+(singular values below 1e-10 of the largest), or with a variance
+inflation factor above `outputs.segment_max_vif` (default 1e4), is set to
+NaN and flagged. The projection is then solved again without that
+segment. `blocks.fits` carries `vseg_flag` per segment: 0 ok, 1 too few
+unmasked pixels, 2 degenerate, -1 no projection.
+
+Randomized test, 300 synthetic blocks: blaze with a floor, blaze-floor
+and telluric masks, one segment cut to a cluster just above the 10% gate,
+velocity and continuum free. The table gives the largest |vseg - v| / sd,
+how many blocks exceed 10 sigma, and the 99th percentile:
+
+| | max | blocks > 10 sigma | p99 |
+|---|---|---|---|
+| before, segment_continuum: 2 | 990 | 9 | 83 |
+| before, default projection | 730 | 4 | 17 |
+| after, either | 3.4 | 0 | 2.8 |
+
+The fix comes from the SVD solve, the null-space check and the basis;
+the result is the same with the VIF gate off. 31 of 2700 segments are
+flagged 2.
+
+Synthetic test (`tests/test_segments.py`): 1200 px, 4 segments, 24
+exposures, two channels, no gas cell, held wavelengths, the true template.
+The continuum carries a per-exposure 2% sinusoid with a random phase.
+The table gives the median reduced chi2 of the segment velocities about
+the truth (excess scatter beyond errors in brackets) and the exposure
+chi2r:
+
+| wiggle period | default | split: 4 | segment_continuum: 2 |
+|---|---|---|---|
+| 3 segments | 2.24 (5.5 m/s); exp 1.72 | 0.82 (0); exp 1.02 | 0.90 (0); exp 1.72 |
+| 1.5 segments | 3.91 (8.5 m/s); exp 1.60 | 1.31 (3.2); exp 1.09 | 1.21 (2.2); exp 1.60 |
+| 1.5 segments, other seed | 5.39 (10.2); exp 2.10 | 2.26 (7.5); exp 1.55 | 2.37 (5.0); exp 2.10 |
+| 0.75 segments | 3.07 (7.5); exp 1.41 | 8.19 (20.3); exp 7.00 | 7.75 (13.1); exp 1.41 |
+
+At 1% amplitude with a 1.5-segment period: default 1.65, split 0.90,
+segment_continuum 0.98. `segment_continuum: 1` removes less
+(3.91 -> 3.04).
+
+- On structure at or above the segment scale, both remedies remove the
+  segment excess.
+- Only sub-blocks also improve the exposure velocities, as the NEID
+  prototype did (0.575 -> 0.466).
+- Structure finer than a segment is made **worse** by both. A local
+  quadratic that cannot follow it couples its residual into the
+  velocity more strongly than a block-wide one does. So check the
+  scale of the residual continuum structure before choosing N or d.
+
+Infer mode: unlike the fixed and modify modes, a **cold** infer start
+with sub-blocks converges very slowly. The template's shape on the
+sub-block scale trades against the sub-block continua, which the
+barycentric spread separates only weakly. Same world, no wiggle, exposure
+velocity scatter about the truth:
+
+- whole-order infer: 1.6 m/s after 6 sweeps;
+- `split: 4`: 8.2 m/s after 6 sweeps and 4.7 after 30;
+- `split: 4` with `relaxation: 1.4`: 4.0 after 30 sweeps;
+- modify mode with `split: 4`: 1.6 m/s.
+
+The engine warns about a cold infer start with sub-blocks. The working
+recipe has two stages. First run infer with whole-order blocks. Then
+warm-start the split run from its `state.pkl`: the template carries
+over, and every sub-block starts cold because its state key differs.
+Results with the 2% wiggle at a 1.5-segment period:
+
+| run | segment chi2r | exposure chi2r |
+|---|---|---|
+| whole-order infer (8 sweeps) | 4.86 | 2.03 |
+| whole-order infer + `segment_continuum: 2` | 1.20 | 2.03 |
+| whole-order infer, then `split: 4` warm (4 sweeps) | 1.24 | 1.08 |
+
+Without the wiggle, the warm split run gives 0.83 and 1.03.
+
+Memory: one 9216-px order, Gaussian LSF, `processes: 1`, peak RSS of the
+worker. With a fixed template, about 200 MB either way (the import
+baseline). In infer mode (3 sweeps) the peak drops from 643 to 504 MB
+(4 exposures x 2 channels) and from 611 to 468 MB (8 x 2) with
+`split: 9`. That is about a third of the part above the baseline. The
+peak does not grow with the number of exposures here: it is the
+transient of one block's or one order's step, which sub-blocks shrink.
+It is not a measurement of NEID's 2.4 GB per worker, which has a
+Gauss-Hermite LSF with 5 nodes. Runtime rises by 10-50% (more blocks,
+margins).
+
+Configuration (NEID-like):
+
+```yaml
+model:
+  wavelength: {base: era_map, fit_perturbation: false}
+  blocks: {split: 9}            # 1024-px sub-blocks of a 9216-px order
+  star: {mode: infer}
+solver:
+  warm_start: <whole-order infer run>/state.pkl   # stage 2 of 2
+outputs:
+  segments: 1                   # one segment per sub-block
+  # or, the whole-order run alone: segments: 9, segment_continuum: 2
+```
 
 ## Stage 1: extraction
 
