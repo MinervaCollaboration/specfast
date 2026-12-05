@@ -226,7 +226,12 @@ class LsfModel:
 
 @dataclass(frozen=True)
 class IodineModel:
-    learned_correction: bool = True
+    #: Learn an observed-frame optical-depth correction of the atlas. None
+    #: (default): on when any target's template is learned (``modify``,
+    #: ``infer``, ``flat``), off when every target is ``fixed``; ``true``
+    #: with a fixed template learns (or, with ``learn: false``, applies
+    #: ``correction_file``) the correction against the tabulated template.
+    learned_correction: bool | None = None
     #: ``optical_depth`` (exp(-k tau)) or ``linear`` (1 + k (T - 1)).
     scaling: Literal["optical_depth", "linear"] = "optical_depth"
     #: Atlas interpolation onto the fine grid: linear in transmission (the
@@ -308,6 +313,25 @@ class BervPatternModel:
 
 
 @dataclass(frozen=True)
+class BlocksConfig:
+    """How each (exposure, channel, order) trace is cut into fit blocks.
+
+    One block per trace by default. ``split: N`` cuts the trace's fitted
+    window into N equal pixel ranges (``max_pixels``: as many as needed for
+    blocks of at most that many pixels), each a block of its own with its
+    own continuum and other block-local parameters (velocity, iodine
+    strength). The sub-blocks of a trace share the trace's wavelength
+    solution (the same base curve, held perturbation), its LSF map (along
+    the whole order) and the order's template and zero point; each has a
+    fine grid of its own (a slice of the order's grid). Needs
+    ``wavelength.fit_perturbation: false``: a perturbation fitted per
+    sub-block would no longer be one wavelength solution per trace."""
+
+    split: int = 1
+    max_pixels: int | None = None
+
+
+@dataclass(frozen=True)
 class ModelConfig:
     grid_step_kms: float = 0.25
     #: Offset of the fine grid by this fraction of its step (grid-phase check).
@@ -328,6 +352,7 @@ class ModelConfig:
     cti: CtiModel = field(default_factory=CtiModel)
     detector_map: bool = False
     berv_pattern: BervPatternModel = field(default_factory=BervPatternModel)
+    blocks: BlocksConfig = field(default_factory=BlocksConfig)
 
 
 @dataclass(frozen=True)
@@ -353,12 +378,33 @@ class SolverConfig:
     #: Over-relaxation factor of the template update (1 = plain alternation;
     #: ~1.2-1.4 speeds up a slowly converging alternation).
     relaxation: float = 1.0
+    #: Consistency gate on the (exposure, channel) velocities before they
+    #: enter the convergence metric and the template step (0 = off): keep out
+    #: a channel whose scatter-inflated error (block chi2_r Birge ratio) is
+    #: more than ``channel_max_err_factor`` times the median one, or whose
+    #: difference from its exposure's other channels deviates from that
+    #: channel's usual difference by more than ``channel_max_dev_sigma``
+    #: (robust spread and its own error combined).
+    channel_max_err_factor: float = 10.0
+    channel_max_dev_sigma: float = 5.0
 
 
 @dataclass(frozen=True)
 class OutputConfig:
+    #: Segment velocities per block (equal pixel fractions).
     segments: int = 4
     projection: bool = True
+    #: Per-segment continuum freedom in the projection: a polynomial of
+    #: this degree in each segment's own pixel coordinate, as nuisances
+    #: (None: the block's continuum only).
+    segment_continuum: int | None = None
+    #: Segments with fewer than this fraction of their pixels unmasked get
+    #: NaN velocities and covariances.
+    segment_min_good: float = 0.1
+    #: Segments whose velocity column is (nearly) a combination of the
+    #: other columns of the projection (variance inflation factor above
+    #: this, or not identifiable) get NaN velocities and ``vseg_flag`` 2.
+    segment_max_vif: float = 1e4
 
 
 @dataclass(frozen=True)
@@ -410,6 +456,27 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
     for t in cfg.targets:
         if t.mode in ("modify", "fixed") and not t.template:
             raise ConfigError(f"targets: {t.star.name}: mode {t.mode} needs a template")
+    b = m.blocks
+    if b.split < 1:
+        raise ConfigError("model.blocks.split must be >= 1")
+    if b.max_pixels is not None and b.max_pixels < 50:
+        raise ConfigError("model.blocks.max_pixels must be >= 50")
+    if b.max_pixels is not None and b.split != 1:
+        raise ConfigError("model.blocks: give split or max_pixels, not both")
+    if (b.split > 1 or b.max_pixels is not None) and m.wavelength.fit_perturbation:
+        raise ConfigError(
+            "model.blocks: sub-order blocks need wavelength.fit_perturbation: false "
+            "(one wavelength solution per trace)"
+        )
+    o = cfg.outputs
+    if o.segments < 1:
+        raise ConfigError("outputs.segments must be >= 1")
+    if o.segment_continuum is not None and o.segment_continuum < 0:
+        raise ConfigError("outputs.segment_continuum must be >= 0 (or null)")
+    if not o.segment_max_vif > 1.0:
+        raise ConfigError("outputs.segment_max_vif must be > 1")
+    if not 0.0 <= o.segment_min_good <= 1.0:
+        raise ConfigError("outputs.segment_min_good must be in [0, 1]")
     w = m.wavelength
     if w.base == "era_map":
         e = w.era_map

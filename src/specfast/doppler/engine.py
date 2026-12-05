@@ -31,7 +31,13 @@ Solver: alternating sweeps, each
    per-order offsets (template zero points), with an optional smooth
    per-order function of the barycentric velocity;
 4. template (and learned observatory corrections) solved with the block
-   velocities set to the combined ones (``modify`` / ``infer``).
+   velocities set to the combined ones (``modify`` / ``infer``); with a
+   ``fixed`` template only the learned corrections, at each block's fit.
+
+The combined (exposure, channel) errors are inflated by the Birge ratio of
+their blocks' velocity scatter, and inconsistent channels
+(:func:`channel_gate`) are kept out of the template step and the
+convergence metric.
 
 Work is split by order across worker processes that keep their blocks in
 memory; the master exchanges only velocities, shared parameters and
@@ -41,6 +47,8 @@ Outputs (``output`` directory): ``blocks.fits`` (one row per block: raw
 redshift ``cz``, velocity and errors, segment velocities with covariance,
 shape-term projection with covariance, nuisances, corrections),
 ``exposures.fits`` (per exposure and channel), ``templates.npz``,
+``era_steps.tsv`` (star-differential era steps, :func:`specfast.combine.
+era_steps`),
 ``convergence.json``, ``log.tsv`` (every skipped frame or trace and why),
 ``state.pkl`` (warm start), ``provenance.json``.
 """
@@ -88,7 +96,9 @@ from specfast.doppler.template import (
     combine_velocities,
     pooled_observatory_step,
     prior_on_grid,
+    scatter_inflated,
     template_grid,
+    velocity_scatter,
 )
 from specfast.instrument import Instrument, load_instrument
 from specfast.products import Mask
@@ -131,6 +141,16 @@ def targets_of(cfg: DopplerRunConfig) -> list[TargetConfig]:
             frame_list=cfg.inputs.frame_list,
         )
     ]
+
+
+def learned_correction(cfg: DopplerRunConfig) -> bool:
+    """Whether the run learns (or applies) the iodine correction:
+    ``model.iodine.learned_correction``, or by default whether any target's
+    template is learned (every target ``fixed``: off)."""
+    lc = cfg.model.iodine.learned_correction
+    if lc is None:
+        return any(t.mode != "fixed" for t in targets_of(cfg))
+    return bool(lc)
 
 
 def _frame_names(cfg: DopplerRunConfig, log: list, target: TargetConfig):
@@ -480,12 +500,11 @@ class OrderWorker:
                 priors.append(prior_on_grid(tl, tf, tgrid))
             else:
                 priors.append(np.ones(tgrid.n))
-        learn = any(tg.mode != "fixed" for tg in targets)
         factors = []
         if self.cal.iodine is not None:
             iln, itr = _cut(self.cal.iodine.lnlam, self.cal.iodine.transmission, lo, hi, 1.0)
             corr = None
-            if mcfg.iodine.learned_correction and learn:
+            if learned_correction(cfg):
                 corr = LnGrid.covering(np.exp(lo), np.exp(hi), mcfg.iodine.node_kms, 0.0)
             factors.append(
                 IodineCell.from_transmission(
@@ -532,14 +551,32 @@ class OrderWorker:
             )
         down = float(mcfg.telluric.downweight.get(o, mcfg.telluric.downweight.get(str(o), 1.0)))
         iod = factors[0] if factors and factors[0].name == "iodine" else None
-        blocks, meta, params = [], [], []
+        # fitted window of each trace, and its sub-blocks (model.blocks)
+        wins = []
         for r in rows:
+            lam = r["init"][4]
+            win = np.where((lam >= lam[0] + buff) & (lam <= lam[-1] - buff))[0]
+            wins.append(None if win.size < 200 else (int(win[0]), int(win[-1])))
+        nsub = self._nsub([b - a + 1 for a, b in (w for w in wins if w)])
+        sub_grids = None
+        if nsub > 1:
+            sub_grids = []
+            for k in range(nsub):
+                lo_k, hi_k = np.inf, -np.inf
+                for r, wn in zip(rows, wins, strict=True):
+                    if wn is None:
+                        continue
+                    e = _sub_edges(*wn, nsub)
+                    lam = r["init"][4]
+                    lo_k, hi_k = min(lo_k, lam[e[k]]), max(hi_k, lam[e[k + 1] - 1])
+                sub_grids.append(_sub_grid(grid, lo_k, hi_k, 60.0))
+        blocks, meta, params = [], [], []
+        for r, wn in zip(rows, wins, strict=True):
             fr, ch = r["fr"], r["ch"]
             coeffs, bxc, bxs, D, lam, table = r["init"]
-            win = np.where((lam >= lam[0] + buff) & (lam <= lam[-1] - buff))[0]
-            if win.size < 200:
+            if wn is None:
                 continue
-            p0, p1 = int(win[0]), int(win[-1])
+            p0, p1 = wn
             pixels = np.arange(p0, p1 + 1, dtype=float)
             half = 0.5 * (p1 - p0)
             xc = p0 + half
@@ -560,114 +597,170 @@ class OrderWorker:
                 a0 = np.polynomial.polynomial.polyfit(t, lam[p0 : p1 + 1], mcfg.wavelength.degree)
             else:
                 a0 = np.zeros(mcfg.wavelength.degree + 1)
-            cont = PolynomialContinuum(
-                degree=mcfg.continuum_degree, x_center=xc, x_scale=half, name="continuum"
-            )
             pixel_mps = C_MPS * float(np.median(np.diff(lam[p0 : p1 + 1]) / lam[p0:p1]))
+            # the LSF map spans the whole window, whatever the sub-blocks
             lsf, lsfp = self._lsf(fr, ch, o, grid, p0, p1, pixel_mps)
             if lsf is None:
                 self.log.append((fr.name, ch, o, "no_lsf_calibration", ""))
                 continue
-            det, detp = None, None
-            if mcfg.detector_map:
-                det = DetectorMap(npix=pixels.size, name="detector")
-                detp = self._detector_map(ch, o, p0, p1)
-            model = ForwardModel(
-                wavelength=wave,
-                continuum=cont,
-                lsf=lsf,
-                factors=(stars[fr.target], *factors),
-                grid=grid,
-                pixels=pixels,
-                cti=cti,
-                detector=det,
-                sampling=mcfg.sampling,
-            )
-            data = r["flux"][p0 : p1 + 1].astype(float)
-            sig = r["sig"][p0 : p1 + 1].astype(float) * down
-            for lo_a, hi_a in targets[fr.target].mask_angstrom:
-                sig = np.where((lam[p0 : p1 + 1] >= lo_a) & (lam[p0 : p1 + 1] <= hi_a), np.inf, sig)
-            if tel_mask_fn is not None:
-                sig = np.where(tel_mask_fn(lam[p0 : p1 + 1]), np.inf, sig)
-            p = {
-                "wavelength": {"coeffs": a0},
-                "continuum": {
-                    "coeffs": np.r_[
-                        np.nanpercentile(data[np.isfinite(sig)], 90),
-                        np.zeros(mcfg.continuum_degree),
-                    ]
-                },
-                "lsf": lsfp,
-                "star": {"v": np.array([targets[fr.target].star.rv_kms * 1e3])},
-            }
-            if iod is not None:
-                p["iodine"] = {"k": np.array([1.0])}
-                if iod.correction is not None:
-                    p["iodine"]["dtau"] = np.zeros(iod.correction.n)
-            if any(f.name == "telluric" for f in factors):
-                p["telluric"] = {"water": np.array([1.0])}
-            if cti is not None:
-                cp = SerialCTI.kiwispec_default()
-                if mcfg.cti.trap is not None:
-                    cp["trap"] = np.array(mcfg.cti.trap, float)
-                if mcfg.cti.signal_scale is not None:
-                    cp["signal_scale"] = np.array([mcfg.cti.signal_scale])
-                p["cti"] = cp
-            if det is not None:
-                p["detector"] = detp
-            ctx = ExposureContext(
-                z_bary=fr.z_bary, airmass=float(fr.airmass[self.ins.arms[0].channels.index(ch)])
-            )
-            key = (fr.name, ch)
-            b = Block(
-                key=key, order=o, model=model, data=data, sigma=sig, ctx=ctx, start=p, channel=ch
-            )
-            blocks.append(b)
-            meta.append(
-                dict(
-                    frame=fr.name,
-                    ch=ch,
-                    order=o,
-                    mjd=fr.mjd_mid,
-                    z_bary=fr.z_bary,
-                    p0=p0,
-                    p1=p1,
-                    era_lsf=(self.cal.lsf_map.era(fr.mjd_mid) if self.cal.lsf_map else 0),
-                    target=fr.target,
-                    group=self.group(o, fr.target),
-                    flat=targets[fr.target].mode == "flat",
-                )
-            )
-            params.append(p)
+            edges = _sub_edges(p0, p1, nsub)
+            for k in range(nsub):
+                q0, q1 = int(edges[k]), int(edges[k + 1] - 1)
+                b, p, mt = self._make_block(
+                    r, o, k, nsub, q0, q1, xc, half, wave, a0, lsf, lsfp,
+                    grid if sub_grids is None else sub_grids[k],
+                    stars, factors, iod, cti, down, targets, tel_mask_fn,
+                )  # fmt: skip
+                if b is None:
+                    continue
+                blocks.append(b)
+                meta.append(mt)
+                params.append(p)
         self.blocks[o], self.meta[o] = blocks, meta
         self.params[o] = [
             {c: {k: np.array(v, float) for k, v in d.items()} for c, d in p.items()} for p in params
         ]
+        learned = iod is not None and iod.correction is not None
         for ti, tg in enumerate(targets):
             idx = [i for i, m in enumerate(meta) if m["target"] == ti]
-            if tg.mode == "fixed" or not idx:
+            fixed = tg.mode == "fixed"
+            # a fixed template needs a solver only for the learned correction
+            if not idx or (fixed and not learned):
                 continue
             tc = TemplateConfig(
-                mode="modify" if tg.mode == "flat" else tg.mode,
+                mode="modify" if tg.mode in ("flat", "fixed") else tg.mode,
                 oversample=mcfg.star.oversample,
                 prior_sigma=mcfg.star.prior_sigma,
                 smooth_sigma=mcfg.star.smooth_sigma,
                 fit_zero_points=mcfg.star.fit_zero_points,
-                learn_observatory=mcfg.iodine.learned_correction and mcfg.iodine.learn,
+                learn_observatory=learned and mcfg.iodine.learn,
                 observatory_prior_sigma=mcfg.iodine.prior_sigma,
                 observatory_smooth_sigma=mcfg.iodine.smooth_sigma,
                 observatory_gauge=mcfg.iodine.gauge,
                 observatory_gauge_kms=mcfg.iodine.gauge_kms,
             )
             sol = TemplateSolver(
-                [blocks[i] for i in idx], {o: priors[ti]}, tc, star="star", cache_operators=False
+                [blocks[i] for i in idx],
+                {o: priors[ti]},
+                tc,
+                star="star",
+                cache_operators=False,
+                fixed_star=fixed,
             )
-            if mcfg.iodine.correction_file and iod is not None and iod.correction is not None:
+            if mcfg.iodine.correction_file and learned:
                 self._load_correction(o, sol, iod.correction)
             self.solvers[(o, ti)] = sol
             self.sol_index[(o, ti)] = idx
             for j, i in enumerate(idx):
                 self.params[o][i] = sol.params[j]
+
+    def _nsub(self, lengths):
+        """Sub-blocks per trace (``model.blocks``)."""
+        bc = self.cfg.model.blocks
+        if bc.max_pixels is None:
+            return int(bc.split)
+        if not lengths:
+            return 1
+        return max(1, int(np.ceil(float(np.median(lengths)) / bc.max_pixels)))
+
+    def _make_block(
+        self, r, o, k, nsub, q0, q1, xc, half, wave, a0, lsf, lsfp, grid,
+        stars, factors, iod, cti, down, targets, tel_mask_fn,
+    ):  # fmt: skip
+        """Block ``k`` of ``nsub`` of a trace: pixels q0..q1 of the window
+        (centre ``xc``, half-width ``half``), the trace's wavelength
+        solution and LSF; its own continuum. Returns (block, params, meta),
+        or Nones when the sub-block has too few unmasked pixels."""
+        mcfg = self.cfg.model
+        fr, ch = r["fr"], r["ch"]
+        lam = r["init"][4]
+        pixels = np.arange(q0, q1 + 1, dtype=float)
+        sxc, shalf = (xc, half) if nsub == 1 else (0.5 * (q0 + q1), max(0.5 * (q1 - q0), 0.5))
+        cont = PolynomialContinuum(
+            degree=mcfg.continuum_degree, x_center=sxc, x_scale=shalf, name="continuum"
+        )
+        det, detp = None, None
+        if mcfg.detector_map:
+            det = DetectorMap(npix=pixels.size, name="detector")
+            detp = self._detector_map(ch, o, q0, q1)
+        model = ForwardModel(
+            wavelength=wave,
+            continuum=cont,
+            lsf=lsf,
+            factors=(stars[fr.target], *factors),
+            grid=grid,
+            pixels=pixels,
+            cti=cti,
+            detector=det,
+            sampling=mcfg.sampling,
+        )
+        data = r["flux"][q0 : q1 + 1].astype(float)
+        sig = r["sig"][q0 : q1 + 1].astype(float) * down
+        lw = lam[q0 : q1 + 1]
+        for lo_a, hi_a in targets[fr.target].mask_angstrom:
+            sig = np.where((lw >= lo_a) & (lw <= hi_a), np.inf, sig)
+        if tel_mask_fn is not None:
+            sig = np.where(tel_mask_fn(lw), np.inf, sig)
+        ngood = int(np.sum(np.isfinite(sig)))
+        if nsub > 1 and ngood < max(50, 0.1 * sig.size):
+            self.log.append((fr.name, ch, o, "sub_block_masked", f"sub {k}: {ngood} px"))
+            return None, None, None
+        p = {
+            "wavelength": {"coeffs": np.array(a0, float)},
+            "continuum": {
+                "coeffs": np.r_[
+                    np.nanpercentile(data[np.isfinite(sig)], 90),
+                    np.zeros(mcfg.continuum_degree),
+                ]
+            },
+            "lsf": {kk: np.array(v, float) for kk, v in lsfp.items()},
+            "star": {"v": np.array([targets[fr.target].star.rv_kms * 1e3])},
+        }
+        if iod is not None:
+            p["iodine"] = {"k": np.array([1.0])}
+            if iod.correction is not None:
+                p["iodine"]["dtau"] = np.zeros(iod.correction.n)
+        if any(f.name == "telluric" for f in factors):
+            p["telluric"] = {"water": np.array([1.0])}
+        if cti is not None:
+            cp = SerialCTI.kiwispec_default()
+            if mcfg.cti.trap is not None:
+                cp["trap"] = np.array(mcfg.cti.trap, float)
+            if mcfg.cti.signal_scale is not None:
+                cp["signal_scale"] = np.array([mcfg.cti.signal_scale])
+            p["cti"] = cp
+        if det is not None:
+            p["detector"] = detp
+        ctx = ExposureContext(
+            z_bary=fr.z_bary, airmass=float(fr.airmass[self.ins.arms[0].channels.index(ch)])
+        )
+        b = Block(
+            key=(fr.name, ch), order=o, model=model, data=data, sigma=sig, ctx=ctx, start=p,
+            channel=ch,
+        )  # fmt: skip
+        mt = dict(
+            frame=fr.name,
+            ch=ch,
+            order=o,
+            sub=k,
+            nsub=nsub,
+            mjd=fr.mjd_mid,
+            z_bary=fr.z_bary,
+            p0=q0,
+            p1=q1,
+            era_lsf=(self.cal.lsf_map.era(fr.mjd_mid) if self.cal.lsf_map else 0),
+            target=fr.target,
+            group=self.group(o, fr.target),
+            flat=targets[fr.target].mode == "flat",
+        )
+        return b, p, mt
+
+    def _state_key(self, o, i):
+        """The key of block i of order o in a saved state: (frame, channel),
+        plus the sub-block index when traces are split."""
+        m = self.meta[o][i]
+        b = self.blocks[o][i]
+        return b.key if m.get("nsub", 1) == 1 else (*b.key, m["sub"])
 
     def _load_correction(self, o, sol, grid):
         """Start the learned iodine correction of order ``o`` from an earlier
@@ -906,7 +999,7 @@ class OrderWorker:
     def keys(self):
         return {
             o: [
-                (b.key, m["z_bary"], m["group"], m.get("flat", False))
+                (b.key, m["z_bary"], m["group"], m.get("flat", False), m.get("sub", 0))
                 for b, m in zip(self.blocks[o], self.meta[o], strict=True)
             ]
             for o in self.orders
@@ -926,17 +1019,22 @@ class OrderWorker:
         for (o, t), sol in self.solvers.items():
             idx = self.sol_index[(o, t)]
             sol.excluded = {id(self.blocks[o][i]) for i in idx if (o, i) in ex}
+            g = self.group(o, t)
+            if sol.fixed_star:
+                # tabulated template: no template step and no zero points; the
+                # correction step linearizes at each block's own fit
+                stats[g] = dict(dflux_rms=0.0, dobs_rms=0.0, zero_point=0.0)
+                continue
             for j, i in enumerate(idx):
                 v = block_v.get((o, i))
                 if v is not None and np.isfinite(v):
                     sol.params[j]["star"]["v"] = np.array([v])
-            g = self.group(o, t)
             if g in zp_increment:
                 sol.zero_point[o] += zp_increment[g][0]
                 sol.zero_point_sigma[o] = zp_increment[g][1]
             sol._sync()
             old = sol.flux[o].copy()
-            if targets[t].mode != "flat":
+            if targets[t].mode not in ("flat", "fixed"):
                 sol.template_step()
                 if omega != 1.0:
                     sol.flux[o] = old + omega * (sol.flux[o] - old)
@@ -974,7 +1072,7 @@ class OrderWorker:
         return stats
 
     # ------------------------------------------------------------ project
-    def project(self, nseg, projection):
+    def project(self, nseg, projection, segment_continuum=None, min_good=0.1, max_vif=1e4):
         rows = []
         for o in self.orders:
             for i, (b, p, m) in enumerate(
@@ -990,7 +1088,16 @@ class OrderWorker:
                     out["labels"] = sol.labels
                     if projection:
                         out["proj"] = project_block(
-                            b.model, p, b.ctx, b.data, b.sigma, free, nseg=nseg
+                            b.model,
+                            p,
+                            b.ctx,
+                            b.data,
+                            b.sigma,
+                            free,
+                            nseg=nseg,
+                            segment_continuum=segment_continuum,
+                            min_good_fraction=min_good,
+                            max_vif=max_vif,
                         )
                 except Exception as exc:  # noqa: BLE001
                     self.log.append((m["frame"], m["ch"], o, "project_error", repr(exc)))
@@ -1008,6 +1115,16 @@ class OrderWorker:
     def templates(self):
         out = {}
         for (o, t), sol in self.solvers.items():
+            obs = dict(
+                observatory={f"{a}.{b}": v for (a, b), v in sol.learned[o].items()},
+                observatory_grid={
+                    f"{a}.{b}": self._learned_grid(sol, o, (a, b)) for (a, b) in sol.learned[o]
+                },
+            )
+            if sol.fixed_star:
+                # only the learned observed-frame correction (no template)
+                out[self.group(o, t)] = obs
+                continue
             out[self.group(o, t)] = dict(
                 grid=(sol.grids[o].ln_start, sol.grids[o].step, sol.grids[o].n),
                 flux=sol.flux[o],
@@ -1015,10 +1132,7 @@ class OrderWorker:
                 prior=sol.prior[o],
                 zero_point=sol.zero_point[o],
                 zero_point_sigma=sol.zero_point_sigma[o],
-                observatory={f"{a}.{b}": v for (a, b), v in sol.learned[o].items()},
-                observatory_grid={
-                    f"{a}.{b}": self._learned_grid(sol, o, (a, b)) for (a, b) in sol.learned[o]
-                },
+                **obs,
             )
         return out
 
@@ -1036,7 +1150,7 @@ class OrderWorker:
         st = {}
         for o in self.orders:
             st[o] = dict(
-                keys=[b.key for b in self.blocks[o]],
+                keys=[self._state_key(o, i) for i in range(len(self.blocks[o]))],
                 params=[
                     {
                         c: {k: np.asarray(v) for k, v in d.items() if k != "flux"}
@@ -1066,8 +1180,8 @@ class OrderWorker:
         self.warm_templates = set()
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
-            for b, p in zip(self.blocks[o], self.params[o], strict=True):
-                j = idx.get(b.key)
+            for i, (b, p) in enumerate(zip(self.blocks[o], self.params[o], strict=True)):
+                j = idx.get(self._state_key(o, i))
                 if j is None or drop_wavelength:
                     self.cold.add(id(b))
                 if j is None:
@@ -1099,6 +1213,22 @@ class OrderWorker:
                         sol.learned[o][k] = np.array(v)
                 sol._sync()
         return len(self.cold)
+
+
+def _sub_edges(p0, p1, nsub):
+    """Pixel edges of ``nsub`` equal sub-blocks of the window p0..p1
+    (sub-block k is edges[k] .. edges[k + 1] - 1; the same split as the
+    projection's segments)."""
+    return p0 + np.linspace(0, p1 - p0 + 1, nsub + 1).astype(int)
+
+
+def _sub_grid(grid: LnGrid, lam_lo: float, lam_hi: float, margin_kms: float) -> LnGrid:
+    """The slice of ``grid`` covering [lam_lo, lam_hi] plus a margin (same
+    step and phase)."""
+    m = margin_kms / C_KMS
+    i0 = max(0, int(np.floor((np.log(lam_lo) - m - grid.ln_start) / grid.step)))
+    i1 = min(grid.n - 1, int(np.ceil((np.log(lam_hi) + m - grid.ln_start) / grid.step)))
+    return LnGrid(ln_start=grid.ln_start + i0 * grid.step, step=grid.step, n=i1 - i0 + 1)
 
 
 def _extra_excluded(cfg, date, ch):
@@ -1353,6 +1483,62 @@ def _berv_pattern(cfg, bl, vel, off):
     return f, coefs
 
 
+def _usable(key, vel, gated) -> bool:
+    return key in vel and key not in gated
+
+
+def channel_gate(vel, solver) -> dict:
+    """(exposure, channel) velocities kept out of the convergence metric and
+    the template step, as {key: reason}. ``vel``: {(frame, channel): (v,
+    error)} with the errors inflated by the block scatter
+    (:func:`~specfast.doppler.template.scatter_inflated`).
+
+    - ``error``: the error is more than ``solver.channel_max_err_factor``
+      times the median error (a starved trace whose blocks scatter);
+    - ``channel_differential``: the velocity minus the median of its
+      exposure's channels deviates from that channel's median difference
+      over all exposures by more than ``solver.channel_max_dev_sigma`` times
+      (robust spread of those differences, 1.4826 MAD) combined in
+      quadrature with its own error. Needs an exposure with two channels or
+      more and a channel seen in three exposures or more; with two channels
+      an inconsistent pair gates both.
+    """
+    gated: dict = {}
+    if not vel:
+        return gated
+    fe = solver.channel_max_err_factor
+    if fe > 0:
+        med = float(np.median([s for _, s in vel.values()]))
+        for k, (_, s) in vel.items():
+            if not np.isfinite(s) or s > fe * med:
+                gated[k] = f"error {s:.3g} > {fe:g} x median {med:.3g} m/s"
+    fd = solver.channel_max_dev_sigma
+    if fd > 0:
+        byexp: dict = {}
+        for (f, ch), (v, _) in vel.items():
+            if np.isfinite(v):
+                byexp.setdefault(f, {})[ch] = v
+        diff: dict = {}
+        for f, chs in byexp.items():
+            if len(chs) >= 2:
+                m = float(np.median(list(chs.values())))
+                for ch, v in chs.items():
+                    diff.setdefault(ch, []).append(((f, ch), v - m))
+        for items in diff.values():
+            if len(items) < 3:
+                continue
+            x = np.array([d for _, d in items])
+            c = float(np.median(x))
+            spread = 1.4826 * float(np.median(np.abs(x - c)))
+            for k, d in items:
+                tol = fd * float(np.hypot(spread, vel[k][1]))
+                if abs(d - c) > tol and k not in gated:
+                    gated[k] = (
+                        f"channel differential {d - c:+.3g} m/s beyond {tol:.3g} ({fd:g} sigma)"
+                    )
+    return gated
+
+
 # -------------------------------------------------------------------- run
 def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     t_start = time.time()
@@ -1429,8 +1615,18 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             nseed = sum(pool.call("seed_templates"))
             if nseed:
                 _progress(out, f"cold start: {nseed} infer template(s) stacked at start velocities")
-        prev = None
-        templ = any(t.mode != "fixed" for t in targets_of(cfg))
+            bc = cfg.model.blocks
+            if nseed and (bc.split > 1 or bc.max_pixels is not None):
+                _progress(
+                    out,
+                    "WARNING infer from a cold start with sub-order blocks: the template and "
+                    "the sub-block continua converge very slowly (DESIGN, 'Sub-order blocks'); "
+                    "warm-start from a converged run with whole-order blocks",
+                )
+        prev, prev_gated, prev_use = None, {}, None
+        templ = any(t.mode != "fixed" for t in targets_of(cfg)) or (
+            learned_correction(cfg) and cfg.calibrations.iodine_atlas is not None
+        )
         f_berv = None
         for sweep in range(1, cfg.solver.sweeps + 1):
             t0 = time.time()
@@ -1480,6 +1676,20 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                     bl["group"][ok],
                     fit_offsets=True,
                 )
+            # errors that reflect the block-to-block scatter, and the channel
+            # consistency gate (convergence metric and template step)
+            vb = bl["v_berv_corr"] if f_berv is not None else bl["v"]
+            scat = velocity_scatter(
+                vb[ok],
+                bl["sv"][ok],
+                [bl["key"][i] for i in np.where(ok)[0]],
+                bl["group"][ok],
+                vel,
+                off,
+            )
+            vel_formal = vel
+            vel = scatter_inflated(vel, scat)
+            gated = channel_gate(vel, cfg.solver)
             rec = dict(
                 sweep=sweep,
                 seconds=time.time() - t0,
@@ -1490,11 +1700,29 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 converged_blocks=float(np.mean(bl["conv"])),
                 order_offsets_rms=float(np.std([d for d, _ in off.values()])),
             )
-            rec["blocks_in_template"] = int(ok.sum())
+            # blocks the template / correction step uses this sweep. Their
+            # chi2 and the changes of the set are logged because the total
+            # chi2 (all blocks, velocities free per block) is not the
+            # objective the alternation descends: the template step fits the
+            # used blocks at the combined velocities, under priors whose
+            # hyperparameters (illumination) are updated each sweep
+            use = ok & np.array([_usable(k, vel, gated) for k in bl["key"]], bool)
+            rec["blocks_in_template"] = int(use.sum())
+            rec["chi2_template_blocks"] = float(np.nansum(bl["chi2"][use]))
+            if prev_use is not None and prev_use.shape == use.shape:
+                rec["template_set_changes"] = int(np.sum(prev_use != use))
+            prev_use = use
+            rec["channels_gated"] = len(gated)
+            if gated:
+                rec["gated"] = {f"{k[0]}/{k[1]}": why for k, why in sorted(gated.items())[:20]}
             if prev is not None:
-                # well-measured (exposure, channel) velocities only (formal
-                # error < 20 m/s)
-                common = sorted(k for k in set(prev) & set(vel) if vel[k][1] < 20.0)
+                # well-measured (exposure, channel) velocities only (error,
+                # inflated by the block scatter, < 20 m/s; not gated)
+                common = sorted(
+                    k
+                    for k in set(prev) & set(vel)
+                    if vel[k][1] < 20.0 and k not in gated and k not in prev_gated
+                )
                 dv = np.array([vel[k][0] - prev[k][0] for k in common])
                 dv = dv - np.median(dv)
                 rec["dv_max"] = float(np.max(np.abs(dv)))
@@ -1511,13 +1739,13 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             summary = {
                 k: (round(v, 4) if isinstance(v, float) else v)
                 for k, v in rec.items()
-                if k != "illum_hyper"
+                if k not in ("illum_hyper", "gated")
             }
             _progress(out, f"sweep {sweep}: {json.dumps(summary)}")
             with open(out / "convergence.json", "w") as fh:
                 json.dump(conv, fh, indent=1, default=float)
             converged = prev is not None and rec.get("dv_p95", np.inf) < cfg.solver.tol_mps
-            prev = vel
+            prev, prev_gated = vel, gated
             _save_state(out, pool, shared, hyper, WM.wavelength_identity(cfg))
             if sweep == cfg.solver.sweeps or converged:
                 break
@@ -1525,7 +1753,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 block_v, zpinc = {}, {}
                 for j in range(len(bl["v"])):
                     k = bl["key"][j]
-                    if k in vel:
+                    if k in vel and k not in gated:
                         fb = 0.0 if f_berv is None else f_berv[j]
                         block_v[(int(bl["order"][j]), int(bl["index"][j]))] = vel[k][0] + fb
                 if cfg.model.star.fit_zero_points:
@@ -1536,7 +1764,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 excl = [
                     (int(bl["order"][j]), int(bl["index"][j]))
                     for j in range(len(bl["v"]))
-                    if not (flat_ok[j] or (ok[j] and bl["key"][j] in vel))
+                    if not (flat_ok[j] or (ok[j] and _usable(bl["key"][j], vel, gated)))
                 ]
                 st = pool.call(
                     "template",
@@ -1551,7 +1779,12 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         proj = [
             r
             for rr in pool.call(
-                "project", nseg=cfg.outputs.segments, projection=cfg.outputs.projection
+                "project",
+                nseg=cfg.outputs.segments,
+                projection=cfg.outputs.projection,
+                segment_continuum=cfg.outputs.segment_continuum,
+                min_good=cfg.outputs.segment_min_good,
+                max_vif=cfg.outputs.segment_max_vif,
             )
             for r in rr
         ]
@@ -1559,7 +1792,19 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         for t in pool.call("templates"):
             temps.update(t)
         _write_outputs(
-            cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_berv, config_path
+            cfg,
+            ins,
+            out,
+            frames,
+            bl,
+            proj,
+            vel,
+            off,
+            shared,
+            temps,
+            f_berv,
+            config_path,
+            chan=dict(formal=vel_formal, scatter=scat, gated=gated),
         )
     finally:
         log.extend(pool.close())
@@ -1684,14 +1929,16 @@ def _block_table(rows, keys, zb):
         key=[None] * n,
         ch=np.empty(n, object),
         berv_kms=np.zeros(n),
+        sub=np.zeros(n, int),
     )
     for j, (o, i, v, sv, chi2, nd, cv, nit, frac, k) in enumerate(rows):
         bl["order"][j], bl["index"][j] = o, i
         bl["v"][j], bl["sv"][j], bl["chi2"][j] = v, sv, chi2
         bl["ndata"][j], bl["conv"][j], bl["niter"][j] = nd, cv, nit
         bl["frac"][j], bl["k"][j] = frac, k
-        key, z, g, flat = keys[o][i]
+        key, z, g, flat, sub = keys[o][i]
         bl["key"][j] = key
+        bl["sub"][j] = sub
         bl["group"][j] = g
         bl["flat"][j] = flat
         bl["ch"][j] = key[1]
@@ -1699,7 +1946,9 @@ def _block_table(rows, keys, zb):
     return bl
 
 
-def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_berv, config_path):
+def _write_outputs(
+    cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_berv, config_path, chan=None
+):
     from astropy.table import Table
 
     from specfast.doppler.runconfig import CorrectionConfig  # noqa: F401
@@ -1722,6 +1971,7 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
             channel=ch,
             tel=chans.index(ch),
             order=o,
+            sub=int(bl["sub"][j]),
             mjd_mid_utc=f.mjd_mid,
             exptime=f.exptime,
             z_bary_prov=f.z_bary,
@@ -1749,6 +1999,7 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
         if pr is not None:
             r["vseg"] = np.asarray(pr["vseg"], float)
             r["vseg_cov"] = np.asarray(pr["vseg_cov"], float).ravel()
+            r["vseg_flag"] = np.asarray(pr["seg_flag"], np.int16)
             r["shape"] = np.array([pr["shape"].get(n, np.nan) for n in SHAPE_ORDER])
             idx = [
                 pr["shape_names"].index(n) if n in pr["shape_names"] else -1 for n in SHAPE_ORDER
@@ -1763,6 +2014,7 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
         else:
             r["vseg"] = np.full(nseg, np.nan)
             r["vseg_cov"] = np.full(nseg * nseg, np.nan)
+            r["vseg_flag"] = np.full(nseg, -1, np.int16)
             r["shape"] = np.full(len(SHAPE_ORDER), np.nan)
             r["shape_cov"] = np.full(len(SHAPE_ORDER) ** 2, np.nan)
         lab = p.get("labels")
@@ -1778,6 +2030,8 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
     t = Table(rows=rows)
     t.meta["SHAPES"] = ",".join(SHAPE_ORDER)
     t.meta["NSEG"] = nseg
+    t.meta["VSEGFLAG"] = "0 ok, 1 too few unmasked px, 2 degenerate, -1 no projection"
+    t.meta["NSUB"] = int(bl["sub"].max()) + 1 if len(bl["sub"]) else 1
     t.meta["VUNIT"] = "m/s"
     t.meta["CZ"] = "c * z_meas, raw measured redshift (no barycentric correction)"
     t.meta["VDEF"] = "barycentric velocity with the provisional z_bary (audit only)"
@@ -1795,18 +2049,29 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
             v_err=s,
             cz=float(C_MPS * measured_redshift(v, f.z_bary)),
         )
+        if chan is not None:
+            # v_err: formal error times the Birge ratio of the block scatter
+            e["v_err_formal"] = chan["formal"].get((fname, ch), (np.nan, np.nan))[1]
+            n, c2 = chan["scatter"].get((fname, ch), (0, np.nan))
+            e["nblocks"] = int(n)
+            e["chi2r_blocks"] = float(c2)
+            e["gated"] = (fname, ch) in chan["gated"]
         for name, c in corrs.items():
             e[f"corr_{name}"] = c.get(fname, chans.index(ch))
         erows.append(e)
-    Table(rows=erows).write(out / "exposures.fits", overwrite=True)
+    et = Table(rows=erows)
+    et.meta["VERR"] = "formal error x sqrt(max(1, chi2r of the block velocities))"
+    et.write(out / "exposures.fits", overwrite=True)
+    _write_era_steps(cfg, ins, out, fr, vel, tnames, (chan or {}).get("gated", {}))
     if temps:
         arr = {}
         for o, d in temps.items():
-            arr[f"o{o}_grid"] = np.array(d["grid"], float)
-            arr[f"o{o}_flux"] = d["flux"]
-            arr[f"o{o}_sigma"] = d["sigma"]
-            arr[f"o{o}_prior"] = d["prior"]
-            arr[f"o{o}_zero_point"] = np.array([d["zero_point"], d["zero_point_sigma"]])
+            if "grid" in d:  # learned template (a fixed one has only the correction)
+                arr[f"o{o}_grid"] = np.array(d["grid"], float)
+                arr[f"o{o}_flux"] = d["flux"]
+                arr[f"o{o}_sigma"] = d["sigma"]
+                arr[f"o{o}_prior"] = d["prior"]
+                arr[f"o{o}_zero_point"] = np.array([d["zero_point"], d["zero_point_sigma"]])
             for k, v in d["observatory"].items():
                 arr[f"o{o}_obs_{k}"] = v
             for k, v in d.get("observatory_grid", {}).items():
@@ -1851,6 +2116,50 @@ def _write_outputs(cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_b
             indent=1,
             default=str,
         )
+
+
+def era_label(ins: Instrument, cfg: DopplerRunConfig, date, channel) -> str:
+    """Era of a (date, channel) for the combination: the instrument-wide era
+    name and the number of per-channel breaks (the instrument's plus the run
+    configuration's ``extra_channel_breaks``) on or before the date."""
+    e = ins.era_of(date)
+    nb = ins.channel_epoch(channel, date)
+    for b in cfg.extra_channel_breaks:
+        d = datetime.date.fromisoformat(str(b["date"]))
+        if d <= date and (not b.get("channels") or channel in b["channels"]):
+            nb += 1
+    return f"{e.name if e is not None else '-'}/b{nb}"
+
+
+def _write_era_steps(cfg, ins, out, fr, vel, tnames, gated):
+    """``era_steps.tsv``: the star-differential era-step table
+    (:func:`specfast.combine.era_steps`) of the (exposure, channel)
+    velocities per channel and era, nights averaged; gated channels left
+    out. Flagged pairs are also reported in ``progress.log``."""
+    from specfast.combine import era_steps, format_era_steps
+
+    lon = ins.site.longitude_deg or 0.0
+    keys = [k for k in sorted(vel) if k not in gated and k[0] in fr]
+    if not keys:
+        return
+    f = [fr[k[0]] for k in keys]
+    srows, prows = era_steps(
+        star=[tnames[x.target] for x in f],
+        era=[era_label(ins, cfg, x.date, k[1]) for x, k in zip(f, keys, strict=True)],
+        rv=[vel[k][0] for k in keys],
+        sigma=[vel[k][1] for k in keys],
+        group=[k[1] for k in keys],
+        # noon-to-noon local nights
+        night=np.floor(np.array([x.mjd_mid for x in f]) + lon / 360.0 - 0.5).astype(int),
+    )
+    (out / "era_steps.tsv").write_text(format_era_steps(srows, prows))
+    for r in prows:
+        if r["flag"]:
+            _progress(
+                out,
+                f"era step: {r['group']} {r['era']} vs {r['ref_era']}: {r['star_a']} - "
+                f"{r['star_b']} = {r['diff']:+.2f} +- {r['err']:.2f} m/s ({r['z']:+.1f} sigma)",
+            )
 
 
 SHAPE_ORDER = ("lsf_width", "lsf_h3", "star_broad", "star_skew", "star_depth")

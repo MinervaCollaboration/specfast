@@ -1,0 +1,6 @@
+rho(X, SN) +0.702; rho(SN, lambda) +0.758; rho(SN, W) +0.622
+partial rho(X, SN | lambda) +0.379; partial rho(X, lambda | SN) +0.340
+partial rho(X, SN | W) +0.512; partial rho(X, W | SN) +0.338
+S/N tercile    84-  236: mean X +0.083 (n 36)
+S/N tercile   236-  364: mean X +0.169 (n 37)
+S/N tercile   364-  573: mean X +0.529 (n 36)
