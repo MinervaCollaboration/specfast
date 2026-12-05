@@ -6225,7 +6225,9 @@ session's implementation in `studies/chromatic1/`.
   - neidsun C2's post hoc gain came from a different model: velocity
     evaluated at a fitted pivot wavelength.
   - Testing that needs the pivot calibrated independently of the scored
-    star. Neither the lock nor its review caught this.
+    star.
+  - This was a core design error at lock time (core's own wording),
+    which the NEID review also missed.
 - Reported: r(nightly k, nightly RV) = +0.23 on sigma Dra, the same sign
   as tau Ceti (+0.55 with the ln lambda abscissa).
 - Memory: whole-order NEID at 6 workers was killed at 24 GB with 150
