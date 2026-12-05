@@ -1,0 +1,64 @@
+Ad3: good 0.802; vseg_flag fractions -1: 0.000, 0: 0.802, 1: 0.198, 2: 0.000; |vseg - v|/sd good 50/99/max 0.87 / 5.23 / 27.03
+   flagged fraction by order: m150 0.33, m147 0.33, m144 0.33, m141 0.22, m138 0.22, m135 0.22, m132 0.22, m129 0.22, m126 0.22, m123 0.22, m120 0.22, m117 0.22, m114 0.22, m111 0.11, m108 0.11, m102 0.11, m99 0.00, m96 0.00
+Bd3: good 0.802; vseg_flag fractions -1: 0.000, 0: 0.802, 1: 0.198, 2: 0.000; |vseg - v|/sd good 50/99/max 0.84 / 4.42 / 12.70
+   flagged fraction by order: m150 0.33, m147 0.33, m144 0.33, m141 0.22, m138 0.22, m135 0.22, m132 0.22, m129 0.22, m126 0.22, m123 0.22, m120 0.22, m117 0.22, m114 0.22, m111 0.11, m108 0.11, m102 0.11, m99 0.00, m96 0.00
+Ac3: good 0.802; vseg_flag fractions -1: 0.000, 0: 0.802, 1: 0.198, 2: 0.000; |vseg - v|/sd good 50/99/max 0.87 / 5.21 / 26.96
+   flagged fraction by order: m150 0.33, m147 0.33, m144 0.33, m141 0.22, m138 0.22, m135 0.22, m132 0.22, m129 0.22, m126 0.22, m123 0.22, m120 0.22, m117 0.22, m114 0.22, m111 0.11, m108 0.11, m102 0.11, m99 0.00, m96 0.00
+Bc3: good 0.802; vseg_flag fractions -1: 0.000, 0: 0.802, 1: 0.198, 2: 0.000; |vseg - v|/sd good 50/99/max 0.84 / 4.41 / 12.60
+   flagged fraction by order: m150 0.33, m147 0.33, m144 0.33, m141 0.22, m138 0.22, m135 0.22, m132 0.22, m129 0.22, m126 0.22, m123 0.22, m120 0.22, m117 0.22, m114 0.22, m111 0.11, m108 0.11, m102 0.11, m99 0.00, m96 0.00
+PRIMARY Bc3 - Ac3, 23 nights: 23 nights; excess A 0.958 -> B 0.967 m/s; B - A +0.009 [-0.101, +0.102]; within-night rms A 0.581 B 0.581 (formal 0.357)
+  -> no measurable change at exposure level
+  Ac3/Bc3 all 25 nights (no verdict): 25 nights; excess A 0.974 -> B 0.995 m/s; B - A +0.021 [-0.090, +0.131]; within-night rms A 0.575 B 0.575 (formal 0.358)
+  Ac3/Bc3 20240902 era only (no verdict): 11 nights; excess A 0.863 -> B 0.873 m/s; B - A +0.010 [-0.284, +0.237]; within-night rms A 0.565 B 0.565 (formal 0.357)
+SECONDARY Bd3 - Ad3, 23 nights: 23 nights; excess A 1.020 -> B 1.031 m/s; B - A +0.011 [-0.095, +0.103]; within-night rms A 0.586 B 0.586 (formal 0.356)
+  -> no measurable change at exposure level
+  Ad3/Bd3 all 25 nights (no verdict): 25 nights; excess A 1.041 -> B 1.065 m/s; B - A +0.024 [-0.083, +0.131]; within-night rms A 0.581 B 0.580 (formal 0.358)
+  Ad3/Bd3 20240902 era only (no verdict): 11 nights; excess A 0.913 -> B 0.928 m/s; B - A +0.016 [-0.272, +0.249]; within-night rms A 0.567 B 0.567 (formal 0.357)
+REMEDY CHECK Ac3: excess 0.958 m/s (round 1 run A 1.017 (segment) / 0.583 (order); round 2 A2 0.527 (sub-block)) -> the segment-continuum projection does not remove the projection scatter (> 0.7)
+REMEDY CHECK Ad3: excess 1.020 m/s (round 1 run A 1.017 (segment) / 0.583 (order); round 2 A2 0.527 (sub-block)) -> the fixed default projection does not remove the projection scatter (> 0.7)
+
+engine exposures.fits (no verdicts; per-season offsets only), 23 nights:
+  Ad3: excess 0.586; within-night rms 0.473 (formal 0.315)
+  Bd3: excess 0.554; within-night rms 0.473 (formal 0.315)
+  Ac3: excess 0.586; within-night rms 0.473 (formal 0.315)
+  Bc3: excess 0.554; within-night rms 0.473 (formal 0.315)
+
+per order: X within-night / night-to-night (sigma^2), A -> B
+ Ac3 -> Bc3
+  m150: -0.04 / +0.096 -> -0.04 / +0.085
+  m147: -0.08 / +0.090 -> -0.08 / +0.082
+  m144: -0.04 / +0.408 -> -0.04 / +0.406
+  m141: -0.01 / +0.088 -> -0.01 / +0.075
+  m138: +0.08 / +0.103 -> +0.08 / +0.094
+  m135: +0.01 / +0.088 -> +0.01 / +0.090
+  m132 green: +0.09 / +1.295 -> +0.09 / +0.100
+  m129 green: +0.06 / +0.574 -> +0.06 / +0.106
+  m126 green: +0.02 / +2.907 -> +0.01 / +0.067
+  m123 green: -0.10 / +7.388 -> -0.10 / +0.172
+  m120 green: +0.15 / +5.466 -> +0.15 / +2.879
+  m117 green: -0.02 / +1.120 -> -0.02 / +0.140
+  m114: -0.01 / +0.119 -> -0.01 / +0.110
+  m111: -0.02 / +0.213 -> -0.01 / +0.058
+  m108: +0.05 / +0.247 -> +0.05 / +0.138
+  m102: +0.01 / +0.650 -> +0.01 / +0.613
+  m99: +0.02 / +0.226 -> +0.02 / +0.164
+  m96: -0.03 / +0.654 -> -0.02 / +0.609
+ Ad3 -> Bd3
+  m150: -0.05 / +0.094 -> -0.05 / +0.084
+  m147: -0.08 / +0.098 -> -0.08 / +0.091
+  m144: -0.03 / +0.421 -> -0.03 / +0.419
+  m141: -0.01 / +0.097 -> -0.01 / +0.084
+  m138: +0.08 / +0.107 -> +0.08 / +0.099
+  m135: +0.01 / +0.098 -> +0.01 / +0.101
+  m132 green: +0.10 / +1.307 -> +0.09 / +0.105
+  m129 green: +0.06 / +0.579 -> +0.06 / +0.109
+  m126 green: +0.01 / +2.910 -> +0.01 / +0.076
+  m123 green: -0.10 / +7.395 -> -0.10 / +0.191
+  m120 green: +0.15 / +5.468 -> +0.15 / +2.887
+  m117 green: -0.02 / +1.117 -> -0.03 / +0.144
+  m114: -0.00 / +0.112 -> -0.00 / +0.103
+  m111: -0.01 / +0.228 -> -0.01 / +0.075
+  m108: +0.06 / +0.267 -> +0.06 / +0.154
+  m102: +0.03 / +0.710 -> +0.03 / +0.670
+  m99: +0.03 / +0.251 -> +0.03 / +0.186
+  m96: -0.02 / +0.706 -> -0.02 / +0.659

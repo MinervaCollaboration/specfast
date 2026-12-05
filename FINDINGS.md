@@ -6461,3 +6461,97 @@ benefit at exposure level is not yet established through the engine.
 Before any claim, the vseg scatter and the whole-order continuum need
 resolving. Code: `studies/neidera/` (README, v1.py, v1_frames.py,
 score_v2.py, posthoc_v2.py and their outputs).
+
+## 2026-12-04: NEID tau Ceti round 2: sub-order blocks remove the projection scatter; the era map still shows no measurable change (PR #20; branch neidera2)
+
+Pre-registered in `studies/neidera2/README.md`. Same 122 frames, 18 orders
+and settings as round 1. A2/B2 use `model.blocks: {split: 9}`, warm-started
+from round 1. Ac/Bc use `outputs: {segments: 9, segment_continuum: 2}`.
+Night-to-night excess, 23 nights, paired bootstrap over nights.
+
+- Primary: era map (B2) vs delivered L1 (A2), sub-block velocities:
+  0.527 -> 0.501 m/s, -0.026 [-0.133, +0.067]. **No measurable change at
+  exposure level**, as in round 1.
+- Remedy check: A2 0.527 m/s <= 0.70. **Splitting each order into 9
+  sub-blocks removes the ~0.4 m/s that whole-order segment projection
+  added.** Round 1 gave 1.017 at segment level and 0.583 at order level.
+  - Within-night rms falls from 0.587 to 0.466 m/s.
+  - The green orders' night-to-night X falls from 0.65-8.5 to below 0.15,
+    except m120 (1.5).
+  - A weak diagnostic run beforehand (lag-1 segment correlation 0.03)
+    predicted no help; it was wrong.
+- Secondary (projection continuum, Ac/Bc): **uninterpretable.** m117's
+  projected segment velocities with `segment_continuum: 2` reach 1.8e6 m/s
+  with sigma ~3 m/s, while its block velocity is sane. Reported to core.
+  - Post hoc, without m117: Ac 0.996 -> Bc 1.027. The projection
+    continuum alone leaves segment-level scatter at round 1's ~1.0 m/s.
+- Peak memory was not measured: the logger missed the worker processes.
+
+Design consequence: for NEID, use sub-order blocks rather than projected
+segments for anything finer than an order. Code: `studies/neidera2/`
+(README, ndiag.py, score_r2.py, posthoc_r2.py and their outputs).
+
+## 2026-12-04: NEID wavelength calibration through specfast-doppler: where it stands (tau Ceti, rounds 1-2)
+
+A summary of the two entries above. No new statistics.
+- **Era map** (`wavelength.base: era_map`, DRIFTREF eras, uniform drift)
+  works as built. On the 23 nights of the 20201216 + 20240902 eras it
+  shows no measurable change in night-to-night excess against the
+  delivered L1 wavelengths, either at segment level (round 1, +0.013
+  [-0.092, +0.104] m/s) or at sub-block level (round 2, -0.026 [-0.133,
+  +0.067]). The prototype's -0.109 m/s improvement is not reproduced
+  through the engine.
+- **Sub-order blocks** (`model.blocks: {split: 9}`) are the right
+  resolution for NEID.
+  - Night-to-night excess: 0.53 m/s, against 1.02 for projected segments
+    and 0.58 for whole orders.
+  - Within-night rms: 0.466 m/s against 0.315 formal.
+- **Remaining structure:** order m120 still dominates the per-order
+  night-to-night excess (X 1.5 sigma^2 with the era map). Its remainder
+  stays NEID-side, with no tuning on it.
+- **Projected segment continuum** (`outputs.segment_continuum`) is
+  unscored until core fixes its conditioning on masked or partial
+  segments. Any further arm is a new pre-registration.
+
+## 2026-12-04: NEID tau Ceti round 3: the fixed segment projection still adds ~0.4 m/s; sub-order blocks remain the remedy (segcont ac13b1a; branch neidera2, studies/neidera3)
+
+Pre-registered. Round 2's arm (ii) and round 1's default projection were
+re-run on the core conditioning fix:
+- **The m117 defect is gone:** the largest |vseg - v|/sd falls from
+  4.4e5 to 27. No segments are flagged degenerate; 19.8% are flagged
+  "too few pixels" (blaze-masked edges).
+- **Era map:** segment-continuum projection +0.009 [-0.101, +0.102] m/s;
+  default projection +0.011 [-0.095, +0.103]. Both show no measurable
+  change.
+- **Projection scatter** (23 nights, delivered-L1 run): segment
+  continuum 0.958 m/s, default 1.020. Neither reaches 0.70, and the
+  default reproduces round 1's 1.017.
+  - The extra ~0.4 m/s over order level (0.583) was not caused by the
+    conditioning flaw, and per-segment continuum terms in the projection
+    do not remove it.
+  - Sub-order blocks do: 0.527 (round 2).
+- **Memory:** whole-order 6-worker NEID runs peak at 20-22 GB summed
+  tree RSS (an overcount: shared pages are counted per worker).
+
+Design consequence: for NEID, segment velocities should come from
+sub-order blocks, not from projecting whole-order fits.
+`studies/neidera3/`.
+
+## 2026-12-04: NEID era map on tau Ceti: question closed (rounds 1-3)
+
+Answered for tau Ceti: **the era map gives no measurable night-to-night
+gain**. Three pre-registered rounds, 23 nights each:
+- whole-order segment projection: +0.013 [-0.092, +0.104] m/s;
+- sub-order blocks: -0.026 [-0.133, +0.067];
+- fixed projection: +0.009 [-0.101, +0.102] and +0.011 [-0.095, +0.103].
+
+Secondary, without verdicts:
+- The era map removes the green-order night-to-night jumps (X from
+  0.6-7.4 to 0.07-0.19 sigma^2), except m120.
+- The stack (era map + split 9) gives a within-night rms of 0.466 m/s
+  against 0.315 formal.
+
+No further arms on this question. NEID setting: `model.blocks: {split: 9}`
+for anything finer than an order; `segment_continuum` does not remove the
+projection scatter on NEID. Open: whether the null holds for other NEID
+standards, and order m120.
