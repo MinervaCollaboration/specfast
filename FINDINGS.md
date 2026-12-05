@@ -6207,3 +6207,26 @@ Design consequences:
   DRP headers don't apply one.
 - A chromatic-slope nuisance term per exposure is worth a pre-registered
   test on held-out NEID data before any adoption.
+
+## 2026-12-05: chromatic1 (NEID arm): the per-exposure chromatic slope as locked cannot change the RV; do not adopt (held-out sigma Dra)
+
+Pre-registered by core (PREREG sha256 5aae12f3...), with the NEID
+session's implementation in `studies/chromatic1/`.
+- **Step 0:** neidsun C2's r = -0.52 against the exact pipeline on noise:
+  z = -2.11. That only just clears the stop rule, so C2 is a ~2-sigma
+  effect, and its bootstrap CI was overconfident.
+- **Held-out star:** HD 185144 (sigma Dra), chosen RV-blind by the
+  locked rule: 150 frames, 34 nights, 2025.
+- **Primary:** rms of nightly means 0.722 m/s with and without k,
+  difference +0.000. **Do not adopt.**
+- **The null is structural.** With lambda_ref at each exposure's
+  inverse-variance centroid, the slope regressor is orthogonal to the
+  exposure velocity, so k cannot move v (< 0.001 m/s here).
+  - neidsun C2's post hoc gain came from a different model: velocity
+    evaluated at a fitted pivot wavelength.
+  - Testing that needs the pivot calibrated independently of the scored
+    star. Neither the lock nor its review caught this.
+- Reported: r(nightly k, nightly RV) = +0.23 on sigma Dra, the same sign
+  as tau Ceti (+0.55 with the ln lambda abscissa).
+- Memory: whole-order NEID at 6 workers was killed at 24 GB with 150
+  frames; 3 workers peaked at 13.7 GB.

@@ -50,3 +50,48 @@ The most recent 150 qualifying frames span 34 nights, 2025-04-29 to
      (activity). The chromatic injection speaks to that, and stays
      report-only as locked.
    - The full-data sinusoid fit is reported with its noise stated.
+
+## Runs (2026-12-05)
+
+- Frames converted blaze-divided; tell_min below 0.99 on 1.3% of the grid.
+- Star astrometry from the queue headers.
+- Stage 1 at 6 workers was killed by the watchdog after 4 min: tree RSS
+  24 GB, MemAvailable < 3 GB. That run is kept as `S1_killed_6w`.
+- Rerun at 3 workers, a resource setting within the PREREG's <= 6:
+  - S1: 1,155 s, peak 13.7 GB;
+  - S2: split 9, warm-started, 947 s, converged in 2 sweeps, peak 13.5
+    GB.
+
+## Results (`score.py`, `score_out.txt`)
+
+- 150 exposures on 34 nights, all in the 20240902 era; 19,423 good
+  sub-blocks.
+- **Injection gate passes** (exactly 1.0000 both ways). As stated before
+  the data, this is an implementation check only.
+  - Full-data sinusoid fit at 7.3 d: K = 0.891 both ways. The noise
+    there is ~0.2 m/s.
+  - Chromatic injection: k recovered with slope 1.000; v shift 0.0007
+    m/s.
+- **Primary: rms of nightly means 0.722 -> 0.722 m/s, difference +0.000
+  [-0.000, +0.000]. Do not adopt.**
+- Secondary, no verdicts:
+  - ML excess 0.692 both ways;
+  - within-night rms 0.361 both ways (formal 0.244);
+  - r(k, airmass) +0.018, r(k, BERV) +0.050;
+  - HA is not in the headers, so not computed;
+  - r(nightly k, nightly RV) +0.228 (tau Ceti's C2 under the ln lambda
+    abscissa was +0.548, same sign).
+
+**The null is structural, and the design could not have shown a gain.**
+- With lambda_ref at each exposure's inverse-variance centroid, the slope
+  regressor has zero weighted mean within every exposure. So v_e is the
+  same weighted mean with or without k, and k can only move v_e through
+  the offsets (here by < 0.001 m/s).
+- The zero-covariance property that Step 0(a) sought makes the per-
+  exposure k orthogonal to the RV. It removes nothing.
+- The post hoc gain in neidsun C2 came from regressing the nightly RV on
+  k. That amounts to evaluating the velocity at a different, fitted pivot
+  wavelength, which is a different model.
+- A test of that model needs the pivot fixed from data independent of the
+  scored star: a prior or a calibration, the option core first named.
+  This was not noticed when the PREREG was locked; both reviews missed it.
