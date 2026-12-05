@@ -172,3 +172,28 @@ The amendment:
 - **Part P:** the registered result stands: P1 fails, so P2 gets no
   verdict. The rerun with the amendment is **post hoc**, and its rules
   are read as descriptions, not verdicts.
+
+## Amendment 2 (2026-12-05, after Part T first ran): coding error in the model's sign
+
+`de.py` built unit vectors in (North, East, Up), from astropy's alt/az
+angles. That frame is left-handed, so every cross product, and with it
+the sense of solar rotation, was reversed: RV_DE came out with exactly
+the wrong sign. Part T's first run (`partT_out_signbug.txt`) found beta =
+-1.07 [-1.26, -0.88]: the right magnitude with the wrong sign.
+
+The error was found because of that result. It is fixed on physical
+grounds that do not depend on the data:
+- The celestial east limb of the Sun approaches us (spots cross the disk
+  east to west).
+- In the morning, the lower and more extinguished limb is roughly the
+  east limb.
+- So differential extinction redshifts in the morning and decreases
+  through the day.
+
+`de.py` now uses (North, West, Up), and a self-test confirms an
+east-limb line-of-sight velocity of -1.9 km/s, with RV_DE +0.42 / 0.00 /
+-0.73 m/s in the morning / at noon / in the afternoon. The physics,
+parameters and rules are unchanged. The fix flips RV_DE's sign exactly,
+so beta flips and q is unchanged. Part T is rerun (`partT_out.txt`).
+Readers should weigh it knowing the sign was corrected after seeing the
+first result.

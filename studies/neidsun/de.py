@@ -38,7 +38,9 @@ def airmass(cosz):
 
 
 def _unit(alt, az):
-    return np.stack([np.cos(alt) * np.cos(az), np.cos(alt) * np.sin(az), np.sin(alt)], -1)
+    """Right-handed (North, West, Up) unit vectors. (North, East, Up) would be left-handed and
+    reverse every cross product, i.e. the sense of solar rotation (neidsun amendment 2)."""
+    return np.stack([np.cos(alt) * np.cos(az), -np.cos(alt) * np.sin(az), np.sin(alt)], -1)
 
 
 def geometry(t):

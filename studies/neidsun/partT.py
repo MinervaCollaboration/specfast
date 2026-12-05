@@ -48,11 +48,16 @@ def beta_fit(sm, sd, rng, label, verdict):
 
 def main(soldir, sfres, outp):
     S_all = C.solar(sorted(glob.glob(f"{soldir}/solar_l2_20[0-9][0-9].csv")))
-    t = Time(S_all["jd"], format="jd", scale="utc")
-    rv, alt = de.rv_de(t, [0.55])
-    S_all["de"] = rv[:, 0]
-    S_all["alt"] = alt
-    np.savez(outp, **S_all)
+    try:
+        z = np.load(outp)
+        assert np.array_equal(z["jd"], S_all["jd"])
+        S_all["de"], S_all["alt"] = z["de"], z["alt"]
+    except (OSError, AssertionError, KeyError):
+        t = Time(S_all["jd"], format="jd", scale="utc")
+        rv, alt = de.rv_de(t, [0.55])
+        S_all["de"] = rv[:, 0]
+        S_all["alt"] = alt
+        np.savez(outp, jd=S_all["jd"], de=S_all["de"], alt=S_all["alt"])
     S = Q.good_days(S_all)
     rng = np.random.default_rng(0)
     du, sm = day_slopes(S["jd"], S["v"], S["day"])
