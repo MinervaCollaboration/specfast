@@ -4,7 +4,7 @@ usage: python prep.py L2_DIR FRAMES.txt WORK_DIR
 Writes WORK_DIR/proc/*.proc.fits (blaze-divided, as neidera), WORK_DIR/aux/{tell_min,lsf_sigma,
 template_iag}.npz (as neidera aux.py, telluric minimum over these frames' NEID TELLURIC model) and
 WORK_DIR/{S1,S2}.yaml: stage 1 whole-order (round-1 run B config), stage 2 split 9 warm-started from
-stage 1, segments 1 (round-2 B2 config).
+stage 1, segments 1 (round-2 B2 config). The IAG atlas path comes from NEID_IAG_ATLAS.
 """
 import os
 import sys
@@ -22,7 +22,7 @@ from specfast.converters.neid_proc import write_neid_proc  # noqa: E402
 
 C_KMS = 299792.458
 ORDERS_M = (150, 147, 144, 141, 138, 135, 132, 129, 126, 123, 120, 117, 114, 111, 108, 102, 99, 96)
-IAG = "/pool/radish1/neid/aux/iag_atlas.npz"
+IAG = os.environ.get("NEID_IAG_ATLAS", "")  # IAG atlas npz (lam_vac, flux)
 
 
 def star_from_header(h):

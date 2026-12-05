@@ -15,8 +15,7 @@ from astropy.time import Time
 import common as C
 import de
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "neidera2",
-                                "studies", "neidera"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "neidera"))
 import score_v2 as S  # noqa: E402
 
 TAU_RA, TAU_DEC = 26.0093, -15.9338

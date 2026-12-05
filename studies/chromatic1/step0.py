@@ -18,7 +18,7 @@ import numpy as np  # noqa: E402
 from astropy.table import Table  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "neidera2", "studies", "neidera"))
+sys.path.insert(0, os.path.join(HERE, "..", "neidera"))
 import score_v2 as S  # noqa: E402
 
 
