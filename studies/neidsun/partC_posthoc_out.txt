@@ -1,0 +1,4 @@
+POST HOC, 23 nights (season means removed from all three):
+  r(nightly k, BERV) +0.149 [-0.396, +0.709]; r(nightly RV, BERV) -0.058 [-0.428, +0.346]; BERV rms within season 11.8 km/s
+  r(nightly k, BERV) raw BERV (no season removal) +0.135 [-0.419, +0.715]
+  nightly RV = +0.044 + -0.1108 k; night-to-night excess 0.527 -> 0.433 m/s after removing the k term (post hoc; one fitted term, 23 nights)

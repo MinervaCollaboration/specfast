@@ -173,6 +173,8 @@ def tau_c2(a2dir, erasp, expo):
         rw = np.corrcoef(demean(kk, nights), demean(z, nights))[0, 1]
         print(f"   r(k, {nm_}) all exposures {rr:+.3f}; within night {rw:+.3f}")
     print(f"   airmass range {X.min():.2f}-{X.max():.2f}; k rms {np.std(kk):.2f}, within-night {np.std(demean(kk, nights)):.2f}")
+    zb = np.array([t["z_bary_prov"][t["file"] == f][0] for f in files]) * 299792.458
+    return dict(un=un, nk=nk, nm=nm, ne=ne_, nights=nights, zb=zb, kk=kk, ks=ks, seas=seas)
 
 
 def main(sfres, a2dir, erasp, expo):

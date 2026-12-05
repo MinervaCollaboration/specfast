@@ -197,3 +197,91 @@ parameters and rules are unchanged. The fix flips RV_DE's sign exactly,
 so beta flips and q is unchanged. Part T is rerun (`partT_out.txt`).
 Readers should weigh it knowing the sign was corrected after seeing the
 first result.
+
+## Results (2026-12-05)
+
+Outputs: `partP_out.txt`, `partP_posthoc_out.txt`, `partT_out.txt` (and
+`partT_out_signbug.txt`), `partC_out.txt`, `partC_posthoc_out.txt`.
+
+### Part P: p-modes
+
+- **As registered: P1 fails, so P2 has no verdict.** Without a quality
+  cut, the solar DRP set's ACF(2) is -0.100 [-0.112, -0.089]. Cloudy
+  days dominate it (high-passed rms 3.3 m/s). The tau Ceti DRP gamma of
+  +0.57 is driven by a few bad nights.
+- **Post hoc, with amendment 1's cuts:**
+  - **Sun:** a textbook 5-min pattern. ACF at 83, 166, 249 and 332 s is
+    -0.02, -0.63, +0.18, +0.45 (model -0.03, -0.73, ..., +0.27), and
+    ACF(4) - ACF(2) is +1.08 [+1.06, +1.10]. 623 days.
+  - **tau Ceti DRP:** gamma -0.203 against a null of -0.141 (95% [-0.209,
+    -0.074]), P = 0.037. That is just inside the null band. If it is
+    p-modes, they are ~0.1 m/s rms of the 0.37 m/s within-night scatter.
+  - **specfast A2 tau Ceti** (reported without verdict): gamma -0.390
+    against a null of -0.195, P = 0.013.
+  - Both lean in the p-mode direction, and the effect is small. The
+    p-modes are not the whole ~0.4 m/s within-night signal.
+- On the six curated days, specfast and the DRP show the same p-mode
+  autocorrelation (ACF(2) -0.58 to -0.69).
+
+### Part T: the daily solar trend
+
+| selection | days | beta [95% CI] | q | verdict |
+|---|---|---|---|---|
+| **amendment 1 (primary)** | 623 | **+1.07 [+0.88, +1.26]** | 0.915 | **partly explained** |
+| as registered (no cut) | 1,348 | +1.74 [+1.36, +2.24] | 0.969 | (no verdict) |
+
+- Differential extinction is in the DRP's solar RVs at the modelled
+  amplitude: beta ~ 1 in every year (0.65-1.52), intercept ~ 0. The DRP
+  does not remove it.
+  - It accounts for the mean daily slope (~ -0.08 m/s/h).
+  - It also accounts for the shape within a day: per exposure, beta is
+    +1.006.
+- **But it is a small part of each day's trend.**
+  - Measured day slopes scatter by 0.20 m/s/h (+-0.6 m/s at the ends of
+    a 6-h day), against 0.075 for the model. The residual 0.18 m/s/h is
+    not correlated with season or with exposures per day.
+  - Its origin is open: supergranulation or the evolution of active
+    regions on hour timescales, or something instrumental. This study
+    cannot tell them apart.
+- **Consequence:** a per-day straight line removes the differential
+  extinction plus this unexplained 0.18 m/s/h component. Neither is
+  planetary on the Sun. The line also has no physical model, and on a
+  star it would absorb any signal with a period of days. It was used only
+  in neidfloor, to isolate within-day noise, and is used in no RV
+  statistic.
+
+### Part C: RV vs colour
+
+- **C1, Sun, six days: chromatic, not as modelled.** beta_k = -1.22
+  [-2.00, -0.26].
+  - The blue-minus-red slope k rises through the day on 5 of 6 days
+    (+0.3 to +1.0 per hour, in units of 550/lambda - 1). The model
+    predicts -0.33 per hour, so the measured slope has the opposite sign
+    and is 2-3x larger.
+  - Something chromatic changes over the day, and it is not differential
+    extinction.
+  - The p-mode-free specfast - DRP difference does follow DE(550) as
+    predicted (regression +0.70). specfast's bluer order set sees more
+    differential extinction.
+- **C2, tau Ceti: colour tracks the night-to-night RV.** r(nightly k,
+  nightly RV) = -0.52 [-0.79, -0.16], 23 nights.
+  - With WLS, an exposure's mean velocity is uncorrelated with its slope
+    under noise alone, so this is not a fitting artefact.
+  - Post hoc:
+    - nightly k against BERV: +0.15 [-0.40, +0.71], inconclusive;
+    - removing a fitted k term would lower the night-to-night excess
+      from 0.527 to 0.433 m/s (one term fitted after looking, so an upper
+      bound, not a method).
+  - Reported without verdicts: within-night r(k, hour angle) +0.20 and
+    r(k, airmass) +0.10 on tau Ceti; on the Sun, +0.20 and +0.13.
+
+### What this says about splitting orders
+
+Sub-order blocks beat whole-order velocities only modestly (0.527 against
+0.583 m/s, not tested). They beat whole-order projection by a lot (0.53
+against ~1.0). C2 shows a chromatic component in tau Ceti's
+night-to-night RV. A colour-dependent error inside an order would make a
+single whole-order velocity, or a projection from one, mis-weight its
+pieces. That fits the split result, but it does not separate unmodelled
+continuum or wavelength structure from unmasked microtellurics. The
+BERV test is the one that could, and here it is inconclusive.

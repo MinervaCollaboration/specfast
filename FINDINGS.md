@@ -6161,3 +6161,49 @@ depends on the error scale each model reports.
 Ledger rows `sf_season_*`, `sf_joint_g0125`, `sf_v5eq_g0125`,
 `sf_joint_x04_1125`, `v5_x04_cti` (study "specfast PR #10 tau Cet
 validation").
+
+## 2026-12-05: NEID Sun and tau Ceti: p-modes, the daily solar trend is partly differential extinction, colour tracks tau Ceti's night-to-night RV (branch neidsun)
+
+Pre-registered in `studies/neidsun/README.md`, with two amendments:
+- Amendment 1, a day/night quality cut, added after Part P showed that
+  weather days dominate the bulk DRP data.
+- Amendment 2, a coding sign error in the differential-extinction model
+  (left-handed frame), found after Part T's first run and fixed on
+  physical grounds.
+
+Data: DRP header RVs of 1,348 solar days and 158 tau Ceti nights; specfast
+fits already made. No new spectral fits.
+
+- **p-modes:**
+  - As registered, the solar control failed for lack of a quality cut,
+    so tau Ceti has no verdict.
+  - Post hoc, on 623 clean days, the Sun shows the 5-min pattern clearly
+    (ACF -0.63 at 166 s, +0.45 at 332 s).
+  - tau Ceti leans the same way: DRP P = 0.037, specfast P = 0.013.
+    Implied p-mode rms ~0.1 m/s, not the whole 0.4 m/s within-night
+    signal.
+- **Daily solar trend:** differential extinction is in the DRP RVs at the
+  modelled amplitude: beta +1.07 [+0.88, +1.26], ~1 in every year. It
+  sets the mean daily slope (~ -0.08 m/s/h).
+  - But each day's slope scatters by 0.18 m/s/h beyond it, which the
+    model doesn't explain (q 0.92). That scatter has no seasonal or
+    exposure-count dependence, and its origin is open.
+  - A per-day line removes both components. It is not a safe
+    detrending: it was used only to isolate within-day noise in
+    neidfloor.
+- **Colour:**
+  - **Sun:** within-day changes in the chromatic slope run opposite to
+    differential extinction and are 2-3x its size: beta_k -1.22 [-2.00,
+    -0.26], "chromatic, not as modelled". Something chromatic changes
+    over the solar day.
+  - **tau Ceti:** nightly chromatic slope against nightly RV, r -0.52
+    [-0.79, -0.16]. A chromatic term is part of the night-to-night
+    scatter.
+  - Post hoc, removing it would lower the excess from 0.53 to 0.43 m/s
+    (upper bound). The BERV test of a telluric origin is inconclusive.
+
+Design consequences:
+- A solar pipeline needs a differential-extinction correction; NEID's
+  DRP headers don't apply one.
+- A chromatic-slope nuisance term per exposure is worth a pre-registered
+  test on held-out NEID data before any adoption.
