@@ -1,0 +1,18 @@
+===== injected: det
+C_same 1.004e-06 (fractional^2; sqrt 1.00e-03), one-sided p(<=0) 0.0000
+f_det 0.995 [0.983, 1.009]  f_star 0.000 [-0.007, 0.007]  f_det - f_star +0.995 [+0.980, +1.012]
+PRIMARY verdict: DETECTOR
+per order: m  C_same  f_det  f_star  (n same, n sep)
+S0 rho(X, C_same per segment) +0.083, p 0.2642; overall X 24.611
+===== injected: star
+C_same 9.952e-07 (fractional^2; sqrt 9.98e-04), one-sided p(<=0) 0.0000
+f_det 0.715 [0.651, 0.784]  f_star 0.981 [0.968, 0.999]  f_det - f_star -0.265 [-0.323, -0.204]
+PRIMARY verdict: MIXED / UNRESOLVED
+per order: m  C_same  f_det  f_star  (n same, n sep)
+S0 rho(X, C_same per segment) -0.122, p 0.8203; overall X 24.611
+===== injected: noise
+C_same 2.352e-09 (fractional^2; sqrt 4.85e-05), one-sided p(<=0) 0.2910
+f_det -0.627 [-6.636, 8.223]  f_star -0.327 [-9.231, 6.438]  f_det - f_star -0.300 [-6.279, +6.448]
+PRIMARY verdict: NEITHER (no reproducible structure)
+per order: m  C_same  f_det  f_star  (n same, n sep)
+S0 rho(X, C_same per segment) +0.265, p 0.0203; overall X 24.611
