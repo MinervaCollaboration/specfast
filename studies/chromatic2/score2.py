@@ -85,7 +85,7 @@ def main(run, proc, label, *flags):
     nc = np.std(BETA * kk)
     print(f"CHECK noise cost: sd(BETA k_e) {nc:.3f} m/s; BETA x median sigma_k {BETA * np.median(ks):.3f}; formal v error "
           f"median {np.median(se):.3f} m/s" + ("  -> noise added exceeds the formal v error: a gain is implausible"
-                                                if BETA * np.median(ks) > np.median(se) else ""))
+                                                if nc > np.median(se) else ""))
     if not gate:
         print("GATE FAILED: no scoring.")
         return

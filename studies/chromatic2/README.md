@@ -39,3 +39,19 @@ HD 127334: the most recent 150 qualifying frames span 51 nights,
 - Expected noise cost: beta x sigma_k ~ 0.11 x 2-3 = 0.2-0.3 m/s per
   exposure. That is comparable to the formal v error (0.24-0.33 m/s), so
   the noise check in the PREREG matters.
+
+## Scorer note (before any HD 127334 engine output)
+
+The noise-cost flag first tested beta x median sigma_k against the formal
+error. The PREREG says sd(beta k_e). Running the sigma Dra secondary
+showed the two differ: 0.227 against 0.394, with formal 0.235. The flag
+was changed to the PREREG's sd(beta k_e). This changes no statistic, only
+the note.
+
+## Secondary: sigma Dra (disclosed contaminated, no verdict; `secondary_sigdra_out.txt`)
+
+- Gate passes; chromatic-injection bias slope -0.1125 (expected -0.1124).
+- Noise cost: sd(beta k) 0.394 m/s against formal 0.235. **The noise
+  added exceeds the formal v error, so a gain is implausible.**
+- rms of nightly means 0.722 -> 0.732, +0.010 [-0.148, +0.173].
+- Within-night rms 0.361 -> 0.419.

@@ -1,0 +1,9 @@
+sigma Dra: 150 exposures, 34 nights, eras {'20240902': 150}; 19423 good sub-blocks; BETA 0.112397
+CHECK achromatic injection (K 1.0, P 7.3 d; differenced): v' recovers K 1.0000; rms(d - truth) 0.0000 m/s -> gate PASSES
+CHECK chromatic injection (k = 2.0 sin(2 pi t/5.1 d)): v' bias slope vs injected k (era-demeaned) -0.1125 (expected -BETA = -0.1124); i.e. bias -0.225 m/s per 2.0 of k
+CHECK noise cost: sd(BETA k_e) 0.394 m/s; BETA x median sigma_k 0.227; formal v error median 0.235 m/s
+SECONDARY (contaminated, no verdict), eras pooled: 34 nights; rms nightly means v 0.722 -> v' 0.732 m/s; v' - v +0.010 [-0.148, +0.173]
+   ML excess v 0.692 -> v' 0.685; within-night rms v 0.361 (formal 0.244) -> v' 0.419 (formal 0.339)
+  r(nightly k, nightly v) +0.222
+  r(k, airmass) +0.018
+  r(k, BERV) +0.050
