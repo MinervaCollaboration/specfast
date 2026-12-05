@@ -8,7 +8,7 @@ import warnings
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from template_synth import build_model, ctx_of, make_blocks, make_scene, true_params
+from template_synth import build_model, ctx_of, make_blocks, make_scene, observe, true_params
 
 from specfast.config import ConfigError, TemplateConfig, parse_config
 from specfast.conventions import C_KMS, C_MPS
@@ -22,6 +22,7 @@ from specfast.doppler import (
 )
 from specfast.doppler.grid import convolve, cubic_interpolate, cubic_weights, pixel_integrate
 from specfast.doppler.template import (
+    BandedNormal,
     TemplateDegeneracyWarning,
     TemplateSolver,
     banded_inverse_diagonal,
@@ -30,6 +31,7 @@ from specfast.doppler.template import (
     convolution_matrix,
     interpolation_matrix,
     pixel_matrix,
+    second_difference,
     separability,
     solve_banded_spd,
 )
@@ -85,6 +87,111 @@ def test_banded_selected_inverse():
     Ai = np.linalg.inv(A)
     assert np.allclose(varc, np.diag(Ai) - (Ai @ g) ** 2 / (g @ Ai @ g), rtol=1e-8)
     assert banded_inverse_diagonal(np.array([[4.0, 2.0]])) == pytest.approx([1 / 16, 1 / 4])
+
+
+def _banded_rows(rng, npix, n, width, step):
+    """Sparse npix x n matrix whose rows have contiguous column windows
+    moving along the grid (the shape of a block's template operator)."""
+    rows, cols, vals = [], [], []
+    for i in range(npix):
+        j0 = min(int(i * step) + rng.integers(0, 3), n - width)
+        rows += [i] * width
+        cols += list(range(j0, j0 + width))
+        vals += list(rng.normal(size=width))
+    return sp.csr_matrix((vals, (rows, cols)), shape=(npix, n))
+
+
+def test_banded_normal_matches_the_sparse_sum():
+    rng = np.random.default_rng(5)
+    n = 400
+    acc = BandedNormal(n, chunk=7)
+    ref = sp.csr_matrix((n, n))
+    for k in range(3):
+        A = _banded_rows(rng, 90, n, 11 + 3 * k, 4.1)
+        w = rng.uniform(0.5, 2.0, 90)
+        w[rng.integers(0, 90, 10)] = 0.0  # masked pixels
+        acc.add(A, w)
+        ref = ref + A.T @ sp.diags(w) @ A
+    acc.add(_banded_rows(rng, 50, n, 5, 7.0), np.zeros(50))  # an excluded block
+    R = sp.identity(n) / 0.5**2 + (second_difference(n).T @ second_difference(n)) / 0.1**2
+    x = rng.normal(size=n)
+    assert np.allclose(acc.matvec(x), ref @ x, rtol=1e-12, atol=1e-12)
+    acc.add_sparse(R)
+    ref = ref + R
+    full = ref.toarray()
+    ab = acc.banded()
+    b = ab.shape[0] - 1
+    dense = np.zeros((n, n))
+    for d in range(b + 1):
+        dense += np.diag(ab[b - d, d:], d) + (np.diag(ab[b - d, d:], -d) if d else 0)
+    assert np.allclose(dense, full, rtol=1e-12, atol=1e-12)
+    rhs = rng.normal(size=n)
+    xa, va = solve_banded_spd(ab, rhs)
+    xs, vs = solve_banded_spd(ref, rhs)
+    assert np.allclose(xa, xs, rtol=1e-10) and np.allclose(va, vs, rtol=1e-10)
+
+
+def _template_problem(npix=400, n_exp=6):
+    sc = make_scene(n_orders=1, npix=npix, n_exp=n_exp, gas_cell=False, seed=7)
+    data, _ = observe(sc, snr=200, seed=3)
+    model = build_model(sc, sc.orders[0])
+    blocks = make_blocks(sc, data, [model], sc.v, perturb=False)
+    solver = TemplateSolver(blocks, {0: sc.orders[0].truth}, TemplateConfig(mode="infer"))
+    solver.excluded = {id(blocks[1])}
+    return solver
+
+
+def _template_step_sparse_reference(solver):
+    """The template step as it was before the banded accumulation (sparse
+    sums of the per-block normal matrices); returns (flux, sparse N)."""
+    o = solver.orders[0]
+    g = solver.grids[o]
+    N = sp.csr_matrix((g.n, g.n))
+    rhs = np.zeros(g.n)
+    for i, (b, p) in enumerate(zip(solver.blocks, solver.params, strict=True)):
+        m = b.model
+        star = m.factor(solver.star)
+        M = solver._pixel_operator(i)
+        obs = m.fine_spectrum(p, b.ctx, skip=(solver.star,))
+        W = interpolation_matrix(g, star.rest_lnlam(p[solver.star], m.grid.lnlam, b.ctx))
+        A = M @ sp.diags(obs) @ W
+        Aw = A.T @ sp.diags(solver._weights(b))
+        N = N + Aw @ A
+        rhs += Aw @ np.asarray(b.data, dtype=np.float64)
+    D = second_difference(g.n)
+    R = sp.identity(g.n) / solver.prior_sigma**2 + (D.T @ D) / solver.config.smooth_sigma**2
+    ref = solver.flux[o]
+    gvec = N @ np.gradient(ref)
+    x, _ = solve_banded_spd(N + R, rhs + R @ solver.prior[o], constraint=(gvec, gvec @ ref))
+    return x, N
+
+
+def test_template_step_matches_the_sparse_reference():
+    solver = _template_problem()
+    x_ref, _ = _template_step_sparse_reference(solver)
+    solver.template_step()
+    assert np.allclose(solver.flux[0], x_ref, rtol=1e-9, atol=1e-12)
+
+
+def test_template_step_never_materializes_the_sparse_normal_matrix():
+    """Memory regression: the template step's transient peak stays below
+    twice the size of the order's normal matrix in sparse (CSR) form.
+    Summing the blocks' normal matrices as sparse matrices peaked at 5-6
+    times that here (DESIGN, 'Memory'); with the banded accumulator, N only
+    exists in banded storage and the peak is about 1.2 times it."""
+    import tracemalloc
+
+    solver = _template_problem(npix=1500, n_exp=3)
+    _, N = _template_step_sparse_reference(solver)
+    n_bytes = N.data.nbytes + N.indices.nbytes + N.indptr.nbytes
+    del N
+    tracemalloc.start()
+    try:
+        solver.template_step()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 2 * n_bytes, (peak / 1e6, n_bytes / 1e6)
 
 
 def test_model_is_linear_in_the_template():
