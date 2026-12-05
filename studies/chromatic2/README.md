@@ -1,0 +1,41 @@
+# chromatic2 (NEID arm): fixed-pivot chromatic correction
+
+The pre-registration is core's PREREG.md, locked 2026-12-05 with sha256
+0c02feba8c75da9292114f9d5bf247d45588e9ff041b2de7141494f152a38581.
+
+Corrected RV: v' = v_e - beta k_e, with k, v, offsets and gauge exactly as
+`../chromatic1/score.py`. beta is fixed once on the burned tau Ceti B2
+set.
+
+## Pre-beta clarifications (agreed with core before beta was computed)
+
+1. **beta:**
+   - OLS with intercept and equal night weights, of the nightly-mean v on
+     the nightly-mean k, over the 23 nights of the 20201216 + 20240902
+     eras (as C2).
+   - Nightly v: the without-k fit, then night_stats nm (exposure weights
+     1/se^2, season means removed).
+   - Nightly k: the 1/sigma_k^2-weighted mean, with season means
+     removed.
+   - Night bootstrap CI: 2,000 draws, seed 0.
+   - Caveat: noise in the nightly k biases an OLS beta towards 0, so
+     beta is conservative. It is not corrected.
+2. **Errors:** se' = sqrt(se^2 + beta^2 sigma_k^2) for v' (cov(v, k) = 0
+   at the centroid); se for v.
+3. **Eras:** pooled for the primary, and reported separately if there is
+   more than one.
+
+## Held-out star (RV-blind, locked rule; next after HD 185144)
+
+HD 127334: the most recent 150 qualifying frames span 51 nights,
+2024-02-11 to 2026-01-15, all in mode hr, with exposure times 408-1501 s.
+
+## beta (fixed; `beta.py`, `beta_out.txt`; computed before any HD 127334 data was downloaded)
+
+**beta = +0.112397** (ln lambda units), 95% night-bootstrap CI
+[+0.061, +0.198], 23 tau Ceti nights.
+- Equivalently, the pivot sits at lambda_ref x exp(-0.112), about 11%
+  bluer than each exposure's centroid.
+- Expected noise cost: beta x sigma_k ~ 0.11 x 2-3 = 0.2-0.3 m/s per
+  exposure. That is comparable to the formal v error (0.24-0.33 m/s), so
+  the noise check in the PREREG matters.
