@@ -89,7 +89,7 @@ The four runs ran one at a time, 6 workers each, all with rc 0, in 6-7
 minutes each. MemAvailable was 25 GB at each launch.
 - **Peak tree RSS: 20.4-22.4 GB**, summed over the whole process tree.
   This overcounts pages the forked workers share, so the true peak is
-  lower, but these runs use most of radish's 30 GB.
+  lower, but these runs use most of the analysis machine's 30 GB.
 - Scoring: `score_r3.py` (committed before the runs, 497984b), output
   `r3_out.txt`.
 
