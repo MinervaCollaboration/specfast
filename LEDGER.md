@@ -25,7 +25,7 @@ Rules:
 | study | FINDINGS section / test-bed branch / specfast PR |
 | commit | code commit that produced it, if known |
 | extraction | `orig`, `x04`, `x04+trv02`, `neid-drp`, ... |
-| chain | `legacy`, `charlie`, `v5`, `v5eq`, `joint`, ... |
+| chain | `legacy`, `testbed`, `v5`, `v5eq`, `joint`, ... |
 | config | knobs that differ from the chain's default, `;`-separated |
 | star | target name |
 | period | `2016`, `2017-19`, `2018+`, `all`, ... |
@@ -50,11 +50,11 @@ baseline). Measure the combination before assuming the gains add.
   + the 100 e- count floor (`v5_x04_cti_floor100`).
 - Timing from 2018 only + the exposure-meter record for 2016-17, the
   afexp recommendation (afexp scored the meter only on 2018-19).
-- Static per-(tel, era) h3 (`charlie_orig_feedF2i`, L0 level) + the v5
+- Static per-(tel, era) h3 (`testbed_orig_feedF2i`, L0 level) + the v5
   chain. Per-era B-star maps (Be0) were combined with v5 + CTI
   (`v5_x04_cti_be0`) and made tau Cet worse.
 - NIST atlas + learned observer-frame correction
-  (`charlie_orig_nist_obscorr`) + the v5 chain.
+  (`testbed_orig_nist_obscorr`) + the v5 chain.
 - Telluric mask 0.99 / 0.995 (L0 only) + NIST atlas or the v5 chain.
 - The e2esim fixes (inferred template, per-era static table S, per-era
   LSF asymmetry): each simulated alone; no combined simulation or real

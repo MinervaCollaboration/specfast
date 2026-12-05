@@ -1,7 +1,7 @@
 # specfast: architecture (draft 1, 2026-11-23)
 
-Status: the skeleton is being built (2026-11-23). The test bed for experiments is Charlie's code; this repository is the
-replacement. Regression targets come from reproducing Charlie's code:
+Status: the skeleton is being built (2026-11-23). The test bed for experiments is the original pipeline code; this repository is the
+replacement. Regression targets come from reproducing the test bed:
 51 Peg K = 54.0 +/- 1.9 m/s (DSST); HD 122064 2.3 m/s per-exposure RMS
 in the Wilson+19 window (3 telescopes).
 
@@ -32,7 +32,7 @@ aim for everything specfast itself controls.
      masked or modelled downstream;
    - a stellar-spectrum component in EXOZIPPy.
 4. Out of scope: daytime-sky solar analysis (JDE). Any recheck of
-   Charlie's daytime results is a one-off in the test bed, not a
+   the test bed's daytime results is a one-off there, not a
    specfast feature.
 5. Eventually G-CLEF, on Magellan and then GMT (JDE 2026-11-23). KiwiSpec
    is the first instrument, not the only one. We write both the

@@ -1,17 +1,17 @@
 # specfast: findings log
 
-Dated conclusions from the experiments run on Charlie's code (the test
-bed). Each entry: what was tested, the result, what it means for the
+Dated conclusions from the experiments run on the test bed (the original
+pipeline code). Each entry: what was tested, the result, what it means for the
 design, and where the code and data live. DESIGN.md holds the current
 architecture; this file holds the evidence behind it. Newest last.
 
 Paths below are relative to the project's private local workspace
-(`minerva-rv/`): test-bed repo `charlie/` (branches named below, local
+(`minerva-rv/`): test-bed repo (branches named below, local
 only); results `work/results/`.
 
-## 2026-11-20 Reproduction and review of Charlie's code
+## 2026-11-20 Reproduction and review of the test bed
 
-- Reproduced 51 Peg: K = 54.0 +/- 1.9 m/s (DSST), against Charlie's 52.6 +/- 3.6.
+- Reproduced 51 Peg: K = 54.0 +/- 1.9 m/s (DSST), against the test bed's 52.6 +/- 3.6.
 - Review: `minerva-rv/review/review.md`. Verdict: (c),
   inspiration only. JDE: keep the code as the test bed; specfast is the
   replacement.
@@ -361,7 +361,7 @@ Both atlases ship with the legacy pipeline (`minerva_dopcode/templates/`):
 
 - `MINERVA_I2_0.1_nm.npy`:
   - 500-620 nm, resampled to a uniform grid in wavelength;
-  - used by the legacy dopcode and by Charlie's code, where it is assumed
+  - used by the legacy dopcode and by the test bed, where it is assumed
     to be in vacuum.
 - `MINERVA_NIST_scan_201808.npy`:
   - 469-704 nm, still on its native FTS grid, uniform in wavenumber to
@@ -464,7 +464,7 @@ for the two stars; wait for specfast's extraction (see DESIGN "Extraction").
 Originals verified unchanged (sha256 of 1,423 local files; size, mtime and
 inode of 741 archive files). Products and README:
 `minerva-rv/data/reextract_v1/`; RV results:
-`work/results/reextract/`; Charlie branch `reextract` (f35bb48, 8595a84).
+`work/results/reextract/`; test-bed branch `reextract` (f35bb48, 8595a84).
 
 ## 2026-11-22: Iodine atlas and learned observer-frame correction (branch iodine)
 
@@ -528,7 +528,7 @@ Verdict: use the NIST scan as the reference atlas. A learned
 observer-frame correction is safe but buys no RV precision here; fix the
 continuum model first. The line-scale residual points at the LSF shape.
 
-Code: Charlie branch `iodine` (36b7499..a0afc5b, local). Atlases:
+Code: test-bed branch `iodine` (36b7499..a0afc5b, local). Atlases:
 `work/calib_data/I2_NIST201808_vac.fits`, `I2_0.1_dispcorr.fits`. Results:
 `work/results/iodine/`; plots `work/plots/iodine/`.
 
@@ -600,7 +600,7 @@ Verdict: keep a static mask at 0.98-0.99; treat orders 18-20 specially;
 no fitted atlas-power model; keep the spectral water column as a
 diagnostic. Tellurics don't explain the shared 2-3 m/s.
 
-Code: Charlie branch `telluric` (local; `drivers/run_telluric.py` now
+Code: test-bed branch `telluric` (local; `drivers/run_telluric.py` now
 resumable). Results: `work/results/telluric/`; CAMAL photometry:
 `data/camal/`.
 
@@ -683,7 +683,7 @@ per frame against v1.0.0's ~155 s) plus ~42 CPU-h of L0 fits; ~190 GB
 streamed from the archive (~18 h); ~73 GB of products; ~1 day of wall time
 at 8 processes.
 
-Code: Charlie branch `extract2` (ee8441b..4e256fd, local). Data:
+Code: test-bed branch `extract2` (ee8441b..4e256fd, local). Data:
 `minerva-rv/data/extract2/` (README); results:
 `work/results/extract2/` (README has every table). Originals verified by
 sha256.
@@ -706,7 +706,7 @@ sha256.
   6.07 for the original.
 - **A 2018-07 era break** helps nobody consistently; not adopted.
 
-Frozen as tag x2-0.2 (Charlie branch extract2, 0d548b9). The full
+Frozen as tag x2-0.2 (test-bed branch extract2, 0d548b9). The full
 pre-mid-2018 run started 2026-11-22: 10,435 frames over 501 nights, to
 `minerva-rv/data/extract2/full/`, with a manifest and failure
 log.
@@ -745,7 +745,7 @@ log.
 - Coverage note: only pre-2018-07 frames were re-extracted; later data are
   still the original v1.0.0 products.
 - Products: `minerva-rv/data/extract2/full/` (manifest,
-  failures, run log); results `work/results/extract2/`; code Charlie branch
+  failures, run log); results `work/results/extract2/`; code test-bed branch
   `extract2` (e69a5cd, local). `reextract_v1/raw/` deleted; originals'
   checksums re-verified.
 
@@ -1017,7 +1017,7 @@ T3 -0.25 (weaker than the pilot's -0.46), T4 opposite sign (+0.28).
 near-field width) and T2 (h3), but too small to matter for RV. The post-trip
 T2 count slope is a count-level h3 effect, not the feed. Guide offset and
 seeing don't predict the LSF. The T3 results still support a cladding-mode
-stripper as a hardware fix. Code: Charlie branch `feed` (local); results
+stripper as a hardware fix. Code: test-bed branch `feed` (local); results
 `work/results/feed/`, fetched FAU stamp sizes and autofocus records in
 `data/feed/`.
 
@@ -1626,14 +1626,14 @@ the chain vs the test bed on 2020+ T3 (32 exposures):
     (converged), `v5_x04_cti_i2ss4`, `v5_x04_cti_i2ss4g125`,
     `v5_x04_cti_g0625pt`.
 
-## 2026-11-27: All stars, Charlie's chain as left vs frozen v5 (testbed branch allstars, 1b208d5)
+## 2026-11-27: All stars, the test bed's chain as left vs frozen v5 (testbed branch allstars, 1b208d5)
 
-Form A is Charlie's code as he left it (pristine checkout, paths only).
+Form A is the test bed as left (pristine checkout, paths only).
 Form B is the frozen v5 chain: timing from 2018, CTI, floor 100, frozen
 breaks, era zero-points. Both run on x2-0.4. The timing term exists only
 for tau Cet, sigma Dra and HD 122064 (no FAU or exposure-meter curves for
 the others). 135 targets have frames; scored A on 55 stars, B on 44; 47
-targets Charlie never registered were added (configuration only).
+targets the test bed never registered were added (configuration only).
 Unusable, excluded: HD 16160 (80-110 m/s, cause unknown), HD 219834
 (binary?), Procyon (solar atlas), HD 97601, eta Cas A, HD 9407, HD 93148
 and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
@@ -1649,7 +1649,7 @@ and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
   HD 62613 (+1.90), and for HD 62613 also in 2018-19 and 2020+.
 - **Paired extraction effect (x04 - original):** tau Cet none (A -0.01, B
   -0.06). sigma Dra B +0.37, all in 2016 (+0.86); HD 122064 B +0.94 (2016
-  +1.21). **Charlie's unmodified code shows the same 2016 shift** (sigma
+  +1.21). **The test bed's unmodified code shows the same 2016 shift** (sigma
   Dra +0.89 [+0.17, +1.48]), so the 2016 deficit is the extraction, not
   our corrections. HD 62613 is better on x04 (-0.37).
 - **Planet K recovered** (B / A vs literature): 51 Peg b 55.3 / 55.7
@@ -1669,7 +1669,7 @@ and the TOIs, HD 161797 and HD 95128 (excess moves without wrms).
   (r -0.14 / -0.18, p < 0.002; about 80 covariates tested, only this
   survives); not with iodine-cell, bench, CCD temperature or pressure.
   This supersedes the thermal study's "no shared term".
-- Ledger: `as_charlie_x04`, `as_charlie_orig`, `as_v5_x04`, `as_v5_orig`
+- Ledger: `as_testbed_x04`, `as_testbed_orig`, `as_v5_x04`, `as_v5_orig`
   (renamed from the agent's ids to avoid clashing with the overfit runs).
   Flagged stars carry "FLAGGED unusable" in notes.
 
@@ -1789,7 +1789,7 @@ Cet series exactly (1.80; maximum difference 0 m/s on 352 exposures).
   floor(MJD) night key drops half the nights and exaggerates the split
   (1.04 vs 1.87). Water stays a weak suspect, not significant.
 - **Week-long bootstrap blocks widen CIs 1.05-1.6x.** With 7-day blocks:
-  Charlie -> v5 on x04 -0.71 [-1.38, +0.04] (no longer significant;
+  test bed -> v5 on x04 -0.71 [-1.38, +0.04] (no longer significant;
   2018-19 -1.14 [-2.06, +0.09]); no timing -> timing18 -0.61 [-1.09,
   -0.13] (survives; marginal on the original extraction). tau Cet level
   1.80 [1.31, 2.24]. Adopt 7-day blocks for headline comparisons.
@@ -2840,11 +2840,11 @@ m/s per exposure, 0.23 m/s per day. CIs: 7-day block bootstrap.
   6.3 / 8.6 in 2018-19). The extraction is irrelevant: original vs
   x2-0.4 on the same 253 exposures, 10.75 vs 10.64, paired -0.10
   [-0.33, +0.19].
-- **Charlie's New Year 27 m/s reproduced** (27.4 on 187 exposures, 26.96
+- **The test bed's New Year 27 m/s reproduced** (27.4 on 187 exposures, 26.96
   exactly on the 185 shared with v1.0.0). It is almost all 2018-01-03
   (day mean -721 m/s). The frozen chain gives 7.6 m/s that week on both
   extractions.
-- **Charlie's daytime ramp survives:** +2.56 m/s/hr [+2.03, +3.10], 91% of
+- **The test bed's daytime ramp survives:** +2.56 m/s/hr [+2.03, +3.10], 91% of
   129 days positive; cold / warm / hot days +2.60 / +0.95 / +0.14 m/s/hr.
   Not BERV-like: the within-day and across-day vshift slopes have
   opposite signs. Pointing and airmass are untestable (99% of frames
