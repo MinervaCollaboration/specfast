@@ -6555,3 +6555,106 @@ No further arms on this question. NEID setting: `model.blocks: {split: 9}`
 for anything finer than an order; `segment_continuum` does not remove the
 projection scatter on NEID. Open: whether the null holds for other NEID
 standards, and order m120.
+
+## 2026-12-05: NEID Sun and tau Ceti: p-modes, the daily solar trend is partly differential extinction, colour tracks tau Ceti's night-to-night RV (branch neidsun)
+
+Pre-registered in `studies/neidsun/README.md`, with two amendments:
+- Amendment 1, a day/night quality cut, added after Part P showed that
+  weather days dominate the bulk DRP data.
+- Amendment 2, a coding sign error in the differential-extinction model
+  (left-handed frame), found after Part T's first run and fixed on
+  physical grounds.
+
+Data: DRP header RVs of 1,348 solar days and 158 tau Ceti nights; specfast
+fits already made. No new spectral fits.
+
+- **p-modes:**
+  - As registered, the solar control failed for lack of a quality cut,
+    so tau Ceti has no verdict.
+  - Post hoc, on 623 clean days, the Sun shows the 5-min pattern clearly
+    (ACF -0.63 at 166 s, +0.45 at 332 s).
+  - tau Ceti leans the same way: DRP P = 0.037, specfast P = 0.013.
+    Implied p-mode rms ~0.1 m/s, not the whole 0.4 m/s within-night
+    signal.
+- **Daily solar trend:** differential extinction is in the DRP RVs at the
+  modelled amplitude: beta +1.07 [+0.88, +1.26], ~1 in every year. It
+  sets the mean daily slope (~ -0.08 m/s/h).
+  - But each day's slope scatters by 0.18 m/s/h beyond it, which the
+    model doesn't explain (q 0.92). That scatter has no seasonal or
+    exposure-count dependence, and its origin is open.
+  - A per-day line removes both components. It is not a safe
+    detrending: it was used only to isolate within-day noise in
+    neidfloor.
+- **Colour:**
+  - **Sun:** within-day changes in the chromatic slope run opposite to
+    differential extinction and are 2-3x its size: beta_k -1.22 [-2.00,
+    -0.26], "chromatic, not as modelled". Something chromatic changes
+    over the solar day.
+  - **tau Ceti:** nightly chromatic slope against nightly RV, r -0.52
+    [-0.79, -0.16]. A chromatic term is part of the night-to-night
+    scatter.
+  - Post hoc, removing it would lower the excess from 0.53 to 0.43 m/s
+    (upper bound). The BERV test of a telluric origin is inconclusive.
+
+Design consequences:
+- A solar pipeline needs a differential-extinction correction; NEID's
+  DRP headers don't apply one.
+- A chromatic-slope nuisance term per exposure is worth a pre-registered
+  test on held-out NEID data before any adoption.
+
+## 2026-12-05: chromatic1 (NEID arm): the per-exposure chromatic slope as locked cannot change the RV; do not adopt (held-out sigma Dra)
+
+Pre-registered by core (PREREG sha256 5aae12f3...), with the NEID
+session's implementation in `studies/chromatic1/`.
+- **Step 0:** neidsun C2's r = -0.52 against the exact pipeline on noise:
+  z = -2.11. That only just clears the stop rule, so C2 is a ~2-sigma
+  effect, and its bootstrap CI was overconfident.
+- **Held-out star:** HD 185144 (sigma Dra), chosen RV-blind by the
+  locked rule: 150 frames, 34 nights, 2025.
+- **Primary:** rms of nightly means 0.722 m/s with and without k,
+  difference +0.000. **Do not adopt.**
+- **The null is structural.** With lambda_ref at each exposure's
+  inverse-variance centroid, the slope regressor is orthogonal to the
+  exposure velocity, so k cannot move v (< 0.001 m/s here).
+  - neidsun C2's post hoc gain came from a different model: velocity
+    evaluated at a fitted pivot wavelength.
+  - Testing that needs the pivot calibrated independently of the scored
+    star.
+  - This was a core design error at lock time (core's own wording),
+    which the NEID review also missed.
+- Reported: r(nightly k, nightly RV) = +0.23 on sigma Dra, the same sign
+  as tau Ceti (+0.55 with the ln lambda abscissa).
+- Memory: whole-order NEID at 6 workers was killed at 24 GB with 150
+  frames; 3 workers peaked at 13.7 GB.
+
+## 2026-12-05: chromatic2 (NEID arm): a fixed-pivot chromatic correction does not reduce nightly scatter on held-out HD 127334; do not adopt
+
+Pre-registered by core (PREREG sha256 0c02feba...). The NEID
+implementation is in `studies/chromatic2/`.
+- **The correction:** v' = v - beta k_e, where k_e is chromatic1's
+  per-exposure slope.
+  - beta = +0.112 [+0.061, +0.198] in ln lambda, so the pivot is about
+    11% bluer than each exposure's centroid.
+  - beta was fixed on the burned tau Ceti data before any held-out data
+    was downloaded.
+- **Held-out star:** HD 127334 (RV-blind, by the locked rule). 150
+  frames on 48 scored nights across the 20201216 and 20240902 eras,
+  2024-2025.
+- **Checks:**
+  - The achromatic injection is recovered exactly.
+  - The chromatic-injection bias equals -beta, as designed.
+  - The noise added, sd(beta k) = 0.354 m/s, exceeds the formal v error
+    (0.287).
+- **Primary:** rms of nightly means goes from 1.068 to 1.055 m/s, a
+  change of **-0.013 [-0.064, +0.037]**. **Do not adopt.**
+  - Per era (no verdict): -0.044 [-0.110, +0.021] and +0.013 [-0.061,
+    +0.094].
+- **Secondary:** sigma Dra (contaminated, no verdict) gives +0.010
+  [-0.148, +0.173].
+- **What this means:**
+  - The colour-RV link is real in sign on all three stars:
+    r(nightly k, nightly v) is +0.16, +0.22 and +0.55.
+  - At NEID's per-exposure k precision, it cannot be removed without
+    adding more noise than it takes out.
+  - neidsun C2's post hoc gain does not transfer to a held-out star.
+- Engine: 2 workers, run beside another 4-worker job; peak RSS 9.8 GB.
