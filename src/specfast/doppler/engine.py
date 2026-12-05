@@ -90,6 +90,7 @@ from specfast.doppler.library import (
 )
 from specfast.doppler.model import ForwardModel
 from specfast.doppler.runconfig import DopplerRunConfig, TargetConfig
+from specfast.doppler.shapediag import DIAG_TERMS, project_shape, shape_table
 from specfast.doppler.template import (
     Block,
     TemplateSolver,
@@ -1072,7 +1073,17 @@ class OrderWorker:
         return stats
 
     # ------------------------------------------------------------ project
-    def project(self, nseg, projection, segment_continuum=None, min_good=0.1, max_vif=1e4):
+    def project(
+        self,
+        nseg,
+        projection,
+        segment_continuum=None,
+        min_good=0.1,
+        max_vif=1e4,
+        shape_diag=False,
+        shape_max_vif=1e4,
+        shape_terms=None,
+    ):
         rows = []
         for o in self.orders:
             for i, (b, p, m) in enumerate(
@@ -1101,6 +1112,20 @@ class OrderWorker:
                         )
                 except Exception as exc:  # noqa: BLE001
                     self.log.append((m["frame"], m["ch"], o, "project_error", repr(exc)))
+                if shape_diag:
+                    try:
+                        out["shape_diag"] = project_shape(
+                            b.model,
+                            p,
+                            b.ctx,
+                            b.data,
+                            b.sigma,
+                            free,
+                            terms=shape_terms or DIAG_TERMS,
+                            max_vif=shape_max_vif,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        self.log.append((m["frame"], m["ch"], o, "shape_diag_error", repr(exc)))
                 out["params"] = {
                     c: {
                         k: np.asarray(v).tolist()
@@ -1785,6 +1810,9 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 segment_continuum=cfg.outputs.segment_continuum,
                 min_good=cfg.outputs.segment_min_good,
                 max_vif=cfg.outputs.segment_max_vif,
+                shape_diag=cfg.outputs.shape_diagnostic,
+                shape_max_vif=cfg.outputs.shape_max_vif,
+                shape_terms=cfg.outputs.shape_terms,
             )
             for r in rr
         ]
@@ -1960,6 +1988,7 @@ def _write_outputs(
     pj = {(r["order"], r["index"]): r for r in proj}
     nseg = cfg.outputs.segments
     rows = []
+    srec = []
     for j in range(len(bl["v"])):
         o, i = int(bl["order"][j]), int(bl["index"][j])
         fname, ch = bl["key"][j]
@@ -2021,6 +2050,19 @@ def _write_outputs(
         if lab is not None:
             r["cov_local"] = np.asarray(p["cov_local"], float).ravel()
         rows.append(r)
+        if cfg.outputs.shape_diagnostic:
+            ve = vel.get((fname, ch), (np.nan, np.nan))
+            srec.append(
+                dict(
+                    file=fname,
+                    channel=ch,
+                    target=r["target"],
+                    mjd_mid_utc=f.mjd_mid,
+                    v=ve[0],
+                    v_err=ve[1],
+                    proj=p.get("shape_diag"),
+                )
+            )
     # uniform vector lengths
     for col in ("illum", "wave_coeffs", "cov_local"):
         n = max((len(r.get(col, [])) for r in rows), default=0)
@@ -2036,6 +2078,9 @@ def _write_outputs(
     t.meta["CZ"] = "c * z_meas, raw measured redshift (no barycentric correction)"
     t.meta["VDEF"] = "barycentric velocity with the provisional z_bary (audit only)"
     t.write(out / "blocks.fits", overwrite=True)
+    if cfg.outputs.shape_diagnostic:
+        terms = cfg.outputs.shape_terms or DIAG_TERMS
+        shape_table(srec, terms).write(out / "shape.fits", overwrite=True)
     erows = []
     for (fname, ch), (v, s) in sorted(vel.items()):
         f = fr[fname]
