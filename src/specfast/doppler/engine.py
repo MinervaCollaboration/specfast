@@ -48,7 +48,8 @@ redshift ``cz``, velocity and errors, segment velocities with covariance,
 shape-term projection with covariance, nuisances, corrections),
 ``exposures.fits`` (per exposure and channel), ``templates.npz``,
 ``era_steps.tsv`` (star-differential era steps, :func:`specfast.combine.
-era_steps`),
+era_steps`), with ``error_model`` set ``exposures_errmodel.fits`` and
+``blocks_errmodel.fits`` (:mod:`specfast.errmodel`),
 ``convergence.json``, ``log.tsv`` (every skipped frame or trace and why),
 ``state.pkl`` (warm start), ``provenance.json``.
 """
@@ -1806,6 +1807,8 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             config_path,
             chan=dict(formal=vel_formal, scatter=scat, gated=gated),
         )
+        if cfg.error_model is not None:
+            _progress(out, _apply_error_model(cfg, ins, out, frames))
     finally:
         log.extend(pool.close())
     with open(out / "log.tsv", "w") as fh:
@@ -1887,8 +1890,13 @@ def _check_warm_wavelength(cfg, warm, out, log) -> bool:
 
 
 def run_config_hash(cfg) -> str:
-    """sha256 of the run configuration's canonical JSON (dates as ISO)."""
-    text = json.dumps(dataclasses.asdict(cfg), sort_keys=True, separators=(",", ":"), default=str)
+    """sha256 of the run configuration's canonical JSON (dates as ISO). An
+    unset ``error_model`` is left out, so configurations written before it
+    existed keep their hash."""
+    d = dataclasses.asdict(cfg)
+    if d.get("error_model", 0) is None:
+        del d["error_model"]
+    text = json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -2100,6 +2108,10 @@ def _write_outputs(
             inputs[f"template_{t.star.name}"] = t.template
     if cfg.model.iodine.correction_file:
         inputs["iodine_correction"] = cfg.model.iodine.correction_file
+    if cfg.error_model is not None:
+        inputs["error_model"] = cfg.error_model.file
+        if cfg.error_model.covariates_table:
+            inputs["error_model_covariates"] = cfg.error_model.covariates_table
     if cfg.model.wavelength.base == "era_map" and cfg.model.wavelength.era_map.file:
         inputs["wavelength_era_map"] = cfg.model.wavelength.era_map.file
     prov = Provenance.create("doppler", config_sha256=run_config_hash(cfg), inputs=inputs)
@@ -2116,6 +2128,23 @@ def _write_outputs(
             indent=1,
             default=str,
         )
+
+
+def _apply_error_model(cfg, ins, out, frames) -> str:
+    """Run configuration ``error_model``: exposure velocities re-combined
+    with the fitted block variances (:func:`specfast.errmodel.apply_to_run`;
+    ``ha`` from the targets' RA, ``era`` from :func:`era_label`)."""
+    from specfast.errmodel import apply_to_run
+
+    fdate = {f.name: f.date for f in frames}
+    return apply_to_run(
+        out,
+        cfg.error_model.file,
+        cfg.error_model.covariates_table,
+        ra_deg={t.star.name: t.star.ra_deg for t in targets_of(cfg)},
+        longitude_deg=ins.site.longitude_deg or 0.0,
+        era_of=lambda f, ch: era_label(ins, cfg, fdate[f], ch),
+    )
 
 
 def era_label(ins: Instrument, cfg: DopplerRunConfig, date, channel) -> str:
