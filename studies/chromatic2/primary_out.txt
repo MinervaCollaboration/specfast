@@ -1,0 +1,14 @@
+HD 127334: 150 exposures, 51 nights, eras {'20201216': 61, '20240902': 80, '20260130': 9}; 19481 good sub-blocks; BETA 0.112397
+CHECK achromatic injection (K 1.0, P 7.3 d; differenced): v' recovers K 1.0000; rms(d - truth) 0.0000 m/s -> gate PASSES
+CHECK chromatic injection (k = 2.0 sin(2 pi t/5.1 d)): v' bias slope vs injected k (era-demeaned) -0.1124 (expected -BETA = -0.1124); i.e. bias -0.225 m/s per 2.0 of k
+CHECK noise cost: sd(BETA k_e) 0.354 m/s; BETA x median sigma_k 0.278; formal v error median 0.287 m/s  -> noise added exceeds the formal v error: a gain is implausible
+PRIMARY, eras pooled: 48 nights; rms nightly means v 1.068 -> v' 1.055 m/s; v' - v -0.013 [-0.064, +0.037]
+   ML excess v 0.851 -> v' 0.795; within-night rms v 0.918 (formal 0.313) -> v' 0.981 (formal 0.436)
+   -> do not adopt (CI upper bound >= 0)
+  era 20201216 (no verdict): 21 nights; rms nightly means v 1.018 -> v' 0.975 m/s; v' - v -0.044 [-0.110, +0.021]
+   ML excess v 0.571 -> v' 0.338; within-night rms v 1.203 (formal 0.339) -> v' 1.297 (formal 0.472)
+  era 20240902 (no verdict): 27 nights; rms nightly means v 0.993 -> v' 1.006 m/s; v' - v +0.013 [-0.061, +0.094]
+   ML excess v 0.893 -> v' 0.899; within-night rms v 0.618 (formal 0.292) -> v' 0.643 (formal 0.406)
+  r(nightly k, nightly v) +0.159
+  r(k, airmass) -0.011
+  r(k, BERV) -0.144

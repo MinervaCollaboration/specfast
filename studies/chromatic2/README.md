@@ -55,3 +55,38 @@ the note.
   added exceeds the formal v error, so a gain is implausible.**
 - rms of nightly means 0.722 -> 0.732, +0.010 [-0.148, +0.173].
 - Within-night rms 0.361 -> 0.419.
+
+## Primary: HD 127334 (`primary_out.txt`)
+
+Engine: S1 whole-order and S2 split 9 (warm-started from S1), with 2
+workers. Peak process-tree RSS was 9.6 GB for S1 and 9.8 GB for S2. The
+engine code is unchanged from chromatic1.
+
+- 150 exposures on 51 nights. Eras: 20201216 has 61 exposures, 20240902
+  has 80, and 20260130 has 9 (excluded, per the PREREG). That leaves 48
+  nights.
+- **Checks:**
+  - The gate passes: K is recovered as 1.0000.
+  - Chromatic-injection bias slope: -0.1124, which equals -beta, as
+    expected.
+  - **Noise cost:** sd(beta k) is 0.354 m/s, against a formal v error of
+    0.287. The noise added exceeds the formal error, so a gain is
+    implausible.
+- **PRIMARY:** rms of nightly means goes from 1.068 to 1.055 m/s, a
+  change of v' - v = **-0.013 [-0.064, +0.037]**. The CI upper bound is
+  >= 0, so **do not adopt**.
+- Per era (no verdict):
+  - 20201216 (21 nights): -0.044 [-0.110, +0.021].
+  - 20240902 (27 nights): +0.013 [-0.061, +0.094].
+- ML excess: 0.851 -> 0.795. Within-night rms: 0.918 -> 0.981 (formal
+  0.313 -> 0.436).
+- Reported:
+  - r(nightly k, nightly v) = +0.159. The sign matches sigma Dra (+0.22)
+    and tau Ceti (+0.55 with the ln lambda abscissa).
+  - r(k, airmass) = -0.011.
+  - r(k, BERV) = -0.144.
+
+**Conclusion.** A fixed blue pivot, calibrated on tau Ceti, does not
+reduce night-to-night scatter on a held-out star. The point estimate is
+slightly negative, but noise in k costs more per exposure than the
+correction can remove.

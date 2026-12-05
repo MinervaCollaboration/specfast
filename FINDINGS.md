@@ -6232,3 +6232,35 @@ session's implementation in `studies/chromatic1/`.
   as tau Ceti (+0.55 with the ln lambda abscissa).
 - Memory: whole-order NEID at 6 workers was killed at 24 GB with 150
   frames; 3 workers peaked at 13.7 GB.
+
+## 2026-12-05: chromatic2 (NEID arm): a fixed-pivot chromatic correction does not reduce nightly scatter on held-out HD 127334; do not adopt
+
+Pre-registered by core (PREREG sha256 0c02feba...). The NEID
+implementation is in `studies/chromatic2/`.
+- **The correction:** v' = v - beta k_e, where k_e is chromatic1's
+  per-exposure slope.
+  - beta = +0.112 [+0.061, +0.198] in ln lambda, so the pivot is about
+    11% bluer than each exposure's centroid.
+  - beta was fixed on the burned tau Ceti data before any held-out data
+    was downloaded.
+- **Held-out star:** HD 127334 (RV-blind, by the locked rule). 150
+  frames on 48 scored nights across the 20201216 and 20240902 eras,
+  2024-2025.
+- **Checks:**
+  - The achromatic injection is recovered exactly.
+  - The chromatic-injection bias equals -beta, as designed.
+  - The noise added, sd(beta k) = 0.354 m/s, exceeds the formal v error
+    (0.287).
+- **Primary:** rms of nightly means goes from 1.068 to 1.055 m/s, a
+  change of **-0.013 [-0.064, +0.037]**. **Do not adopt.**
+  - Per era (no verdict): -0.044 [-0.110, +0.021] and +0.013 [-0.061,
+    +0.094].
+- **Secondary:** sigma Dra (contaminated, no verdict) gives +0.010
+  [-0.148, +0.173].
+- **What this means:**
+  - The colour-RV link is real in sign on all three stars:
+    r(nightly k, nightly v) is +0.16, +0.22 and +0.55.
+  - At NEID's per-exposure k precision, it cannot be removed without
+    adding more noise than it takes out.
+  - neidsun C2's post hoc gain does not transfer to a held-out star.
+- Engine: 2 workers, run beside another 4-worker job; peak RSS 9.8 GB.
