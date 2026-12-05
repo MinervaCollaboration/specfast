@@ -226,7 +226,12 @@ class LsfModel:
 
 @dataclass(frozen=True)
 class IodineModel:
-    learned_correction: bool = True
+    #: Learn an observed-frame optical-depth correction of the atlas. None
+    #: (default): on when any target's template is learned (``modify``,
+    #: ``infer``, ``flat``), off when every target is ``fixed``; ``true``
+    #: with a fixed template learns (or, with ``learn: false``, applies
+    #: ``correction_file``) the correction against the tabulated template.
+    learned_correction: bool | None = None
     #: ``optical_depth`` (exp(-k tau)) or ``linear`` (1 + k (T - 1)).
     scaling: Literal["optical_depth", "linear"] = "optical_depth"
     #: Atlas interpolation onto the fine grid: linear in transmission (the
@@ -373,6 +378,15 @@ class SolverConfig:
     #: Over-relaxation factor of the template update (1 = plain alternation;
     #: ~1.2-1.4 speeds up a slowly converging alternation).
     relaxation: float = 1.0
+    #: Consistency gate on the (exposure, channel) velocities before they
+    #: enter the convergence metric and the template step (0 = off): keep out
+    #: a channel whose scatter-inflated error (block chi2_r Birge ratio) is
+    #: more than ``channel_max_err_factor`` times the median one, or whose
+    #: difference from its exposure's other channels deviates from that
+    #: channel's usual difference by more than ``channel_max_dev_sigma``
+    #: (robust spread and its own error combined).
+    channel_max_err_factor: float = 10.0
+    channel_max_dev_sigma: float = 5.0
 
 
 @dataclass(frozen=True)

@@ -154,8 +154,10 @@ __all__ = [
     "infer_template",
     "pixel_matrix",
     "prior_on_grid",
+    "scatter_inflated",
     "separability",
     "template_grid",
+    "velocity_scatter",
 ]
 
 
@@ -753,6 +755,44 @@ def combine_velocities(
     return vel, off
 
 
+def velocity_scatter(v, sigma, keys, orders, vel, off) -> dict:
+    """Block-to-block consistency of combined velocities
+    (:func:`combine_velocities`): per key, the number of blocks and the
+    reduced chi2 of the block velocities about ``v_key + delta_order``
+    (``n - 1`` degrees of freedom; NaN for a single block).
+
+    The combined error ``1 / sqrt(sum w)`` assumes the blocks agree within
+    their formal errors. Multiply it by ``sqrt(max(1, chi2r))`` (the Birge
+    ratio, never below 1) to make it reflect their actual scatter: a
+    starved trace whose blocks scatter by km/s then gets a km/s-scale error
+    instead of the few m/s its formal errors imply.
+
+    Returns {key: (n, chi2r)}."""
+    v = np.asarray(v, dtype=np.float64)
+    w = 1.0 / np.asarray(sigma, dtype=np.float64) ** 2
+    r = v - np.array([vel[k][0] + off[o][0] for k, o in zip(keys, orders, strict=True)])
+    ukeys = list(dict.fromkeys(keys))
+    kpos = {k: i for i, k in enumerate(ukeys)}
+    ki = np.array([kpos[k] for k in keys], dtype=int)
+    n = np.bincount(ki, minlength=len(ukeys))
+    c2 = np.bincount(ki, w * r * r, len(ukeys))
+    out = {}
+    for i, k in enumerate(ukeys):
+        out[k] = (int(n[i]), float(c2[i] / (n[i] - 1)) if n[i] > 1 else np.nan)
+    return out
+
+
+def scatter_inflated(vel, scatter) -> dict:
+    """Combined velocities with their errors inflated by the Birge ratio
+    ``sqrt(max(1, chi2r))`` of :func:`velocity_scatter`."""
+    out = {}
+    for k, (val, s) in vel.items():
+        c2 = scatter.get(k, (0, np.nan))[1]
+        f = float(np.sqrt(max(1.0, c2))) if np.isfinite(c2) else 1.0
+        out[k] = (val, s * f)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # the solver
 # ---------------------------------------------------------------------------
@@ -771,9 +811,14 @@ class TemplateSolver:
         star: str = "star",
         detector_prior: Mapping | None = None,
         cache_operators: bool = True,
+        fixed_star: bool = False,
     ) -> None:
         if not blocks:
             raise ValueError("no blocks")
+        #: The star is a fixed (tabulated) template: the solver owns only the
+        #: learned observatory corrections (and detector maps); the template
+        #: step does nothing and the template has no nodes or zero points.
+        self.fixed_star = fixed_star
         #: Keep every block's pixel operator between steps (fast, but a few MB
         #: per block at 1000-pixel blocks on a fine grid: NEID-sized problems
         #: need ``False``, which rebuilds them on demand).
@@ -792,6 +837,9 @@ class TemplateSolver:
         self.grids: dict = {}
         for b in self.blocks:
             comp = b.model.factor(star)
+            if fixed_star:
+                self.grids.setdefault(b.order, None)
+                continue
             if not isinstance(comp, GriddedTemplate):
                 raise TypeError(f"block star factor must be a GriddedTemplate, got {type(comp)}")
             g = self.grids.setdefault(b.order, comp.grid)
@@ -799,6 +847,9 @@ class TemplateSolver:
                 raise ValueError(f"order {b.order!r}: blocks disagree on the template grid")
         self.prior = {}
         for o in self.orders:
+            if fixed_star:
+                self.prior[o] = np.zeros(0)
+                continue
             p = np.asarray(prior[o], dtype=np.float64) if o in prior else None
             if p is None:
                 if self.mode == "modify":
@@ -808,7 +859,9 @@ class TemplateSolver:
                 raise ValueError(f"order {o!r}: prior has shape {p.shape}")
             self.prior[o] = p
         self.flux = {o: self.prior[o].copy() for o in self.orders}
-        self.flux_sigma = {o: np.full(self.grids[o].n, self.prior_sigma) for o in self.orders}
+        self.flux_sigma = {
+            o: np.full(0 if fixed_star else self.grids[o].n, self.prior_sigma) for o in self.orders
+        }
         self.zero_point = {o: 0.0 for o in self.orders}
         self.zero_point_sigma = {o: np.inf for o in self.orders}
         self.params = [copy.deepcopy({c: dict(d) for c, d in b.start.items()}) for b in self.blocks]
@@ -852,8 +905,9 @@ class TemplateSolver:
         """Push the order-, trace- and key-level state into the block params."""
         for b, p in zip(self.blocks, self.params, strict=True):
             s = p.setdefault(self.star, {})
-            s["flux"] = self.flux[b.order]
-            s["zero_point"] = np.array([self.zero_point[b.order]])
+            if not self.fixed_star:
+                s["flux"] = self.flux[b.order]
+                s["zero_point"] = np.array([self.zero_point[b.order]])
             for (c, name), nodes in self.learned[b.order].items():
                 p.setdefault(c, {})[name] = nodes
             if b.model.detector is not None:
@@ -919,7 +973,10 @@ class TemplateSolver:
         return offsets
 
     def template_step(self) -> None:
-        """Linear, regularized solve for every order's template nodes."""
+        """Linear, regularized solve for every order's template nodes (a
+        no-op for a fixed template)."""
+        if self.fixed_star:
+            return
         cfg = self.config
         for o in self.orders:
             g = self.grids[o]

@@ -326,6 +326,17 @@ activity):
   offsets marginalized and their uncertainty propagated into the RV
   covariance. A known signal (an orbit) can be solved jointly.
 - Era breaks are configuration, with defaults from the instrument log.
+- Era zero-points shared by several stars are set by the star with most
+  data, so a star-dependent step lands on the others. The engine writes
+  the star-differential table (`era_steps.tsv`, `specfast.combine.
+  era_steps`): per channel and era, each star's step relative to a
+  reference era, and pairwise star differences with errors from the
+  night-averaged scatter, flagged beyond 3 sigma.
+- The engine's (exposure, channel) velocity error is the formal one times
+  the Birge ratio sqrt(max(1, chi2_r)) of its block velocities, so a
+  trace whose blocks disagree cannot pass as well measured; channels with
+  an outlying error or channel differential are kept out of the template
+  step and the convergence metric (`solver.channel_max_*`).
 - Line-by-line and activity indicators are computed here from stored
   segment or line velocities, without refitting spectra.
 
