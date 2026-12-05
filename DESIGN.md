@@ -247,6 +247,9 @@ frame) and mapped to pixels for every exposure.
 - **Outputs per exposure**: every segment velocity with its covariance,
   the fitted nuisance parameters, residuals and quality flags. Nothing
   is discarded at this stage; the combination stage decides.
+- **Blaze**: the engine assumes blaze-flattened orders, or blocks short
+  enough that the low-order continuum absorbs the blaze. NEID L1 keeps
+  the blaze (a factor ~50 along an order), so converters divide by it.
 
 ## Templates
 
@@ -256,6 +259,10 @@ frame) and mapped to pixels for every exposure.
   differ, with regularization; iterate template and RVs. Exposures
   without iodine (where they exist) are a stronger prior. This is the
   mode for TOIs without a DSST template.
+  Cold start (2026-12-04): the engine stacks the data at the start
+  velocities (catalogue velocity plus barycentric correction) into a
+  first template before the first velocity fit; a flat template carries
+  no velocity information.
 - **Synthetic (Korg)**: a precomputed grid or emulator for speed; Korg
   itself is Julia, called out of process, never inside the fit loop.
 - **Template zero-points are a template property.** Each DSST carries
@@ -512,6 +519,93 @@ Wavelength component, production form:
   and leaves the RVs unchanged; the quartic gains nothing once D is in
   and can hurt. So: quadratic per (exposure, fibre, order), no quartic
   (FINDINGS 2026-11-24, wavedist).
+
+### Static era map (2026-12-04; FINDINGS 2026-12-03, NEID)
+
+A pipeline that re-derives its wavelength solution every day passes the
+day-to-day changes of that solution into the velocities. On NEID the
+delivered per-day solutions carry local, segment-scale changes (sd 5.3
+m/s per 1024-px segment at 475-525 nm beyond the day's uniform drift),
+and segment velocities follow them at ~0.8 of their size, on the Sun and
+on tau Ceti. A master change (DRIFTREF) moves them the same way. One
+static map per calibration era times a per-frame uniform drift removed
+most of the 462-525 nm day-to-day and night-to-night excess. So the
+delivered per-frame solution is not taken as fixed truth:
+`model.wavelength.base: era_map` (`specfast.doppler.wavemap`).
+
+- **Model**, per (era, channel, order), in ln lambda:
+  `ln lambda_e(p) = M_era(p) + delta_e(p, o)`. The drift `delta_e` is one
+  number per (frame, channel) by default (`drift_order: 0`, a
+  velocity-like shift), or a Legendre polynomial of total degree k in
+  (pixel, order). The per-block perturbation polynomial goes on top. It is
+  free under a gas cell, or held at zero with `fit_perturbation: false`
+  (no gas cell: the velocity and the wavelength zero point are then
+  degenerate within a block).
+- **Era** = the calibration master, never the pipeline version. It comes
+  from a header keyword (e.g. NEID's DRIFTREF), explicit date breaks, or
+  both. Two pipeline versions on one master share a map. One version
+  across a master change does not. The keyword is read from the primary
+  header of the product the engine reads.
+- **Era map** from the science frames' own delivered maps: a robust median
+  over the era's frames after removing each frame's drift, iterated. The
+  gauge puts the median over frames of each drift coefficient at zero.
+  Eras with fewer than `min_frames` frames get no map; their frames are
+  logged and skipped.
+  Eras whose frames come from fewer than `min_nights` (default 5)
+  distinct nights keep their map with a WARNING (progress.log, log.tsv):
+  such a map is effectively one night's solution, not a static map; the
+  map file's provenance records `n_nights` per era. The era map changes
+  velocities only where the pipeline re-derived the wavelength solution
+  per night; where the delivered maps already are master x drift, it is a
+  no-op.
+- **Drift** (implemented: `drift_source: delivered`): the delivered map
+  minus the era map, robustly fitted (median for a uniform drift, clipped
+  least squares otherwise). It keeps the delivered large-scale drift (on
+  NEID, measured from the simultaneous reference) and drops the local
+  structure. A drift measured directly from the simultaneous-reference
+  spectrum is not implemented: the engine's products carry no reference
+  spectrum.
+- **Calibration frames.** The map should eventually come from bright
+  etalon/comb frames (`source: calibration`). Simultaneous reference light
+  in 60-110 s science frames measures a segment only to ~12-15 m/s per
+  night, and is nearly dark in parts of the band. That leaves open whether
+  any real local distortion remains (FINDINGS 2026-12-03, neidtau2).
+  `fit_era_map_from_calibrations` is the interface and is a stub so far.
+  Until it is implemented, a map built elsewhere in the same file format
+  can be given as `era_map.file`.
+- **Cache and provenance**: every run writes `wavelength_era_map.npz` with
+  the maps, the era definition, each input frame with its era and a hash
+  of its delivered wavelengths, and this run's per-frame drifts and
+  delivered-map wiggle (robust rms about map + drift). The file can be
+  passed back as `era_map.file`; drifts are always re-estimated for the
+  run's frames.
+- **Warm starts** store the wavelength-model identity (base, degree,
+  distortion/static table, or the era definition) in `state.pkl`. A warm
+  start under another wavelength model used to reuse incompatible
+  per-block coefficients silently: every block diverged and the run ended
+  with "no block passed the fit gates". It now drops them, with a
+  warning in `progress.log` and a `log.tsv` row, and refits those blocks
+  cold (`solver.warm_start_wavelength: reset`). `error` refuses to start
+  and `keep` loads them anyway. States saved before this get an identity
+  inferred from their coefficients: a pipeline polynomial starts at
+  thousands of Angstrom, an optics perturbation near zero.
+
+Configuration (NEID-like; the era map from the science frames):
+
+```yaml
+model:
+  wavelength:
+    base: era_map
+    fit_perturbation: false     # no gas cell
+    era_map:
+      keyword: DRIFTREF         # the calibration master, not the DRP version
+      breaks: []                # optional extra era starts (YYYY-MM-DD)
+      drift_order: 0            # uniform per frame (velocity-like)
+      drift_source: delivered
+      source: science
+      min_frames: 3
+      min_nights: 5             # fewer distinct nights: WARNING
+```
 
 ## Stage 1: extraction
 
