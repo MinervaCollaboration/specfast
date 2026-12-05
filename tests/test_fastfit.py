@@ -177,6 +177,170 @@ def test_fast_fit_recovers_velocity_and_projection():
     assert abs(1.2 + dw[0] - 1.0) < 0.02
 
 
+def _projection_setup():
+    model, p = _rich_model()
+    ctx = ExposureContext(z_bary=2e-5, airmass=1.1)
+    truth = {c: dict(d) for c, d in p.items()}
+    truth["star"] = {"v": np.array([123.4])}
+    data = model.evaluate(truth, ctx)
+    sigma = np.sqrt(np.abs(data))
+    free = [("star", "v"), ("wavelength", "coeffs"), ("iodine", "k"), ("continuum", "coeffs")]
+    return model, truth, ctx, data, sigma, free
+
+
+def test_projection_masked_segments_are_nan():
+    """A segment with no (or too few) unmasked pixels has no velocity: NaN
+    with NaN covariance rows and columns, not the block velocity with a
+    zero covariance; the other segments are unaffected."""
+    model, truth, ctx, data, sigma, free = _projection_setup()
+    npx = data.size
+    edges = np.linspace(0, npx, 5).astype(int)
+    sig = sigma.copy()
+    sig[edges[1] : edges[2]] = np.inf  # segment 1 wholly masked
+    n3 = edges[4] - edges[3]
+    sig[edges[3] : edges[3] + int(0.95 * n3)] = np.inf  # segment 3: 5% left
+    pr = project_block(model, truth, ctx, data, sig, free, nseg=4)
+    assert list(pr["seg_good"]) == [True, False, True, False]
+    assert np.isnan(pr["vseg"][[1, 3]]).all()
+    assert np.allclose(pr["vseg"][[0, 2]], 123.4, atol=1e-2)
+    cov = pr["vseg_cov"]
+    assert np.isnan(cov[[1, 3], :]).all() and np.isnan(cov[:, [1, 3]]).all()
+    good = cov[np.ix_([0, 2], [0, 2])]
+    assert np.all(np.isfinite(good)) and np.all(np.diag(good) > 0)
+    assert np.isnan(pr["shape_v_cov"][:, [1, 3]]).all()
+    assert np.isfinite(pr["shape_v_cov"][:, [0, 2]]).all()
+    # a lower threshold keeps the 5% segment
+    pr2 = project_block(model, truth, ctx, data, sig, free, nseg=4, min_good_fraction=0.01)
+    assert list(pr2["seg_good"]) == [True, False, True, True]
+    assert np.isfinite(pr2["vseg"][3]) and pr2["vseg_cov"][3, 3] > 0
+
+
+def test_projection_segment_continuum_absorbs_a_segment_tilt():
+    """A continuum tilt inside one segment (which the block's quadratic
+    cannot follow) moves that segment's velocity in the plain projection;
+    per-segment continuum terms absorb it."""
+    model, truth, ctx, data, sigma, free = _projection_setup()
+    npx = data.size
+    nseg = 4
+    edges = np.linspace(0, npx, nseg + 1).astype(int)
+    a, b = edges[1], edges[2]
+    tilt = np.ones(npx)
+    tilt[a:b] += 0.01 * np.linspace(-1, 1, b - a)
+    bent = data * tilt
+    plain = project_block(model, truth, ctx, bent, sigma, free, nseg=nseg)
+    seg = project_block(model, truth, ctx, bent, sigma, free, nseg=nseg, segment_continuum=1)
+    # noise-free: the plain projection is biased, the segment continuum not
+    bias = np.abs(plain["vseg"] - 123.4)
+    assert bias[1] > 1.0, bias
+    assert np.all(np.abs(seg["vseg"] - 123.4) < 0.1 * bias[1]), seg["vseg"]
+    # on unbent data the option changes nothing but the errors (larger)
+    flat = project_block(model, truth, ctx, data, sigma, free, nseg=nseg, segment_continuum=1)
+    assert np.allclose(flat["vseg"], 123.4, atol=1e-2)
+    base = project_block(model, truth, ctx, data, sigma, free, nseg=nseg)
+    assert np.all(np.diag(flat["vseg_cov"]) >= np.diag(base["vseg_cov"]) * (1 - 1e-9))
+
+
+def _harsh_block(trial, nseg=9):
+    """A comb-calibrated-like block (velocity and continuum free) under a
+    blaze with a floor, blaze-floor and telluric masks, and one segment
+    whose surviving pixels are a cluster just above the segment gate. Returns
+    (model, params, ctx, data, sigma, free, v) after the block fit, or None
+    when the draw leaves too little."""
+    model, p = _rich_model()
+    ctx = ExposureContext(z_bary=2e-5, airmass=1.1)
+    truth = {c: dict(d) for c, d in p.items()}
+    truth["star"] = {"v": np.array([123.4])}
+    npx = model.pixels.size
+    edges = np.linspace(0, npx, nseg + 1).astype(int)
+    rng = np.random.default_rng(trial)
+    scale = 10 ** rng.uniform(1, 6)
+    x = np.linspace(-1, 1, npx)
+    floor = 10 ** rng.uniform(-5, -2)
+    blaze = np.clip(np.cos(0.5 * np.pi * x * rng.uniform(0.9, 1.3)) ** 2, floor, None)
+    clean = model.evaluate(truth, ctx) * scale * blaze
+    sigma = np.sqrt(clean + 25.0)
+    data = clean + rng.normal(0, 1, npx) * sigma
+    sig = sigma.copy()
+    sig[blaze < 10 ** rng.uniform(-3, -1)] = np.inf
+    for _ in range(rng.integers(0, 12)):
+        c = rng.integers(0, npx)
+        h = rng.integers(2, 60)
+        sig[max(0, c - h) : c + h] = np.inf
+    j = rng.integers(0, nseg)
+    a, b = edges[j], edges[j + 1]
+    keep = rng.integers(a, b - 20)
+    n = rng.integers(int(0.1 * (b - a)) + 1, b - a)
+    m = np.ones(npx, bool)
+    m[a:b] = False
+    m[keep : keep + n] = True
+    sig[~m] = np.inf
+    d, s = data / blaze, sig / blaze
+    free = [("star", "v"), ("continuum", "coeffs")]
+    start = {c: dict(v) for c, v in truth.items()}
+    start["continuum"] = {"coeffs": np.asarray(truth["continuum"]["coeffs"]) * scale}
+    sol = fit_block_fast(model, d, s, ctx, start, free)
+    assert sol.chi2 / sol.ndata < 3
+    return model, sol.params, ctx, d, s, free, sol.value_sigma("star", "v")[0]
+
+
+# draws on which the normal-equations projection returned segment
+# velocities 30-990 sigma off with tiny errors (clustered or partly
+# masked segments; degenerate velocity columns)
+HARSH = (9, 32, 41, 54, 72, 84, 95, 127, 194, 286)
+
+
+@pytest.mark.parametrize("trial", HARSH)
+@pytest.mark.parametrize("segcont", [None, 2])
+def test_projection_never_returns_a_confident_wrong_segment(trial, segcont):
+    """Partly masked, clustered or low-flux segments: every segment velocity
+    the projection returns is consistent with the block velocity within its
+    error (it is the same noise realization); degenerate segments are NaN
+    and flagged 2, never a tiny error."""
+    model, prm, ctx, d, s, free, v = _harsh_block(trial)
+    pr = project_block(model, prm, ctx, d, s, free, nseg=9, segment_continuum=segcont)
+    sd = np.sqrt(np.diag(pr["vseg_cov"]))
+    ok = pr["seg_flag"] == 0
+    assert np.all(np.isfinite(pr["vseg"][ok])) and np.all(sd[ok] > 0)
+    assert np.all(np.abs(pr["vseg"][ok] - v) < 5 * sd[ok]), (pr["vseg"] - v, sd)
+    assert np.all(np.isnan(pr["vseg"][~ok])) and np.all(np.isnan(sd[~ok]))
+
+
+def test_projection_solve_is_scale_free_and_flags_degenerate_columns():
+    from specfast.doppler.fastfit import _lstsq
+
+    rng = np.random.default_rng(1)
+    n = 500
+    X = rng.normal(size=(n, 4))
+    X[:, 3] = 2.0 * X[:, 0] - X[:, 1]  # exactly degenerate with 0 and 1
+    X = X * np.array([1e-8, 1.0, 1e6, 1.0])  # scales many decades apart
+    beta = np.array([3e8, -2.0, 5e-7, 0.0])
+    r = X @ beta + rng.normal(size=n)
+    coef, C, ident, vif = _lstsq(X, r)
+    assert list(ident) == [False, False, True, False]
+    assert np.isnan(coef[[0, 1, 3]]).all() and np.isnan(C[0]).all()
+    # the identifiable coefficient is estimated, with an honest error
+    assert abs(coef[2] - beta[2]) < 5 * np.sqrt(C[2, 2]) and vif[2] < 1.1
+    # well-posed, badly scaled: matches the scaled exact solution
+    Y = X[:, :3]
+    c, Cy, ident, vif = _lstsq(Y, r)
+    assert ident.all() and np.all(vif >= 1 - 1e-9)
+    ref = np.linalg.lstsq(Y / np.abs(Y).max(0), r, rcond=None)[0] / np.abs(Y).max(0)
+    assert np.allclose(c, ref, rtol=1e-8)
+
+
+def test_segment_continuum_basis_lives_on_the_unmasked_pixels():
+    from specfast.doppler.fastfit import _segment_continuum
+
+    base = np.ones(100)
+    w = np.zeros(100)
+    w[80:90] = 1.0  # a cluster at the end of the segment 0..99
+    cols = _segment_continuum(base, w, 0, 100, 2)
+    g = cols[80:90]
+    # Legendre on u in [-1, 1] across the cluster: well conditioned there
+    assert np.allclose(g[[0, -1], 1], [-1.0, 1.0])
+    assert np.linalg.cond(g) < 10
+
+
 @pytest.mark.parametrize("sampling", ["average", "point"])
 def test_template_operator_matches_model(sampling):
     from specfast.doppler.template import block_pixel_operator

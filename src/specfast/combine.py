@@ -15,6 +15,13 @@ per-channel breaks) or the run configuration, as one label per measurement.
 :func:`era_zero_points` then removes a per-era common mode from the exposure
 RVs of one star (its weighted mean per era relative to the reference era); a
 joint multi-star common-mode fit belongs to the caller.
+
+:func:`era_steps` is the diagnostic for such a shared fit: per era, each
+star's weighted mean relative to a reference era, and the pairwise star
+differences of those steps with errors from the scatter. When several stars
+share era zero-points, the star with most exposures sets them and a
+star-dependent step lands on the others; a pairwise difference beyond
+3 sigma flags it.
 """
 
 from __future__ import annotations
@@ -24,7 +31,14 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import minimize
 
-__all__ = ["CombinedVelocities", "SegmentVelocities", "combine", "era_zero_points"]
+__all__ = [
+    "CombinedVelocities",
+    "SegmentVelocities",
+    "combine",
+    "era_steps",
+    "era_zero_points",
+    "format_era_steps",
+]
 
 
 @dataclass(frozen=True)
@@ -157,3 +171,145 @@ def era_zero_points(
         zp[e] = np.sum(w[m] * rv[m]) / np.sum(w[m])
     zp = zp - zp[ref_era]
     return rv - zp[era], zp
+
+
+def _wmean_scatter(y, w):
+    """Weighted mean, its formal error and its error from the scatter
+    (``sqrt(sum w (y - m)^2 / ((n - 1) sum w))``; NaN below 3 points, where
+    the scatter is not an error estimate)."""
+    sw = float(np.sum(w))
+    m = float(np.sum(w * y) / sw)
+    n = y.size
+    formal = float(1.0 / np.sqrt(sw))
+    scatter = float(np.sqrt(np.sum(w * (y - m) ** 2) / ((n - 1) * sw))) if n >= 3 else np.nan
+    return m, formal, scatter
+
+
+def era_steps(
+    star,
+    era,
+    rv,
+    sigma,
+    group=None,
+    night=None,
+    ref_era=None,
+    nsigma: float = 3.0,
+) -> tuple[list[dict], list[dict]]:
+    """Star-differential era-step table.
+
+    Per offset group (e.g. channel; default one group) and era, each star's
+    weighted mean RV relative to its weighted mean in the reference era
+    (``step``), and for every pair of stars present in both eras the
+    difference of their steps. A common era zero-point cancels in the
+    difference; a star-dependent step does not. Errors are from the scatter
+    of the points about each weighted mean (the formal errors are carried
+    too): an error scale inflated to absorb jitter cannot hide a step, and
+    one that is too small cannot create one. With ``night`` labels the RVs
+    are first averaged per (star, era, night), so correlated noise within a
+    night does not shrink the errors. A pair is ``flag``-ged when its
+    difference exceeds ``nsigma`` errors.
+
+    ``ref_era``: the reference era (default per group: the era with the most
+    stars, then the most points). Inputs are per measurement (exposure or
+    exposure and channel); non-finite values and errors are skipped.
+
+    Returns (star rows, pair rows), lists of dicts with keys
+    ``group, era, ref_era, star, n, mean, err, err_formal, step, step_err``
+    and ``group, era, ref_era, star_a, star_b, diff, err, z, flag``.
+    """
+    star = np.asarray(star).astype(str)
+    era = np.asarray(era).astype(str)
+    rv = np.asarray(rv, float)
+    sigma = np.asarray(sigma, float)
+    group = np.full(rv.size, "all") if group is None else np.asarray(group).astype(str)
+    nt = None if night is None else np.asarray(night)
+    ok = np.isfinite(rv) & np.isfinite(sigma) & (sigma > 0)
+    srows, prows = [], []
+    for g in dict.fromkeys(group[ok]):
+        sel = ok & (group == g)
+        stats = {}
+        for s in sorted(set(star[sel])):
+            for e in sorted(set(era[sel & (star == s)])):
+                m = sel & (star == s) & (era == e)
+                y, w = rv[m], 1.0 / sigma[m] ** 2
+                if nt is not None:
+                    ns, ni = np.unique(nt[m], return_inverse=True)
+                    wn = np.bincount(ni, w, ns.size)
+                    y, w = np.bincount(ni, w * y, ns.size) / wn, wn
+                mean, formal, scatter = _wmean_scatter(y, w)
+                stats[(s, e)] = (int(y.size), mean, scatter, formal)
+        eras = sorted({e for _, e in stats})
+        if ref_era is not None and str(ref_era) in eras:
+            ref = str(ref_era)
+        else:
+            ref = max(
+                eras,
+                key=lambda e: (
+                    sum(1 for (_, ee) in stats if ee == e),
+                    sum(v[0] for (_, ee), v in stats.items() if ee == e),
+                ),
+            )
+        stars = sorted({s for s, _ in stats})
+        step = {}
+        for (s, e), (n, mean, err, formal) in sorted(stats.items(), key=lambda x: x[0][::-1]):
+            row = dict(group=g, era=e, ref_era=ref, star=s, n=n, mean=mean, err=err)
+            row["err_formal"] = formal
+            if (s, ref) in stats:
+                r = stats[(s, ref)]
+                st = mean - r[1]
+                se = 0.0 if e == ref else float(np.hypot(err, r[2]))
+                step[(s, e)] = (st, se)
+                row.update(step=st, step_err=se)
+            else:
+                row.update(step=np.nan, step_err=np.nan)
+            srows.append(row)
+        for e in eras:
+            if e == ref:
+                continue
+            for i, a in enumerate(stars):
+                for b in stars[i + 1 :]:
+                    if (a, e) not in step or (b, e) not in step:
+                        continue
+                    d = step[(a, e)][0] - step[(b, e)][0]
+                    err = float(np.hypot(step[(a, e)][1], step[(b, e)][1]))
+                    z = d / err if np.isfinite(err) and err > 0 else np.nan
+                    prows.append(
+                        dict(
+                            group=g,
+                            era=e,
+                            ref_era=ref,
+                            star_a=a,
+                            star_b=b,
+                            diff=d,
+                            err=err,
+                            z=z,
+                            flag=bool(np.isfinite(z) and abs(z) > nsigma),
+                        )
+                    )
+    return srows, prows
+
+
+def format_era_steps(srows, prows) -> str:
+    """The :func:`era_steps` table as tab-separated text: one ``star`` row
+    per (group, era, star), then one ``pair`` row per (group, era, pair);
+    velocities in the input unit (m/s)."""
+    cols = (
+        "kind group era ref_era star star_b n mean err err_formal step step_err diff z flag"
+    ).split()
+    out = ["\t".join(cols)]
+
+    def f(x):
+        if isinstance(x, bool | np.bool_):
+            return str(int(x))
+        if isinstance(x, float):
+            return f"{x:.7g}" if np.isfinite(x) else "nan"
+        return str(x)
+
+    for r in srows:
+        d = dict(kind="star", **r)
+        out.append("\t".join(f(d.get(c, "")) for c in cols))
+    for r in prows:
+        d = dict(kind="pair", star=r["star_a"], **{k: v for k, v in r.items() if k != "star_a"})
+        d["step_err"] = ""
+        out.append("\t".join(f(d.get(c, "")) for c in cols))
+    return "\n".join(out) + "\n"
