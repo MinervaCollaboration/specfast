@@ -1,0 +1,16 @@
+POST HOC P1 solar DRP, days hp rms <= 1.0: 149764 exposures, 623 days, cadence 83 s, high-passed rms 0.756 m/s
+   ACF(1) ~  83 s: -0.023 [-0.028, -0.017]
+   ACF(2) ~ 166 s: -0.634 [-0.643, -0.625]
+   ACF(3) ~ 249 s: +0.181 [+0.171, +0.191]
+   ACF(4) ~ 332 s: +0.448 [+0.435, +0.459]
+   ACF(5) ~ 415 s: -0.184 [-0.194, -0.174]
+   ACF(6) ~ 498 s: -0.322 [-0.335, -0.309]
+   ACF(7) ~ 581 s: +0.092 [+0.083, +0.102]
+   ACF(8) ~ 664 s: +0.146 [+0.132, +0.158]
+   ACF(4) - ACF(2) = +1.082 [+1.061, +1.102]
+   -> P1: the method detects p-modes
+POST HOC P2 tau Ceti DRP, nights rms <= 1.0: 807 exposures, 123 nights, 652 consecutive pairs (median gap 144 s); within-night rms 0.372 m/s
+   gamma -0.2028; permutation null mean -0.1410, 95% [-0.2086, -0.0737]; P(null <= gamma) 0.0374
+   -> P2: no lag-1 signal
+   p-mode model (4.0 mHz, 102 s): rho(144 s) -0.68; implied p-mode variance fraction +0.09 -> rms ~0.11 m/s of 0.37 (derived, approximate)
+   (P1 rule met on the cut data; all of this is post hoc)
