@@ -404,7 +404,7 @@ learned observer-frame residual test.
 
 ## 2026-11-21: Re-extracting pre-mid-2018 with v1.0.0 (branch reextract)
 
-v1.0.0 runs on radish (Python 2.7 env on /pool) and reproduces the archived
+v1.0.0 runs in a local Python 2.7 environment and reproduces the archived
 v1.0.0 products (7 frames from 2018-10/11: flux ratio 0.9999-1.0000,
 per-pixel scatter 0.02-0.04 sigma, identical wavelength HDU). Changes:
 paths and I/O, plus a mathematically identical diagonal shortcut in
@@ -4355,7 +4355,7 @@ formal window errors are ~1.18x too small.
 
 Design consequence: wavelength = p + D(p) + S(tel, era, order, p) as
 per-era calibration products from B stars, plus a per-exposure quadratic.
-Product: kiwispec_wavestatic_v1.fits (radish results directory).
+Product: kiwispec_wavestatic_v1.fits (collaboration-private results directory).
 
 ## 2026-11-24: Is the common nightly excess stellar? (testbed branch activity)
 
@@ -4493,7 +4493,7 @@ the per-telescope breaks part of the standard chain.
   (stellar activity is a candidate: era zero-points already remove the
   common instrument mode at era level). Cross-star correlation of binned
   residuals is inconclusive (5-14 overlapping bins). Results:
-  work/results/allan/ (radish).
+  work/results/allan/ (collaboration-private).
 
 ## 2026-11-24: Charge-transfer inefficiency (testbed branch cti)
 
@@ -4674,7 +4674,7 @@ span, mostly through the within-night scatter (legacy 6.5-10 m/s against
 ~3). The selections differ (legacy rows cut on its own errors; the test
 bed on its gates), so this is a baseline, not a matched comparison; a
 matched-exposure comparison is still to do. Files: legacy_rv results
-directory (radish).
+directory (collaboration-private).
 
 ## 2026-11-24: Do residuals depend on barycentric velocity? (testbed branch bervcheck)
 
