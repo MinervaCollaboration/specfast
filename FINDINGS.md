@@ -6400,3 +6400,14 @@ Next suspects: the era-blind learned components (the template and the
 learned iodine correction are learned mostly in the h3 ~ 0.006 eras),
 tested by a joint with a frozen Gaussian LSF and by one with per-era
 learned corrections, scored on the era-step table.
+
+**Correction (same day): the joint row is not yet star-differential.**
+The scoring chain builds the era zero-points from sigma Dra's test-bed
+v5 fits in every run; sigma Dra has not been through the engine. So the
+joint's "tau Cet minus sigma Dra" compares engine tau Cet with v5 sigma
+Dra. Its extra +8 m/s in 16a (and -3.3 in 16c) may be a common-mode era
+shift of the joint model, which would cancel once both stars share it.
+Only v5's +9 m/s (both stars from v5) is established as star-differential.
+The double-counting reading above is untested. The control is sigma Dra
+through the same joint configuration, then rescoring with both stars from
+the engine.
