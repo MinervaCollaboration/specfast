@@ -6357,3 +6357,46 @@ files (DRIFTREF), not one as the 11-25 entry said.
   (intermediate), no correlation with NEID's local changes, and it does not
   remove the remainder (variance ratio 49). The remaining m120/m117 excess
   needs bright calibration frames.
+
+## 2026-12-05: The joint model's 2016 penalty: a star-differential era step, not the LSF maps' extraction (testbed branch x2bstar)
+
+**What the 2016-17 penalty is.** Mean tau Cet minus sigma Dra velocity per
+era, relative to 2018-19 (m/s):
+
+| run | 16a | 16c | 2017 | 19b |
+|---|---|---|---|---|
+| v5 | +9.0 +- 1.4 | +0.3 +- 0.9 | +0.5 +- 0.5 | -1.4 +- 0.6 |
+| specfast v5-equivalent | +9.0 +- 1.3 | -0.9 +- 0.9 | +0.5 +- 0.5 | -1.0 +- 0.6 |
+| specfast joint | **+17.1 +- 1.2** | **-3.3 +- 0.9** | +0.4 +- 0.5 | -2.3 +- 0.6 |
+
+The scoring fits era zero-points shared by both stars. sigma Dra dominates
+16a (143 exposures against tau Cet's 8), so any star-dependent step lands
+on tau Cet. v5 already carried a 9 m/s one, hidden by its inflated errors.
+The joint doubles it, and that is most of the joint's paired 2016 penalty
+(ML excess +4.08). Correction to the 12-03 entry: 2016-17 does have its own
+B-star maps. Only e2016b falls back to the all-era map, and tau Cet has no
+exposures there.
+
+**Hypothesis tested (pre-registered): the per-era B-star maps were fitted
+on the legacy extraction, while the engine runs on x2-0.4.** Pilot: the
+same B-star fitter on 40 x2-0.4 frames, 20 nights each from e2016a and
+e2018d, paired trace by trace with the legacy fits (1,859 traces). Rule:
+the extraction matters if a CI excludes 0 and |dh3| > 0.002 or |ds0/s0| > 1%.
+
+| era | ds0/s0 | dh3 |
+|---|---|---|
+| 16a | +0.0007 [+0.0005, +0.0010] | +0.0001 [+0.0000, +0.0001] |
+| 18d | +0.0005 [+0.0004, +0.0007] | +0.0000 [-0.0000, +0.0001] |
+
+**Rejected:** every difference is 10-20x below threshold, although the two
+extractions do differ (a 2.3% flux-scale difference and 1.1% pixel scatter
+on a B-star trace). No rebuild is needed.
+
+**The early LSF really was different.** On the x2-0.4 extraction too, the
+16a B-star LSF is symmetric (h3 -0.0003 against +0.0060 in 2018-19), ~2%
+narrower and more peaked (h4 -0.026 against -0.020). The era-0 map is right.
+So the doubled step comes from how the joint handles a real LSF change.
+Next suspects: the era-blind learned components (the template and the
+learned iodine correction are learned mostly in the h3 ~ 0.006 eras),
+tested by a joint with a frozen Gaussian LSF and by one with per-era
+learned corrections, scored on the era-step table.
