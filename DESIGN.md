@@ -340,6 +340,72 @@ activity):
 - Line-by-line and activity indicators are computed here from stored
   segment or line velocities, without refitting spectra.
 
+## Error model
+
+`specfast.errmodel` (2026-12-05): ONE fitted model for the variance of
+every block velocity, shared by the instrument studies (NEID, NRES,
+KiwiSpec):
+
+    var_b = a * sigma_formal,b^2 + s^2(z_b),    log s^2(z) = c . x(z)
+
+- **Covariates** `z_b`, chosen by configuration: order (or order
+  wavelength), instrument cell (site / telescope / fibre / era), stellar
+  Teff bin, hour angle, S/N, or any column. Categorical covariates are
+  one-hot (treatment-coded, first level the reference); continuous ones
+  are low-order polynomials of a standardized value (`log` for S/N by
+  default). The scale `a` is fitted or fixed at 1.
+- **Joint by design.** Spectral type, hour angle and telescope are terms of
+  one model fitted at once, never separate fits whose effects would alias.
+- **Fitted on scatter without stellar signal.** Block velocities about a
+  combined velocity per unit (`fit_on`: an exposure, a noon-to-noon night,
+  a local day, or any unit column; per target), with per-(block, era)
+  offsets: `v_b = mu_unit + O_group + e_b`, the linear model of
+  `specfast.combine`. The unit velocities absorb the star (orbit, activity
+  on timescales longer than the unit). The criterion is the REML
+  likelihood used by `combine`: the unit velocities and offsets are
+  profiled out, and `log det(D^T W D)` accounts for the degrees of freedom
+  they remove. With n blocks per unit, plain maximum likelihood is low by
+  about (n - 1) / n; REML is not (tested at 3 blocks per exposure). Large
+  tables stay cheap: the unit block is diagonal, so every evaluation is a
+  Schur complement onto the offsets (analytic gradient; covariance of the
+  coefficients from the Hessian). Standardized residuals beyond 5 sigma are
+  clipped iteratively.
+- **Train / test.** `fit(table, covariates, mask)` fits on the rows of
+  `mask` (e.g. the train half of a locked split, given by the caller) and
+  `predict(table)` gives `var_b` for every row. `calibration(table, model,
+  by, mask=test)` re-solves the within-unit scatter on the held-out rows and
+  tabulates, per level, the mean squared standardized residual under the
+  model (~1 if calibrated) and under the formal errors (the residual /
+  formal variance ratio). Split by whole units (nights or exposures), so a
+  test unit's combined velocity never uses training blocks.
+- **Outputs.** The model (coefficients, covariance, encodings, fit
+  statistics, provenance with the sha256 of the training data and of each
+  input file) is saved as JSON or NPZ. `combine_exposures` re-combines
+  block velocities with weights `1 / var_b` (offsets solved jointly; the
+  marginal error of each exposure velocity, offsets estimated).
+- **Configuration and use:**
+
+  ```yaml
+  error_model: {covariates: [order, cell, teff_bin, ha, snr], fit_on: within_night}
+  ```
+
+  `specfast-errmodel fit blocks.fits --config em.yaml --covariates
+  extra.csv --train split.csv -o model.json`, then `specfast-errmodel apply
+  blocks.fits --model model.json --covariates extra.csv -o
+  exposures_errmodel.fits`. The side table `extra.csv` holds the
+  covariates the engine does not write (cell, Teff bin, S/N, wavelength),
+  joined on file / target / channel / order / sub. `ha` is derived from
+  `mjd_mid_utc` when given an RA and longitude. In the engine, the run
+  configuration's `error_model: {file, covariates_table}` writes
+  `exposures_errmodel.fits` after the fit. The template step keeps the
+  formal weights.
+- **Validation cases** (run by the instrument studies under their locked
+  pre-registrations, not in this repository's tests): the NEID per-order
+  table (`studies/neidframe/per_order_table.csv`: per-order S/N, intercept
+  and excess terms) and the NRES per-cell residual / formal ratios. NEID
+  order m120's intercept is anomalous: it is not a training example in
+  any document or test here.
+
 ## Data model and provenance
 
 - **Exposure**: a normalized view of one reduced KiwiSpec frame. A

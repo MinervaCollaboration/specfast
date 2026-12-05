@@ -24,6 +24,10 @@ the no-gas-cell path.
   from pure-function components (wavelength solution, LSF, star, iodine
   cell or none, continuum) on a fine ln(lambda) grid, integrated over
   pixels; then `specfast.combine` solves offsets and the error model.
+- **errmodel** (`specfast.errmodel`, `specfast-errmodel`): one fitted
+  excess-variance model of the block velocities (`a sigma^2 + s^2(z)` over
+  order, cell, Teff bin, hour angle, S/N), by REML on within-exposure or
+  within-night scatter; the weights for combining exposure velocities.
 
 The instrument (`specfast.instrument`) is data: YAML files in
 `src/specfast/instruments/`. Conventions (`specfast.conventions`) match
