@@ -1,0 +1,3 @@
+124 exposures, 25 nights
+split S: within-night rms full 0.509 (formal 0.319); rho 0.91; common 0.417 m/s; r(A,B) +0.51; n 124
+split O: within-night rms full 0.509 (formal 0.319); rho 0.97; common 0.405 m/s; r(A,B) +0.46; n 124
