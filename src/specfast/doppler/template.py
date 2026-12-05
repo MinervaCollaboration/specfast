@@ -153,6 +153,7 @@ __all__ = [
     "combine_velocities",
     "infer_template",
     "pixel_matrix",
+    "pooled_template_step",
     "prior_on_grid",
     "scatter_inflated",
     "separability",
@@ -806,6 +807,10 @@ class TemplateSolver:
         #: Compute the template's own variance (selected inversion) at every
         #: template step; switch off to save time until the last one.
         self.want_sigma = True
+        #: Per order, the spectrum the template step's shift gauge refers to
+        #: instead of the default (prior in modify mode, previous template in
+        #: infer mode); set by the caller.
+        self.gauge_reference: dict = {}
         self._sync()
 
     # ----------------------------------------------------------- state sync
@@ -885,41 +890,57 @@ class TemplateSolver:
         no-op for a fixed template)."""
         if self.fixed_star:
             return
-        cfg = self.config
         for o in self.orders:
-            g = self.grids[o]
-            N = sp.csr_matrix((g.n, g.n))
-            rhs = np.zeros(g.n)
-            for i, (b, p) in enumerate(zip(self.blocks, self.params, strict=True)):
-                if b.order != o:
-                    continue
-                m = b.model
-                star = m.factor(self.star)
-                M = self._pixel_operator(i)
-                obs = m.fine_spectrum(p, b.ctx, skip=(self.star,))
-                W = interpolation_matrix(g, star.rest_lnlam(p[self.star], m.grid.lnlam, b.ctx))
-                A = M @ sp.diags(obs) @ W
-                w = self._weights(b)
-                Aw = A.T @ sp.diags(w)
-                N = N + Aw @ A
-                rhs += Aw @ (np.asarray(b.data, dtype=np.float64) - cti_offset(m, p, b.ctx))
-            D = second_difference(g.n)
-            R = sp.identity(g.n) / self.prior_sigma**2 + (D.T @ D) / cfg.smooth_sigma**2
-            # Gauge: the update must not shift the template (a shift is the
-            # zero point's job). The constraint is the shift the data would
-            # measure between the new template and the reference (prior; in
-            # infer mode the previous template), linearized:
-            # (N_data g)' (s - s_ref) = 0 with g the reference's derivative.
-            ref = self.prior[o] if self.mode == "modify" else self.flux[o]
-            gvec = N @ np.gradient(ref)
-            con = (gvec, float(gvec @ ref)) if np.any(gvec) else None
-            x, var = solve_banded_spd(
-                N + R, rhs + R @ self.prior[o], want_diag=self.want_sigma, constraint=con
-            )
-            self.flux[o] = x
-            if var is not None:
-                self.flux_sigma[o] = np.sqrt(var)
+            N, rhs = self.template_system(o)
+            self.solve_template(o, N, rhs)
         self._sync()
+
+    def template_system(self, o):
+        """Data normal equations (N, rhs) of this solver's blocks of order
+        ``o`` for the template nodes (velocities and nuisances held)."""
+        g = self.grids[o]
+        N = sp.csr_matrix((g.n, g.n))
+        rhs = np.zeros(g.n)
+        for i, (b, p) in enumerate(zip(self.blocks, self.params, strict=True)):
+            if b.order != o:
+                continue
+            m = b.model
+            star = m.factor(self.star)
+            M = self._pixel_operator(i)
+            obs = m.fine_spectrum(p, b.ctx, skip=(self.star,))
+            W = interpolation_matrix(g, star.rest_lnlam(p[self.star], m.grid.lnlam, b.ctx))
+            A = M @ sp.diags(obs) @ W
+            w = self._weights(b)
+            Aw = A.T @ sp.diags(w)
+            N = N + Aw @ A
+            rhs += Aw @ (np.asarray(b.data, dtype=np.float64) - cti_offset(m, p, b.ctx))
+        return N, rhs
+
+    def solve_template(self, o, N, rhs) -> None:
+        """Set order ``o``'s template from data normal equations (N, rhs)
+        under the prior, the smoothness term and the shift gauge (does not
+        sync the block parameters)."""
+        cfg = self.config
+        g = self.grids[o]
+        D = second_difference(g.n)
+        R = sp.identity(g.n) / self.prior_sigma**2 + (D.T @ D) / cfg.smooth_sigma**2
+        # Gauge: the update must not shift the template (a shift is the
+        # zero point's job). The constraint is the shift the data would
+        # measure between the new template and the reference (prior; in
+        # infer mode the previous template; or ``gauge_reference``, e.g. the
+        # template of a reference group of exposures), linearized:
+        # (N_data g)' (s - s_ref) = 0 with g the reference's derivative.
+        ref = self.gauge_reference.get(o)
+        if ref is None:
+            ref = self.prior[o] if self.mode == "modify" else self.flux[o]
+        gvec = N @ np.gradient(ref)
+        con = (gvec, float(gvec @ ref)) if np.any(gvec) else None
+        x, var = solve_banded_spd(
+            N + R, rhs + R @ self.prior[o], want_diag=self.want_sigma, constraint=con
+        )
+        self.flux[o] = x
+        if var is not None:
+            self.flux_sigma[o] = np.sqrt(var)
 
     def observatory_step(self) -> None:
         """One Gauss-Newton step for the learned observatory corrections of
@@ -1295,6 +1316,30 @@ def pooled_observatory_step(solvers, o, weights=None) -> dict:
         s._sync()
     tot = sum(tr) or 1.0
     return dict(share=[x / tot for x in tr], rms_step=float(np.sqrt(np.mean(delta**2))))
+
+
+def pooled_template_step(solvers, o) -> None:
+    """Template step for order ``o`` of one template shared by several
+    solvers (e.g. one per group of exposures that learns its own observed-
+    frame correction): their data normal equations are summed and solved
+    once under the first solver's prior, smoothness and gauge, and the
+    result is set in every solver. The template must live on the same node
+    grid in all of them."""
+    systems = [s.template_system(o) for s in solvers]
+    n = solvers[0].grids[o].n
+    if any(s.grids[o].n != n for s in solvers):
+        raise ValueError(f"order {o!r}: solvers disagree on the template grid")
+    N, rhs = systems[0]
+    for Ni, ri in systems[1:]:
+        N = N + Ni
+        rhs = rhs + ri
+    head = solvers[0]
+    head.solve_template(o, N, rhs)
+    for s in solvers:
+        if s is not head:
+            s.flux[o] = head.flux[o].copy()
+            s.flux_sigma[o] = head.flux_sigma[o].copy()
+        s._sync()
 
 
 def infer_template(
