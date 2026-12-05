@@ -551,14 +551,32 @@ class OrderWorker:
             )
         down = float(mcfg.telluric.downweight.get(o, mcfg.telluric.downweight.get(str(o), 1.0)))
         iod = factors[0] if factors and factors[0].name == "iodine" else None
-        blocks, meta, params = [], [], []
+        # fitted window of each trace, and its sub-blocks (model.blocks)
+        wins = []
         for r in rows:
+            lam = r["init"][4]
+            win = np.where((lam >= lam[0] + buff) & (lam <= lam[-1] - buff))[0]
+            wins.append(None if win.size < 200 else (int(win[0]), int(win[-1])))
+        nsub = self._nsub([b - a + 1 for a, b in (w for w in wins if w)])
+        sub_grids = None
+        if nsub > 1:
+            sub_grids = []
+            for k in range(nsub):
+                lo_k, hi_k = np.inf, -np.inf
+                for r, wn in zip(rows, wins, strict=True):
+                    if wn is None:
+                        continue
+                    e = _sub_edges(*wn, nsub)
+                    lam = r["init"][4]
+                    lo_k, hi_k = min(lo_k, lam[e[k]]), max(hi_k, lam[e[k + 1] - 1])
+                sub_grids.append(_sub_grid(grid, lo_k, hi_k, 60.0))
+        blocks, meta, params = [], [], []
+        for r, wn in zip(rows, wins, strict=True):
             fr, ch = r["fr"], r["ch"]
             coeffs, bxc, bxs, D, lam, table = r["init"]
-            win = np.where((lam >= lam[0] + buff) & (lam <= lam[-1] - buff))[0]
-            if win.size < 200:
+            if wn is None:
                 continue
-            p0, p1 = int(win[0]), int(win[-1])
+            p0, p1 = wn
             pixels = np.arange(p0, p1 + 1, dtype=float)
             half = 0.5 * (p1 - p0)
             xc = p0 + half
@@ -579,85 +597,25 @@ class OrderWorker:
                 a0 = np.polynomial.polynomial.polyfit(t, lam[p0 : p1 + 1], mcfg.wavelength.degree)
             else:
                 a0 = np.zeros(mcfg.wavelength.degree + 1)
-            cont = PolynomialContinuum(
-                degree=mcfg.continuum_degree, x_center=xc, x_scale=half, name="continuum"
-            )
             pixel_mps = C_MPS * float(np.median(np.diff(lam[p0 : p1 + 1]) / lam[p0:p1]))
+            # the LSF map spans the whole window, whatever the sub-blocks
             lsf, lsfp = self._lsf(fr, ch, o, grid, p0, p1, pixel_mps)
             if lsf is None:
                 self.log.append((fr.name, ch, o, "no_lsf_calibration", ""))
                 continue
-            det, detp = None, None
-            if mcfg.detector_map:
-                det = DetectorMap(npix=pixels.size, name="detector")
-                detp = self._detector_map(ch, o, p0, p1)
-            model = ForwardModel(
-                wavelength=wave,
-                continuum=cont,
-                lsf=lsf,
-                factors=(stars[fr.target], *factors),
-                grid=grid,
-                pixels=pixels,
-                cti=cti,
-                detector=det,
-                sampling=mcfg.sampling,
-            )
-            data = r["flux"][p0 : p1 + 1].astype(float)
-            sig = r["sig"][p0 : p1 + 1].astype(float) * down
-            for lo_a, hi_a in targets[fr.target].mask_angstrom:
-                sig = np.where((lam[p0 : p1 + 1] >= lo_a) & (lam[p0 : p1 + 1] <= hi_a), np.inf, sig)
-            if tel_mask_fn is not None:
-                sig = np.where(tel_mask_fn(lam[p0 : p1 + 1]), np.inf, sig)
-            p = {
-                "wavelength": {"coeffs": a0},
-                "continuum": {
-                    "coeffs": np.r_[
-                        np.nanpercentile(data[np.isfinite(sig)], 90),
-                        np.zeros(mcfg.continuum_degree),
-                    ]
-                },
-                "lsf": lsfp,
-                "star": {"v": np.array([targets[fr.target].star.rv_kms * 1e3])},
-            }
-            if iod is not None:
-                p["iodine"] = {"k": np.array([1.0])}
-                if iod.correction is not None:
-                    p["iodine"]["dtau"] = np.zeros(iod.correction.n)
-            if any(f.name == "telluric" for f in factors):
-                p["telluric"] = {"water": np.array([1.0])}
-            if cti is not None:
-                cp = SerialCTI.kiwispec_default()
-                if mcfg.cti.trap is not None:
-                    cp["trap"] = np.array(mcfg.cti.trap, float)
-                if mcfg.cti.signal_scale is not None:
-                    cp["signal_scale"] = np.array([mcfg.cti.signal_scale])
-                p["cti"] = cp
-            if det is not None:
-                p["detector"] = detp
-            ctx = ExposureContext(
-                z_bary=fr.z_bary, airmass=float(fr.airmass[self.ins.arms[0].channels.index(ch)])
-            )
-            key = (fr.name, ch)
-            b = Block(
-                key=key, order=o, model=model, data=data, sigma=sig, ctx=ctx, start=p, channel=ch
-            )
-            blocks.append(b)
-            meta.append(
-                dict(
-                    frame=fr.name,
-                    ch=ch,
-                    order=o,
-                    mjd=fr.mjd_mid,
-                    z_bary=fr.z_bary,
-                    p0=p0,
-                    p1=p1,
-                    era_lsf=(self.cal.lsf_map.era(fr.mjd_mid) if self.cal.lsf_map else 0),
-                    target=fr.target,
-                    group=self.group(o, fr.target),
-                    flat=targets[fr.target].mode == "flat",
-                )
-            )
-            params.append(p)
+            edges = _sub_edges(p0, p1, nsub)
+            for k in range(nsub):
+                q0, q1 = int(edges[k]), int(edges[k + 1] - 1)
+                b, p, mt = self._make_block(
+                    r, o, k, nsub, q0, q1, xc, half, wave, a0, lsf, lsfp,
+                    grid if sub_grids is None else sub_grids[k],
+                    stars, factors, iod, cti, down, targets, tel_mask_fn,
+                )  # fmt: skip
+                if b is None:
+                    continue
+                blocks.append(b)
+                meta.append(mt)
+                params.append(p)
         self.blocks[o], self.meta[o] = blocks, meta
         self.params[o] = [
             {c: {k: np.array(v, float) for k, v in d.items()} for c, d in p.items()} for p in params
@@ -695,6 +653,114 @@ class OrderWorker:
             self.sol_index[(o, ti)] = idx
             for j, i in enumerate(idx):
                 self.params[o][i] = sol.params[j]
+
+    def _nsub(self, lengths):
+        """Sub-blocks per trace (``model.blocks``)."""
+        bc = self.cfg.model.blocks
+        if bc.max_pixels is None:
+            return int(bc.split)
+        if not lengths:
+            return 1
+        return max(1, int(np.ceil(float(np.median(lengths)) / bc.max_pixels)))
+
+    def _make_block(
+        self, r, o, k, nsub, q0, q1, xc, half, wave, a0, lsf, lsfp, grid,
+        stars, factors, iod, cti, down, targets, tel_mask_fn,
+    ):  # fmt: skip
+        """Block ``k`` of ``nsub`` of a trace: pixels q0..q1 of the window
+        (centre ``xc``, half-width ``half``), the trace's wavelength
+        solution and LSF; its own continuum. Returns (block, params, meta),
+        or Nones when the sub-block has too few unmasked pixels."""
+        mcfg = self.cfg.model
+        fr, ch = r["fr"], r["ch"]
+        lam = r["init"][4]
+        pixels = np.arange(q0, q1 + 1, dtype=float)
+        sxc, shalf = (xc, half) if nsub == 1 else (0.5 * (q0 + q1), max(0.5 * (q1 - q0), 0.5))
+        cont = PolynomialContinuum(
+            degree=mcfg.continuum_degree, x_center=sxc, x_scale=shalf, name="continuum"
+        )
+        det, detp = None, None
+        if mcfg.detector_map:
+            det = DetectorMap(npix=pixels.size, name="detector")
+            detp = self._detector_map(ch, o, q0, q1)
+        model = ForwardModel(
+            wavelength=wave,
+            continuum=cont,
+            lsf=lsf,
+            factors=(stars[fr.target], *factors),
+            grid=grid,
+            pixels=pixels,
+            cti=cti,
+            detector=det,
+            sampling=mcfg.sampling,
+        )
+        data = r["flux"][q0 : q1 + 1].astype(float)
+        sig = r["sig"][q0 : q1 + 1].astype(float) * down
+        lw = lam[q0 : q1 + 1]
+        for lo_a, hi_a in targets[fr.target].mask_angstrom:
+            sig = np.where((lw >= lo_a) & (lw <= hi_a), np.inf, sig)
+        if tel_mask_fn is not None:
+            sig = np.where(tel_mask_fn(lw), np.inf, sig)
+        ngood = int(np.sum(np.isfinite(sig)))
+        if nsub > 1 and ngood < max(50, 0.1 * sig.size):
+            self.log.append((fr.name, ch, o, "sub_block_masked", f"sub {k}: {ngood} px"))
+            return None, None, None
+        p = {
+            "wavelength": {"coeffs": np.array(a0, float)},
+            "continuum": {
+                "coeffs": np.r_[
+                    np.nanpercentile(data[np.isfinite(sig)], 90),
+                    np.zeros(mcfg.continuum_degree),
+                ]
+            },
+            "lsf": {kk: np.array(v, float) for kk, v in lsfp.items()},
+            "star": {"v": np.array([targets[fr.target].star.rv_kms * 1e3])},
+        }
+        if iod is not None:
+            p["iodine"] = {"k": np.array([1.0])}
+            if iod.correction is not None:
+                p["iodine"]["dtau"] = np.zeros(iod.correction.n)
+        if any(f.name == "telluric" for f in factors):
+            p["telluric"] = {"water": np.array([1.0])}
+        if cti is not None:
+            cp = SerialCTI.kiwispec_default()
+            if mcfg.cti.trap is not None:
+                cp["trap"] = np.array(mcfg.cti.trap, float)
+            if mcfg.cti.signal_scale is not None:
+                cp["signal_scale"] = np.array([mcfg.cti.signal_scale])
+            p["cti"] = cp
+        if det is not None:
+            p["detector"] = detp
+        ctx = ExposureContext(
+            z_bary=fr.z_bary, airmass=float(fr.airmass[self.ins.arms[0].channels.index(ch)])
+        )
+        b = Block(
+            key=(fr.name, ch), order=o, model=model, data=data, sigma=sig, ctx=ctx, start=p,
+            channel=ch,
+        )  # fmt: skip
+        mt = dict(
+            frame=fr.name,
+            ch=ch,
+            order=o,
+            sub=k,
+            nsub=nsub,
+            mjd=fr.mjd_mid,
+            z_bary=fr.z_bary,
+            p0=q0,
+            p1=q1,
+            era_lsf=(self.cal.lsf_map.era(fr.mjd_mid) if self.cal.lsf_map else 0),
+            target=fr.target,
+            group=self.group(o, fr.target),
+            flat=targets[fr.target].mode == "flat",
+        )
+        return b, p, mt
+
+    def _state_key(self, o, i):
+        """The key of block i of order o in a saved state: (frame, channel),
+        plus the sub-block index when traces are split."""
+        m = self.meta[o][i]
+        b = self.blocks[o][i]
+        return b.key if m.get("nsub", 1) == 1 else (*b.key, m["sub"])
 
     def _load_correction(self, o, sol, grid):
         """Start the learned iodine correction of order ``o`` from an earlier
@@ -933,7 +999,7 @@ class OrderWorker:
     def keys(self):
         return {
             o: [
-                (b.key, m["z_bary"], m["group"], m.get("flat", False))
+                (b.key, m["z_bary"], m["group"], m.get("flat", False), m.get("sub", 0))
                 for b, m in zip(self.blocks[o], self.meta[o], strict=True)
             ]
             for o in self.orders
@@ -1006,7 +1072,7 @@ class OrderWorker:
         return stats
 
     # ------------------------------------------------------------ project
-    def project(self, nseg, projection):
+    def project(self, nseg, projection, segment_continuum=None, min_good=0.1, max_vif=1e4):
         rows = []
         for o in self.orders:
             for i, (b, p, m) in enumerate(
@@ -1022,7 +1088,16 @@ class OrderWorker:
                     out["labels"] = sol.labels
                     if projection:
                         out["proj"] = project_block(
-                            b.model, p, b.ctx, b.data, b.sigma, free, nseg=nseg
+                            b.model,
+                            p,
+                            b.ctx,
+                            b.data,
+                            b.sigma,
+                            free,
+                            nseg=nseg,
+                            segment_continuum=segment_continuum,
+                            min_good_fraction=min_good,
+                            max_vif=max_vif,
                         )
                 except Exception as exc:  # noqa: BLE001
                     self.log.append((m["frame"], m["ch"], o, "project_error", repr(exc)))
@@ -1075,7 +1150,7 @@ class OrderWorker:
         st = {}
         for o in self.orders:
             st[o] = dict(
-                keys=[b.key for b in self.blocks[o]],
+                keys=[self._state_key(o, i) for i in range(len(self.blocks[o]))],
                 params=[
                     {
                         c: {k: np.asarray(v) for k, v in d.items() if k != "flux"}
@@ -1105,8 +1180,8 @@ class OrderWorker:
         self.warm_templates = set()
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
-            for b, p in zip(self.blocks[o], self.params[o], strict=True):
-                j = idx.get(b.key)
+            for i, (b, p) in enumerate(zip(self.blocks[o], self.params[o], strict=True)):
+                j = idx.get(self._state_key(o, i))
                 if j is None or drop_wavelength:
                     self.cold.add(id(b))
                 if j is None:
@@ -1138,6 +1213,22 @@ class OrderWorker:
                         sol.learned[o][k] = np.array(v)
                 sol._sync()
         return len(self.cold)
+
+
+def _sub_edges(p0, p1, nsub):
+    """Pixel edges of ``nsub`` equal sub-blocks of the window p0..p1
+    (sub-block k is edges[k] .. edges[k + 1] - 1; the same split as the
+    projection's segments)."""
+    return p0 + np.linspace(0, p1 - p0 + 1, nsub + 1).astype(int)
+
+
+def _sub_grid(grid: LnGrid, lam_lo: float, lam_hi: float, margin_kms: float) -> LnGrid:
+    """The slice of ``grid`` covering [lam_lo, lam_hi] plus a margin (same
+    step and phase)."""
+    m = margin_kms / C_KMS
+    i0 = max(0, int(np.floor((np.log(lam_lo) - m - grid.ln_start) / grid.step)))
+    i1 = min(grid.n - 1, int(np.ceil((np.log(lam_hi) + m - grid.ln_start) / grid.step)))
+    return LnGrid(ln_start=grid.ln_start + i0 * grid.step, step=grid.step, n=i1 - i0 + 1)
 
 
 def _extra_excluded(cfg, date, ch):
@@ -1524,6 +1615,14 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             nseed = sum(pool.call("seed_templates"))
             if nseed:
                 _progress(out, f"cold start: {nseed} infer template(s) stacked at start velocities")
+            bc = cfg.model.blocks
+            if nseed and (bc.split > 1 or bc.max_pixels is not None):
+                _progress(
+                    out,
+                    "WARNING infer from a cold start with sub-order blocks: the template and "
+                    "the sub-block continua converge very slowly (DESIGN, 'Sub-order blocks'); "
+                    "warm-start from a converged run with whole-order blocks",
+                )
         prev, prev_gated, prev_use = None, {}, None
         templ = any(t.mode != "fixed" for t in targets_of(cfg)) or (
             learned_correction(cfg) and cfg.calibrations.iodine_atlas is not None
@@ -1680,7 +1779,12 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         proj = [
             r
             for rr in pool.call(
-                "project", nseg=cfg.outputs.segments, projection=cfg.outputs.projection
+                "project",
+                nseg=cfg.outputs.segments,
+                projection=cfg.outputs.projection,
+                segment_continuum=cfg.outputs.segment_continuum,
+                min_good=cfg.outputs.segment_min_good,
+                max_vif=cfg.outputs.segment_max_vif,
             )
             for r in rr
         ]
@@ -1825,14 +1929,16 @@ def _block_table(rows, keys, zb):
         key=[None] * n,
         ch=np.empty(n, object),
         berv_kms=np.zeros(n),
+        sub=np.zeros(n, int),
     )
     for j, (o, i, v, sv, chi2, nd, cv, nit, frac, k) in enumerate(rows):
         bl["order"][j], bl["index"][j] = o, i
         bl["v"][j], bl["sv"][j], bl["chi2"][j] = v, sv, chi2
         bl["ndata"][j], bl["conv"][j], bl["niter"][j] = nd, cv, nit
         bl["frac"][j], bl["k"][j] = frac, k
-        key, z, g, flat = keys[o][i]
+        key, z, g, flat, sub = keys[o][i]
         bl["key"][j] = key
+        bl["sub"][j] = sub
         bl["group"][j] = g
         bl["flat"][j] = flat
         bl["ch"][j] = key[1]
@@ -1865,6 +1971,7 @@ def _write_outputs(
             channel=ch,
             tel=chans.index(ch),
             order=o,
+            sub=int(bl["sub"][j]),
             mjd_mid_utc=f.mjd_mid,
             exptime=f.exptime,
             z_bary_prov=f.z_bary,
@@ -1892,6 +1999,7 @@ def _write_outputs(
         if pr is not None:
             r["vseg"] = np.asarray(pr["vseg"], float)
             r["vseg_cov"] = np.asarray(pr["vseg_cov"], float).ravel()
+            r["vseg_flag"] = np.asarray(pr["seg_flag"], np.int16)
             r["shape"] = np.array([pr["shape"].get(n, np.nan) for n in SHAPE_ORDER])
             idx = [
                 pr["shape_names"].index(n) if n in pr["shape_names"] else -1 for n in SHAPE_ORDER
@@ -1906,6 +2014,7 @@ def _write_outputs(
         else:
             r["vseg"] = np.full(nseg, np.nan)
             r["vseg_cov"] = np.full(nseg * nseg, np.nan)
+            r["vseg_flag"] = np.full(nseg, -1, np.int16)
             r["shape"] = np.full(len(SHAPE_ORDER), np.nan)
             r["shape_cov"] = np.full(len(SHAPE_ORDER) ** 2, np.nan)
         lab = p.get("labels")
@@ -1921,6 +2030,8 @@ def _write_outputs(
     t = Table(rows=rows)
     t.meta["SHAPES"] = ",".join(SHAPE_ORDER)
     t.meta["NSEG"] = nseg
+    t.meta["VSEGFLAG"] = "0 ok, 1 too few unmasked px, 2 degenerate, -1 no projection"
+    t.meta["NSUB"] = int(bl["sub"].max()) + 1 if len(bl["sub"]) else 1
     t.meta["VUNIT"] = "m/s"
     t.meta["CZ"] = "c * z_meas, raw measured redshift (no barycentric correction)"
     t.meta["VDEF"] = "barycentric velocity with the provisional z_bary (audit only)"
