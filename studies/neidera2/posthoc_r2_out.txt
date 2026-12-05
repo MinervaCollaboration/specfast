@@ -1,0 +1,2 @@
+POST HOC, m117 dropped, B2 - A2, 23 nights: 23 nights; excess A 0.511 -> B 0.501 m/s; B - A -0.010 [-0.124, +0.093]; within-night rms A 0.470 B 0.472 (formal 0.332)
+POST HOC, m117 dropped, Bc - Ac, 23 nights: 23 nights; excess A 0.996 -> B 1.027 m/s; B - A +0.031 [-0.085, +0.140]; within-night rms A 0.594 B 0.592 (formal 0.376)

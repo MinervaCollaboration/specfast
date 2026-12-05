@@ -1,0 +1,64 @@
+A2: 122 frames, 15860 pieces, good 0.996
+B2: 122 frames, 15860 pieces, good 0.996
+Ac: 122 frames, 19764 pieces, good 0.802
+Bc: 122 frames, 19764 pieces, good 0.802
+PRIMARY (arm i) B2 - A2, 23 nights: 23 nights; excess A 0.527 -> B 0.501 m/s; B - A -0.026 [-0.133, +0.067]; within-night rms A 0.466 B 0.467 (formal 0.315)
+  -> no measurable change at exposure level
+  A2/B2 all 25 nights (no verdict): 25 nights; excess A 0.623 -> B 0.608 m/s; B - A -0.015 [-0.127, +0.091]; within-night rms A 0.455 B 0.457 (formal 0.317)
+  A2/B2 20240902 era only (no verdict): 11 nights; excess A 0.625 -> B 0.561 m/s; B - A -0.063 [-0.311, +0.110]; within-night rms A 0.466 B 0.468 (formal 0.316)
+SECONDARY (arm ii) Bc - Ac, 23 nights: 23 nights; excess A 0.000 -> B 0.000 m/s; B - A +0.000 [-83.638, +90.888]; within-night rms A 607.448 B 420.008 (formal 0.357)
+  -> no measurable change at exposure level
+  Ac/Bc all 25 nights (no verdict): 25 nights; excess A 0.000 -> B 5.676 m/s; B - A +5.676 [-84.207, +91.430]; within-night rms A 594.400 B 409.005 (formal 0.358)
+  Ac/Bc 20240902 era only (no verdict): 11 nights; excess A 0.000 -> B 0.000 m/s; B - A +0.000 [-100.744, +66.836]; within-night rms A 823.784 B 340.624 (formal 0.357)
+
+REMEDY CHECK: A2 excess 0.527 m/s vs round-1 run A segment level 1.017 and order level 0.583 -> split removes the projection scatter
+
+engine exposures.fits (no verdicts; per-season offsets only):
+  A2 23 nights (23): excess 0.539 m/s; within-night rms 0.466 (formal 0.315)
+  A2 25 nights (25): excess 0.630 m/s; within-night rms 0.456 (formal 0.317)
+  B2 23 nights (23): excess 0.515 m/s; within-night rms 0.468 (formal 0.315)
+  B2 25 nights (25): excess 0.616 m/s; within-night rms 0.457 (formal 0.317)
+  Ac 23 nights (23): excess 0.586 m/s; within-night rms 0.473 (formal 0.315)
+  Ac 25 nights (25): excess 0.672 m/s; within-night rms 0.462 (formal 0.316)
+  Bc 23 nights (23): excess 0.554 m/s; within-night rms 0.473 (formal 0.315)
+  Bc 25 nights (25): excess 0.653 m/s; within-night rms 0.463 (formal 0.316)
+
+per order: X within-night / night-to-night (sigma^2), A -> B
+ A2 -> B2
+  m150: -0.01 / +0.045 -> -0.01 / +0.031
+  m147: -0.12 / +0.050 -> -0.12 / +0.035
+  m144: -0.04 / +0.381 -> -0.04 / +0.379
+  m141: -0.00 / +0.099 -> -0.00 / +0.083
+  m138: +0.10 / +0.117 -> +0.10 / +0.104
+  m135: -0.04 / +0.067 -> -0.04 / +0.059
+  m132 green: +0.02 / +1.615 -> +0.02 / +0.124
+  m129 green: +0.07 / +0.649 -> +0.07 / +0.073
+  m126 green: -0.00 / +3.481 -> -0.00 / +0.082
+  m123 green: -0.13 / +8.485 -> -0.13 / +0.091
+  m120 green: +0.02 / +3.837 -> +0.02 / +1.534
+  m117 green: -0.00 / +1.331 -> -0.00 / +0.136
+  m114: +0.02 / +0.140 -> +0.02 / +0.099
+  m111: -0.05 / +0.222 -> -0.05 / +0.058
+  m108: +0.02 / +0.246 -> +0.02 / +0.110
+  m102: -0.17 / +0.485 -> -0.13 / +0.373
+  m99: +0.06 / +0.218 -> +0.06 / +0.137
+  m96: -0.12 / +0.415 -> -0.10 / +0.391
+ Ac -> Bc
+  m150: +16766.12 / -1782.427 -> +12954.19 / +12.401
+  m147: +21058.34 / -2260.129 -> +16134.59 / +31.046
+  m144: +24384.47 / -2595.800 -> +18534.02 / +31.224
+  m141: +18871.64 / -2011.774 -> +14195.66 / +42.850
+  m138: +31069.53 / -3306.667 -> +23244.12 / +62.059
+  m135: +32157.11 / -3423.533 -> +23740.16 / +67.753
+  m132 green: +23069.06 / -2452.579 -> +16950.27 / +65.566
+  m129 green: +21558.50 / -2275.218 -> +16027.63 / +44.688
+  m126 green: +25648.37 / -2716.820 -> +19311.93 / +63.552
+  m123 green: +42101.23 / -4480.475 -> +29526.52 / +118.517
+  m120 green: +37235.35 / -3961.879 -> +27369.64 / +124.073
+  m117 green: +311421199.68 / -22076043.869 -> +35257784.94 / -1865614.889
+  m114: +29442.79 / -3151.868 -> +20891.10 / +63.237
+  m111: +17357.22 / -1859.374 -> +12527.50 / +26.191
+  m108: +16357.41 / -1736.047 -> +12205.59 / +39.854
+  m102: +10571.94 / -1131.477 -> +6847.27 / +47.382
+  m99: +17965.70 / -1927.477 -> +12834.88 / +26.120
+  m96: +11635.59 / -1263.026 -> +7739.64 / +39.748
