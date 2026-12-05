@@ -874,6 +874,131 @@ episodes are per-telescope exclusion windows, not eras: T2 2019-05-08..07-14
 (excluding it improved sigma Dra).
 The break list is configuration.
 
+### Per-era learned terms (2026-12-05)
+
+**Why.** The learned iodine correction (observed frame) and the learned
+or modified stellar templates are, by default, learned from every
+exposure: one correction per order, one template per (star, order). When
+the LSF changes between eras (on the test bed the 2016a LSF is symmetric,
+later eras have h3 ~ +0.006), these terms are dominated by the eras with
+most data. Whatever part of those eras' LSF they absorb is carried into
+an era where it does not belong, on top of that era's own LSF map, and
+biases its velocities: by a different amount for each star when a star's
+template is learned mostly in other eras. The test-bed symptom is a 2016a
+star-differential era step that doubles in the joint model (FINDINGS
+2026-12-05). Learning the terms per group of eras is the test.
+
+**Configuration.**
+
+    model:
+      iodine:
+        correction_groups: era     # none (default) | era | lsf_era | [YYYY-MM-DD, ...]
+        group_min_exposures: 8
+      star:
+        template_groups: era       # same choices; modify / infer targets
+        group_min_exposures: 8
+
+- `none`: one term for every exposure (the behaviour before; outputs are
+  bit-for-bit those of a run without the keys).
+- `era`: the era label of `era_steps.tsv` (`specfast.doppler.engine.
+  era_label`): the instrument's era plus the number of per-channel breaks
+  (the instrument's and `extra_channel_breaks`) on or before the date, so
+  a telescope with its own break gets its own group from then on.
+- `lsf_era`: the eras of the LSF map file (`calibrations.lsf_map`),
+  spectrograph-wide.
+- a list of dates: groups starting on those dates, spectrograph-wide
+  (`start` before the first).
+
+The engine holds one template solver per (order, target, template group,
+correction group). A template is solved from the summed normal equations
+of all solvers of its (order, target, template group)
+(`template.pooled_template_step`); a correction from those of all solvers
+of its (order, correction group), every target included
+(`pooled_observatory_step`, as for several stars). Fixed and featureless
+targets have no template groups. Each block records its groups:
+`template_group` and `correction_group` columns in `blocks.fits` and
+`exposures.fits` (`all` when not grouped). `templates.npz` keys learned
+per group carry the group index (`o{g}_t{i}_flux`, `o{g}_c{j}_obs_iodine.
+dtau`, with `template_group_labels` and `correction_group_labels`); the
+ungrouped keys are unchanged. `iodine.correction_file` transfers per
+group: a group takes the file's correction of the same label, else the
+file's ungrouped one. A warm state from an ungrouped run starts every
+group from the ungrouped terms.
+
+**Diagnostics.** `groups.tsv` lists per group (and target) the exposures,
+nights, barycentric spread and the separability of `template.
+check_separability` at the template resolution (median over orders). A
+template group with fewer than `star.group_min_exposures` exposures, or
+whose barycentric spread cannot separate the template from the
+observed-frame terms, and a correction group with fewer than
+`iodine.group_min_exposures` exposures, or with no target that separates
+it (featureless targets constrain it directly), get a WARNING there and
+in `progress.log`. Group boundaries that are not era starts or channel
+breaks are warned about at the start of the run.
+
+**Zero points.** Separate terms per group bring separate velocity zero
+points; they are handled so that `era_steps.tsv` keeps its meaning:
+
+- *Template groups* carry a star-specific zero point each, exactly
+  degenerate with that star's mean velocity in the group, which is what
+  the star-differential era step measures. They are tied by the template
+  step's shift gauge. The group templates of a target share its per-order
+  zero points (one offset per order and target, as without groups). In
+  `modify` mode every group template is gauged to the common prior: its
+  update may not move it relative to the prior, as measured with the
+  group's own data. In `infer` mode the reference group (the template
+  group with the most exposure-channel pairs of the target) is gauged to
+  its previous template, as without groups, and every other group to the
+  reference group's current template (`TemplateSolver.gauge_reference`).
+  So a group template differs from the others in line shape, not by a
+  pure shift, and cannot absorb a star's velocity change between eras.
+  (The cold-start seeds of `infer` are each stacked at the start
+  velocities.) **`infer` with template groups is not reliable yet**: a
+  free template learned from one era's barycentric range (a few months:
+  15-30 km/s on the synthetic test) trades with the observed-frame terms
+  in directions the shift gauge does not hold, and on synthetic data with
+  no LSF change at all it put a 20-30 m/s star-differential step between
+  two eras (-28 +- 4 m/s, one star of two affected; using the reference
+  group's template as a 0.05 prior did not help). The engine warns; use
+  template groups with `modify` targets, whose common prior holds them.
+- *Correction groups* carry a zero point common to every star: a
+  shift-like component of a group's correction moves the wavelength scale
+  of all blocks of the group alike. It is held by the correction's prior;
+  what remains is a common per-era velocity offset, absorbed by the
+  combination's per-era offsets when the groups follow the era breaks
+  (hence the warning for groups that do not), and it cancels in the
+  star-differential era steps. On the synthetic test it is < 2 m/s with
+  `modify` targets and +22 to +25 m/s (both stars alike) with `infer`
+  targets.
+
+**Synthetic test** (`tests/test_eralearn.py`). One order, two
+telescopes, two stars (line widths 2.5 and 5 km/s, different barycentric
+curves), 14 exposures each over a year, 5 before and 9 after an era break.
+The true LSF has h3 = 0 in the first era and h3 = +0.08 (exaggerated) in
+the second; `modify` targets with the true spectra as priors.
+
+- *Second era's skew calibrated* (map h3 = 0.08): global and per-era
+  learning are both unbiased (first era: global -0.7 and +0.4 m/s, per
+  era -1.6 to +2.8 m/s per star and telescope, errors 0.6-4.9),
+  and per-era learning adds no star-differential step (-5.4 +- 3.4 and
+  -3.0 +- 6.2 m/s per telescope).
+- *Second era's skew missing from the calibration* (map h3 = 0): learned
+  globally, the correction and templates carry the second era's skew into
+  the first and bias both stars' first-era velocities by +10 to +18 m/s
+  (3.4-11 sigma); learned per era they are -1.6 to +2.8 m/s, consistent
+  with zero. Learning only the correction per era cleans one star (S) but
+  leaves the other at +10 m/s; learning only the templates per era leaves
+  S at +13 and T at +5, so either alone makes a star-differential step of
+  about 10 m/s that the full global or full per-era runs do not have. The
+  contamination here is nearly the same for both stars (the era offsets
+  would absorb it), and the second era's own velocities stay biased by
+  60-160 m/s, star-dependently, whatever is learned per group: an
+  uncalibrated LSF change is not something learned templates or
+  corrections can remove. So on the test bed, per-era learning can only
+  remove the part of the 2016a step that the later eras' learned terms
+  put there; whether that is the doubling is what the real-data run
+  decides.
+
 ## Error budget toward 10 cm/s (G-CLEF)
 
 G-CLEF's published PRV error budget (Podgorski et al. 2014, SPIE 9147,
