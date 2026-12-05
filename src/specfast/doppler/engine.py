@@ -421,12 +421,15 @@ class OrderWorker:
                     if np.any(mask & Mask.DARK_TRACE):
                         self.log.append((fr.name, ch, o, "dark_trace", ""))
                         continue
-                    wave_row = a.wavelength[cidx, io] if a.wavelength is not None else None
+                    # copies, never views: a view of one trace keeps the
+                    # whole frame (every channel and order) alive until the
+                    # build ends, in every worker (DESIGN, 'Memory')
+                    wave_row = a.wavelength[cidx, io].copy() if a.wavelength is not None else None
                     init = self._initial_wavelength(fr, ch, o, wave_row, npix)
                     if init is None:
                         self.log.append((fr.name, ch, o, "no_wavelength_start", ""))
                         continue
-                    flux = a.flux[cidx, io]
+                    flux = a.flux[cidx, io].copy()
                     var = a.variance[cidx, io]
                     ok = (mask & (Mask.BAD_PIXEL | Mask.SATURATED | Mask.NO_DATA)) == 0
                     sig = np.where(ok & np.isfinite(var) & (var > 0), np.sqrt(var), np.inf)
@@ -438,6 +441,7 @@ class OrderWorker:
                             fr=fr, ch=ch, ci=self.channels.index(ch), flux=flux, sig=sig, init=init
                         )
                     )
+            del spec, a  # one frame in memory at a time
         for o in self.orders:
             self._build_order(o, rows[o], npix, buff)
 
