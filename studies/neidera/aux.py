@@ -4,7 +4,8 @@ usage: python aux.py OUT_DIR CACHE1.npz [CACHE2.npz ...]
 Writes tell_min.npz (wave_vac, transmission: per-wavelength minimum over the
 run's frames of NEID's telluric model), lsf_sigma.npz (SCI, 18 orders,
 1.157 km/s) and template_iag.npz (IAG solar atlas renamed to the engine's
-keys; infer mode starts flat).
+keys; infer mode starts flat). The IAG atlas (npz with lam_vac, flux) is read
+from the path in the environment variable NEID_IAG_ATLAS.
 """
 import os
 import sys
@@ -48,7 +49,7 @@ def main(out, caches):
     idx = np.array([173 - m for m in ORDERS_M])
     np.savez(out / "lsf_sigma.npz", channel=np.array(["SCI"] * len(idx)), order=idx,
              sigma_kms=np.full(len(idx), 1.157))
-    a = np.load("/pool/radish1/neid/aux/iag_atlas.npz")
+    a = np.load(os.environ["NEID_IAG_ATLAS"])
     np.savez(out / "template_iag.npz", wave_vac=a["lam_vac"], flux=a["flux"])
 
 
