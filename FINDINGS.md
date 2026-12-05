@@ -6161,6 +6161,85 @@ depends on the error scale each model reports.
 Ledger rows `sf_season_*`, `sf_joint_g0125`, `sf_v5eq_g0125`,
 `sf_joint_x04_1125`, `v5_x04_cti` (study "specfast PR #10 tau Cet
 validation").
+## 2026-12-03: NEID solar floor: specfast is photon-limited; the within-day 0.8 m/s is p-modes (branch neidfloor)
+
+Pre-registered split-half test (studies/neidfloor/README.md) on the
+per-block velocities of the 2026-11-25 solar runs (6 days, 18 orders, no
+new fits). Each exposure's blocks are split into two halves, either
+alternate segments within each order (S) or alternate orders (O). Noon
+blocks: 20-21 exposures a day at a 83-93 s cadence.
+
+- **Photon-limited:** the half-difference scatters at 1.14 / 1.16 (2021,
+  S / O) and 0.84 / 1.13 (2024) times its formal error. So specfast's
+  incoherent noise is its formal error x ~1.1, the same ~13% as the
+  per-block residual/formal excess, and that excess is white (it bins
+  down). It is a ~10-15% scale on the formal errors, not a floor.
+- **The within-day ~0.8 m/s is the Sun's p-modes,** not specfast. It is
+  common to both halves (0.70-0.82 m/s, r 0.6-0.9) and to the DRP. It falls
+  from 0.75-0.84 to 0.21-0.31 m/s (DRP 0.21-0.26) once a bin covers one
+  5-min period (4 exposures). A white signal would have fallen only to
+  0.37-0.42. "specfast 0.80 vs DRP 0.78 within-day" therefore never measured
+  the photon floor.
+- The pre-registered binning-slope test is inconclusive (slopes -0.82,
+  -0.33, -0.59, -0.61; about +-0.2 each from ~15 four-exposure bins; N = 8
+  unmeasurable), with no sign of a red incoherent floor.
+- Open: whether the ~1.1 formal-error scale is NEID-specific (L1 variance)
+  or general to specfast's error model. A day-to-day floor test needs the
+  77-day line-atlas data set.
+## 2026-12-03: NEID injection test: specfast's errors are right; the 1.13 block excess is in the data (branch neidinj)
+
+Pre-registered (studies/neidinj/README.md). One solar day (2021-04-03, 40
+frames) and four orders (454-620 nm, 1000 blocks). The real infer fit is
+taken as truth, and four noise realisations are drawn from NEID's L1
+variance.
+
+- **Error propagation is right:** with the template fixed at truth,
+  block errors scatter at 0.98 +- 0.01 of formal (exposure level 1.06 +-
+  0.07).
+- **Template inference adds no hidden error:** infer mode on the same
+  noise gives the same block scatter as the fixed template (difference
+  -0.008, paired 95% CI -0.010 to -0.005). Over a day, template noise goes into the segment
+  offsets.
+- **The excess is in the real data:** real/synthetic block scatter =
+  1.14. The L1 variance is ~3% low per pixel (8% in the top S/N decile;
+  slightly more in the continuum than in line cores), which accounts for
+  ~20% of the excess variance. The rest is real per-segment velocity
+  scatter, ~0.5 sigma per block.
+- Exploratory: that scatter grows to the red (real/synthetic 1.05 at
+  454-499 nm, 1.12 at 524 nm, 1.31 at 620 nm). Candidate: telluric
+  absorption below the 0.99 mask, changing with airmass through the day.
+  Untested.
+- Consequence: no change to the template module or the velocity
+  combination. NEID formal errors should carry a ~1.03 pixel-noise scale,
+  and the red-order excess is the next NEID-side test.
+## 2026-12-03: NEID red-growing block excess: not tellurics; tracks S/N (branch neidtell)
+
+Pre-registered on five solar days never explored (2021-05-02, 05-29,
+2024-04-22, 05-17, 06-03; no new fits, existing per-block velocities).
+The test: is the per-segment excess X (mean z^2 - 1) driven by weak
+tellurics below the solar runs' 0.99 mask?
+
+- The primary statistic passes (rho(X, weak-telluric depth) = +0.63, p =
+  1e-4), but the pre-registered confound check fails: telluric depth and
+  wavelength correlate at 0.84, and the partial given wavelength is +0.12
+  (p = 0.11). The excess also does not vanish without tellurics: 74
+  telluric-free segments have X = 0.18 [0.13, 0.24], above the 0.10
+  allowed. **Verdict: a red-growing excess, not tellurics.**
+- The excess rises from ~495 nm in telluric-free orders, is largest in
+  m99 (620 nm, X up to 1.2) where unmasked tellurics are negligible, and
+  peaks mid-order. Within the most telluric segments it does grow with
+  airmass (+0.86 +- 0.34 per unit airmass; control tercile null), so
+  tellurics may add a part.
+- Exploratory: X tracks segment S/N (rho +0.70; partial given wavelength
+  +0.38; mean X 0.08 / 0.17 / 0.53 by S/N tercile). A fractional pixel
+  noise of ~7e-4 x flux (flat-field-like) fits the injection test's pixel
+  excess (1.02 at S/N 300, 1.08 at 600). It would have to act coherently,
+  e.g. a static pattern the spectrum drifts across, to give X ~ 0.5. A
+  pre-registered within-order test on fresh days is the next step.
+- Consequence: the PR #10 telluric-model follow-up is not warranted by this
+  result (it was conditional on attribution to tellurics). A fractional or
+  pattern noise term is the candidate error-model addition, pending the
+  next test.
 ## 2026-12-03: NEID residual frame test: no detector or stellar pattern; the excess is noise-like and chromatic, plus day-to-day segment offsets at 475-525 nm (branch neidframe)
 
 Pre-registered (studies/neidframe/README.md; amendments before unblinding:
