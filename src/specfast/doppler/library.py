@@ -40,6 +40,16 @@ def _horner(coeffs: np.ndarray, t: np.ndarray) -> np.ndarray:
     return out
 
 
+def _interp_linear(x: np.ndarray, table: np.ndarray) -> np.ndarray:
+    """``table`` (at columns 0..n-1) linearly interpolated at ``x``, and
+    extrapolated linearly from the end intervals beyond the ends."""
+    x = np.asarray(x, dtype=np.float64)
+    n = table.size
+    i = np.clip(np.floor(x).astype(np.int64), 0, n - 2)
+    f = x - i
+    return table[i] + f * (table[i + 1] - table[i])
+
+
 @dataclass(frozen=True)
 class _PixelPolynomial:
     """Polynomial in the scaled pixel ``t = (x - x_center) / x_scale``."""
@@ -102,6 +112,14 @@ class OpticsWavelength:
       0..len-1 and linearly interpolated (pixel edges); None = no distortion;
     - ``a_k``: the free perturbation, per (exposure, channel, order).
 
+    ``base_table`` replaces the base polynomial ``L`` by a tabulated curve
+    lambda(p) at the detector columns 0..len-1, interpolated linearly in p
+    (and extrapolated linearly beyond the ends): the static per-era map
+    times the frame's drift (``wavelength.base: era_map``,
+    :mod:`specfast.doppler.wavemap`). It is evaluated at the distorted
+    pixel like ``L``; the engine gives it no distortion (the map already
+    holds the instrument's own).
+
     D lives in the optics frame: it moves with the spectrum when the optics
     change, unlike the detector map (:class:`DetectorMap`), which stays with
     the pixels.
@@ -117,10 +135,15 @@ class OpticsWavelength:
     base_scale: float = 1.0
     distortion: np.ndarray | None = None
     name: str = "wavelength"
+    base_table: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         base = np.zeros(0) if self.base is None else self.base
         object.__setattr__(self, "base", frozen_array(base))
+        if self.base_table is not None:
+            if self.base.size:
+                raise ValueError("OpticsWavelength: give base or base_table, not both")
+            object.__setattr__(self, "base_table", frozen_array(self.base_table))
         if self.distortion is not None:
             object.__setattr__(self, "distortion", frozen_array(self.distortion))
 
@@ -144,6 +167,8 @@ class OpticsWavelength:
         return x + np.interp(x, cols, self.distortion)
 
     def base_curve(self, xd: np.ndarray) -> np.ndarray:
+        if self.base_table is not None:
+            return _interp_linear(xd, self.base_table)
         if self.base.size == 0:
             return np.zeros_like(xd)
         return _horner(self.base, (xd - self.base_center) / self.base_scale)
