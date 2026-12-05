@@ -2,7 +2,13 @@
 
 import numpy as np
 
-from specfast.combine import SegmentVelocities, combine, era_zero_points
+from specfast.combine import (
+    SegmentVelocities,
+    combine,
+    era_steps,
+    era_zero_points,
+    format_era_steps,
+)
 
 
 def test_combine_recovers_rvs_offsets_and_error_model():
@@ -37,3 +43,44 @@ def test_era_zero_points():
     rv = np.r_[np.zeros(5), np.full(5, 7.0)]
     out, zp = era_zero_points(mjd, rv, np.ones(10), [4.5])
     assert np.allclose(out, 0) and np.allclose(zp, [0, 7])
+
+
+def _two_stars(rng, step_b):
+    """A well-observed star (A, 140 exposures on 70 nights) and a sparse one
+    (B, 8 exposures on 8 nights) on one channel over two eras; era 1 has a
+    common +20 m/s zero point and B an extra star-dependent step."""
+    star, era, rv, night = [], [], [], []
+    for s, n_night, per in (("A", 70, 2), ("B", 8, 1)):
+        for k in range(n_night):
+            e = int(k >= n_night // 2)
+            nightly = rng.normal(0, 1.5)  # common within a night
+            for _ in range(per):
+                star.append(s)
+                era.append(f"e{e}")
+                night.append(f"{s}{k}")
+                rv.append(20.0 * e + (step_b * e if s == "B" else 0.0) + nightly + rng.normal(0, 1))
+    # errors inflated (x4) as in a chain whose error scale absorbs jitter
+    return np.array(star), np.array(era), np.array(rv), np.full(len(rv), 8.0), np.array(night)
+
+
+def test_era_steps_flags_a_star_dependent_step():
+    rng = np.random.default_rng(3)
+    star, era, rv, sig, night = _two_stars(rng, step_b=9.0)
+    srows, prows = era_steps(star, era, rv, sig, night=night)
+    st = {(r["star"], r["era"]): r for r in srows}
+    assert st[("A", "e0")]["ref_era"] == "e0" and st[("A", "e0")]["step"] == 0.0
+    assert abs(st[("A", "e1")]["step"] - 20.0) < 1.0
+    assert abs(st[("B", "e1")]["step"] - 29.0) < 3.0
+    (p,) = prows
+    assert (p["star_a"], p["star_b"], p["era"]) == ("A", "B", "e1")
+    assert abs(p["diff"] + 9.0) < 3.0
+    # errors from the scatter (~1.1 m/s), not the inflated formal ones (~4)
+    assert p["err"] < 2.0 and st[("B", "e1")]["err_formal"] > 3.5
+    assert p["flag"] and abs(p["z"]) > 3
+    txt = format_era_steps(srows, prows)
+    assert txt.splitlines()[0].split("\t")[:3] == ["kind", "group", "era"]
+    assert sum(ln.startswith("pair") for ln in txt.splitlines()) == 1
+    # a common era zero point only: no flag
+    star, era, rv, sig, night = _two_stars(np.random.default_rng(4), step_b=0.0)
+    _, prows = era_steps(star, era, rv, sig, night=night)
+    assert not prows[0]["flag"] and abs(prows[0]["diff"]) < 3.0
