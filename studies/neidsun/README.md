@@ -149,3 +149,26 @@ mean. Pairs are taken within contiguous runs (gaps < 120 s for the Sun,
 
 Every statistic gets a ledger row. No setting changes after a primary is
 computed; anything added later is labelled post hoc.
+
+## Amendment 1 (2026-12-05, after Part P, before Parts T and C were computed)
+
+Part P as registered (`partP.py`, `partP_out.txt`) ran on DRP header RVs
+with no quality cut.
+- The solar set's high-passed rms is 3.3 m/s, against 0.55 on the six
+  curated days. The per-day distribution is bimodal: about half the days
+  are 0.6-0.8 m/s, the rest 4-9 m/s (weather).
+- On tau Ceti, a few bad nights dominate the pooled rms of 3.5 m/s; the
+  median night has 0.34 m/s.
+
+This is a flaw in the selection, not in the tests. Only these data-quality
+distributions were examined. No Part T or C statistic had been computed.
+
+The amendment:
+- **Sun, all parts:** keep days whose high-passed (+-15 min) rms is <= 1.0
+  m/s (623 of 1,348 days).
+- **tau Ceti DRP:** keep nights whose within-night rms is <= 1.0 m/s.
+- **Part T primary:** the amended selection. The registered all-days
+  version is also reported.
+- **Part P:** the registered result stands: P1 fails, so P2 gets no
+  verdict. The rerun with the amendment is **post hoc**, and its rules
+  are read as descriptions, not verdicts.
