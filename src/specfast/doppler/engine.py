@@ -50,12 +50,15 @@ shape-term projection with covariance, nuisances, corrections),
 ``era_steps.tsv`` (star-differential era steps, :func:`specfast.combine.
 era_steps`), with ``error_model`` set ``exposures_errmodel.fits`` and
 ``blocks_errmodel.fits`` (:mod:`specfast.errmodel`),
-``convergence.json``, ``log.tsv`` (every skipped frame or trace and why),
+``groups.tsv`` (with ``iodine.correction_groups`` / ``star.template_groups``:
+what each group learns from), ``convergence.json``, ``log.tsv`` (every
+skipped frame or trace and why),
 ``state.pkl`` (warm start), ``provenance.json``.
 """
 
 from __future__ import annotations
 
+import bisect
 import dataclasses
 import datetime
 import hashlib
@@ -95,8 +98,10 @@ from specfast.doppler.shapediag import DIAG_TERMS, project_shape, shape_table
 from specfast.doppler.template import (
     Block,
     TemplateSolver,
+    check_separability,
     combine_velocities,
     pooled_observatory_step,
+    pooled_template_step,
     prior_on_grid,
     scatter_inflated,
     template_grid,
@@ -153,6 +158,36 @@ def learned_correction(cfg: DopplerRunConfig) -> bool:
     if lc is None:
         return any(t.mode != "fixed" for t in targets_of(cfg))
     return bool(lc)
+
+
+#: Group label of every exposure when a term is not learned per group.
+ALL = "all"
+
+
+def grouped(cfg: DopplerRunConfig) -> bool:
+    """Whether any learned term is learned per group of exposures."""
+    m = cfg.model
+    return m.iodine.correction_groups != "none" or m.star.template_groups != "none"
+
+
+def exposure_group(cfg, ins, lsf_map, spec, date, mjd, channel) -> str:
+    """Group label of an (exposure, channel) under a grouping ``spec``
+    (``model.iodine.correction_groups`` / ``model.star.template_groups``):
+    ``all`` (no grouping), the ``era_steps.tsv`` era label (``era``), the
+    LSF map's era (``lsf_era``: ``lsf<index>``), or, for a list of start
+    dates, ``start`` before the first and the group's start date after."""
+    if isinstance(spec, tuple):
+        i = bisect.bisect_right(list(spec), date)
+        return "start" if i == 0 else spec[i - 1].isoformat()
+    if spec == "none":
+        return ALL
+    if spec == "era":
+        return era_label(ins, cfg, date, channel)
+    if spec == "lsf_era":
+        if lsf_map is None:
+            raise ValueError("lsf_era groups need calibrations.lsf_map")
+        return f"lsf{lsf_map.era(mjd)}"
+    raise ValueError(f"unknown grouping {spec!r}")
 
 
 def _frame_names(cfg: DopplerRunConfig, log: list, target: TargetConfig):
@@ -378,14 +413,51 @@ class OrderWorker:
         self.blocks: dict = {}  # order -> list of Block
         self.meta: dict = {}  # order -> list of dict (frame, channel, ...)
         self.params: dict = {}  # order -> list of params (fixed mode)
-        self.solvers: dict = {}  # (order, target) -> TemplateSolver
-        self.sol_index: dict = {}  # (order, target) -> indices into blocks[order]
+        # (order, target, template group, correction group) -> TemplateSolver
+        # (the groups are ``all`` unless learned per group)
+        self.solvers: dict = {}
+        self.sol_index: dict = {}  # same keys -> indices into blocks[order]
         self.ntargets = len(targets_of(cfg))
         self.order_static: dict = {}
+        #: (order, target) -> the template group whose template the other
+        #: groups' templates are gauged to (``infer`` with template groups).
+        self.tref: dict = {}
 
     def group(self, o, t):
         """Zero-point group of (order, target): the order for one star."""
         return o if self.ntargets == 1 else 100 * o + t
+
+    def _exposure_group(self, fr, ch, spec) -> str:
+        return exposure_group(self.cfg, self.ins, self.cal.lsf_map, spec, fr.date, fr.mjd_mid, ch)
+
+    def _reference_template_groups(self) -> dict:
+        """Per target, the template group with the most (exposure, channel)
+        pairs (ties: the earliest): the gauge reference of ``infer``
+        templates learned per group. The same in every worker."""
+        spec = self.cfg.model.star.template_groups
+        count: dict = {}
+        first: dict = {}
+        for fr in sorted(self.frames, key=lambda f: f.mjd_mid):
+            for ch in self.channels:
+                if self.ins.is_excluded(fr.date, ch) or _extra_excluded(self.cfg, fr.date, ch):
+                    continue
+                g = self._exposure_group(fr, ch, spec)
+                count.setdefault(fr.target, {}).setdefault(g, 0)
+                count[fr.target][g] += 1
+                first.setdefault((fr.target, g), fr.mjd_mid)
+        return {t: max(c, key=lambda g, t=t: (c[g], -first[(t, g)])) for t, c in count.items()}
+
+    def _stat_key(self, key):
+        """Key of a solver's entry in the per-sweep template statistics."""
+        o, t, tg, cg = key
+        g = self.group(o, t)
+        return g if (tg, cg) == (ALL, ALL) else f"{g}/{tg}/{cg}"
+
+    def _state_solver_key(self, key):
+        """Key of a solver in the saved state: the target, plus the groups
+        when learned per group."""
+        _, t, tg, cg = key
+        return t if (tg, cg) == (ALL, ALL) else (t, tg, cg)
 
     # ---------------------------------------------------------------- build
     def _initial_wavelength(self, fr, ch, order, wave_row, npix):
@@ -464,6 +536,11 @@ class OrderWorker:
                         )
                     )
             del spec, a  # one frame in memory at a time
+        self.tref_global = (
+            self._reference_template_groups()
+            if self.cfg.model.star.template_groups != "none"
+            else {}
+        )
         for o in self.orders:
             self._build_order(o, rows[o], npix, buff)
 
@@ -628,10 +705,15 @@ class OrderWorker:
         ]
         learned = iod is not None and iod.correction is not None
         for ti, tg in enumerate(targets):
-            idx = [i for i, m in enumerate(meta) if m["target"] == ti]
+            # one solver per (template group, correction group) cell: a
+            # single cell (all, all) unless terms are learned per group
+            cells: dict = {}
+            for i, m in enumerate(meta):
+                if m["target"] == ti:
+                    cells.setdefault((m["tgroup"], m["cgroup"]), []).append(i)
             fixed = tg.mode == "fixed"
             # a fixed template needs a solver only for the learned correction
-            if not idx or (fixed and not learned):
+            if not cells or (fixed and not learned):
                 continue
             tc = TemplateConfig(
                 mode="modify" if tg.mode in ("flat", "fixed") else tg.mode,
@@ -645,20 +727,25 @@ class OrderWorker:
                 observatory_gauge=mcfg.iodine.gauge,
                 observatory_gauge_kms=mcfg.iodine.gauge_kms,
             )
-            sol = TemplateSolver(
-                [blocks[i] for i in idx],
-                {o: priors[ti]},
-                tc,
-                star="star",
-                cache_operators=False,
-                fixed_star=fixed,
-            )
-            if mcfg.iodine.correction_file and learned:
-                self._load_correction(o, sol, iod.correction)
-            self.solvers[(o, ti)] = sol
-            self.sol_index[(o, ti)] = idx
-            for j, i in enumerate(idx):
-                self.params[o][i] = sol.params[j]
+            for (tgl, cgl), idx in cells.items():
+                sol = TemplateSolver(
+                    [blocks[i] for i in idx],
+                    {o: priors[ti]},
+                    tc,
+                    star="star",
+                    cache_operators=False,
+                    fixed_star=fixed,
+                )
+                if mcfg.iodine.correction_file and learned:
+                    self._load_correction(o, sol, iod.correction, cgl)
+                self.solvers[(o, ti, tgl, cgl)] = sol
+                self.sol_index[(o, ti, tgl, cgl)] = idx
+                for j, i in enumerate(idx):
+                    self.params[o][i] = sol.params[j]
+            tgls = [c[0] for c in cells]
+            if len(set(tgls)) > 1:
+                ref = self.tref_global.get(ti)
+                self.tref[(o, ti)] = ref if ref in tgls else max(set(tgls), key=tgls.count)
 
     def _nsub(self, lengths):
         """Sub-blocks per trace (``model.blocks``)."""
@@ -758,6 +845,16 @@ class OrderWorker:
             target=fr.target,
             group=self.group(o, fr.target),
             flat=targets[fr.target].mode == "flat",
+            tgroup=(
+                self._exposure_group(fr, ch, mcfg.star.template_groups)
+                if targets[fr.target].mode in ("modify", "infer")
+                else ALL
+            ),
+            cgroup=(
+                self._exposure_group(fr, ch, mcfg.iodine.correction_groups)
+                if iod is not None and iod.correction is not None
+                else ALL
+            ),
         )
         return b, p, mt
 
@@ -768,19 +865,33 @@ class OrderWorker:
         b = self.blocks[o][i]
         return b.key if m.get("nsub", 1) == 1 else (*b.key, m["sub"])
 
-    def _load_correction(self, o, sol, grid):
-        """Start the learned iodine correction of order ``o`` from an earlier
-        run's ``templates.npz`` (interpolated in ln wavelength onto this grid;
-        zero outside the source range)."""
+    def _load_correction(self, o, sol, grid, cgroup=ALL):
+        """Start the learned iodine correction of order ``o`` (of correction
+        group ``cgroup``) from an earlier run's ``templates.npz``
+        (interpolated in ln wavelength onto this grid; zero outside the
+        source range). A file learned per group gives each group the
+        correction of the group with the same label; a group the file does
+        not have takes the file's ungrouped correction, if any."""
         path = self.cfg.model.iodine.correction_file
         with np.load(path) as z:
+            labels = (
+                [str(x) for x in z["correction_group_labels"]]
+                if ("correction_group_labels" in z.files)
+                else []
+            )
+            infix = f"_c{labels.index(cgroup)}" if cgroup in labels else ""
+            if cgroup != ALL and not infix:
+                self.log.append(
+                    ("", "", o, "correction_group_not_in_file", f"{cgroup}: ungrouped correction")
+                )
             # one-star runs key by order, multi-star runs by 100 * order + target
             # (the correction is shared, so any target of the order will do)
             cands = [o] + [100 * o + t for t in range(100)]
-            g = next((c for c in cands if f"o{c}_obsgrid_iodine.dtau" in z.files), o)
-            kv, kg = f"o{g}_obs_iodine.dtau", f"o{g}_obsgrid_iodine.dtau"
+            g = next((c for c in cands if f"o{c}{infix}_obsgrid_iodine.dtau" in z.files), o)
+            kv, kg = f"o{g}{infix}_obs_iodine.dtau", f"o{g}{infix}_obsgrid_iodine.dtau"
             if kv not in z.files or kg not in z.files:
-                self.log.append(("", "", o, "no_learned_correction", "start at zero"))
+                why = "start at zero" if cgroup == ALL else f"{cgroup}: start at zero"
+                self.log.append(("", "", o, "no_learned_correction", why))
                 return
             v = np.asarray(z[kv], float)
             g0, gs, gn = z[kg]
@@ -911,10 +1022,12 @@ class OrderWorker:
         targets = targets_of(self.cfg)
         warm = getattr(self, "warm_templates", set())
         n = 0
-        for (o, t), sol in self.solvers.items():
-            if targets[t].mode != "infer" or (o, t) in warm:
+        steps: dict = {}
+        for key, sol in self.solvers.items():
+            o, t = key[:2]
+            if targets[t].mode != "infer" or key in warm:
                 continue
-            for i in self.sol_index[(o, t)]:
+            for i in self.sol_index[key]:
                 b, p = self.blocks[o][i], self.params[o][i]
                 try:
                     s1 = fit_block_fast(
@@ -930,7 +1043,13 @@ class OrderWorker:
                 except Exception as exc:  # noqa: BLE001
                     self.log.append((b.key[0], b.key[1], o, "seed_fit_error", repr(exc)))
             sol._sync()
-            sol.template_step()
+            steps.setdefault(key[:3], []).append(sol)
+        for (o, _, _), sols in steps.items():
+            # one template per (order, target, template group)
+            if len(sols) == 1:
+                sols[0].template_step()
+            else:
+                pooled_template_step(sols, o)
             n += 1
         return n
 
@@ -1005,7 +1124,15 @@ class OrderWorker:
     def keys(self):
         return {
             o: [
-                (b.key, m["z_bary"], m["group"], m.get("flat", False), m.get("sub", 0))
+                (
+                    b.key,
+                    m["z_bary"],
+                    m["group"],
+                    m.get("flat", False),
+                    m.get("sub", 0),
+                    m.get("tgroup", ALL),
+                    m.get("cgroup", ALL),
+                )
                 for b, m in zip(self.blocks[o], self.meta[o], strict=True)
             ]
             for o in self.orders
@@ -1022,59 +1149,88 @@ class OrderWorker:
         stats = {}
         ex = set(map(tuple, exclude))
         targets = targets_of(self.cfg)
-        for (o, t), sol in self.solvers.items():
-            idx = self.sol_index[(o, t)]
+        steps: dict = {}  # (order, target, template group) -> solver keys
+        for key, sol in self.solvers.items():
+            o, t = key[:2]
+            idx = self.sol_index[key]
             sol.excluded = {id(self.blocks[o][i]) for i in idx if (o, i) in ex}
             g = self.group(o, t)
             if sol.fixed_star:
                 # tabulated template: no template step and no zero points; the
                 # correction step linearizes at each block's own fit
-                stats[g] = dict(dflux_rms=0.0, dobs_rms=0.0, zero_point=0.0)
+                stats[self._stat_key(key)] = dict(dflux_rms=0.0, dobs_rms=0.0, zero_point=0.0)
                 continue
             for j, i in enumerate(idx):
                 v = block_v.get((o, i))
                 if v is not None and np.isfinite(v):
                     sol.params[j]["star"]["v"] = np.array([v])
+            # the group templates of a target share its zero points
             if g in zp_increment:
                 sol.zero_point[o] += zp_increment[g][0]
                 sol.zero_point_sigma[o] = zp_increment[g][1]
             sol._sync()
-            old = sol.flux[o].copy()
+            steps.setdefault(key[:3], []).append(key)
+        # the gauge reference group first (infer templates learned per group)
+        order = sorted(steps, key=lambda k: k[2] != self.tref.get(k[:2]))
+        for skey in order:
+            o, t, tgl = skey
+            keys = steps[skey]
+            sols = [self.solvers[k] for k in keys]
+            old = sols[0].flux[o].copy()
             if targets[t].mode not in ("flat", "fixed"):
-                sol.template_step()
+                ref = self.tref.get((o, t))
+                if targets[t].mode == "infer" and ref is not None and tgl != ref:
+                    # tie this group's template to the reference group's: no
+                    # shift between them (the group zero-point gauge)
+                    rk = next(k for k in self.solvers if k[:3] == (o, t, ref))
+                    for sol in sols:
+                        sol.gauge_reference[o] = self.solvers[rk].flux[o].copy()
+                if len(sols) == 1:
+                    sols[0].template_step()
+                else:
+                    pooled_template_step(sols, o)
                 if omega != 1.0:
-                    sol.flux[o] = old + omega * (sol.flux[o] - old)
-                    sol._sync()
-            stats[g] = dict(
-                dflux_rms=float(np.sqrt(np.mean((sol.flux[o] - old) ** 2))),
-                dobs_rms=0.0,
-                zero_point=float(sol.zero_point[o]),
-            )
+                    for sol in sols:
+                        sol.flux[o] = old + omega * (sol.flux[o] - old)
+                        sol._sync()
+            for k, sol in zip(keys, sols, strict=True):
+                stats[self._stat_key(k)] = dict(
+                    dflux_rms=float(np.sqrt(np.mean((sol.flux[o] - old) ** 2))),
+                    dobs_rms=0.0,
+                    zero_point=float(sol.zero_point[o]),
+                )
         mi = self.cfg.model.iodine
         for o in self.orders:
-            ts = [t for (oo, t) in self.solvers if oo == o]
-            sols = [self.solvers[(o, t)] for t in ts]
-            if not sols or not sols[0].config.learn_observatory or not any(sols[0].learned[o]):
-                continue
-            w = []
-            for t, sol in zip(ts, sols, strict=True):
-                c2 = [
-                    self.meta[o][i].get("chi2r", np.nan)
-                    for i in self.sol_index[(o, t)]
-                    if id(self.blocks[o][i]) not in sol.excluded
-                ]
-                c2 = np.asarray(c2, float)
-                c2 = c2[np.isfinite(c2) & (c2 > 0)]
-                if mi.target_weighting == "chi2r" and targets[t].mode != "flat" and c2.size:
-                    w.append(1.0 / float(np.median(c2)))
-                else:
-                    w.append(1.0)
-            res = pooled_observatory_step(sols, o, w)
-            for t, sh, wt in zip(ts, res["share"], w, strict=True):
-                g = self.group(o, t)
-                stats[g]["dobs_rms"] = res["rms_step"]
-                stats[g]["obs_share"] = sh
-                stats[g]["obs_weight"] = wt
+            # one correction per (order, correction group), shared by every
+            # target and template group of it
+            cgs: dict = {}
+            for key in self.solvers:
+                if key[0] == o:
+                    cgs.setdefault(key[3], []).append(key)
+            for keys in cgs.values():
+                sols = [self.solvers[k] for k in keys]
+                if not sols[0].config.learn_observatory or not any(sols[0].learned[o]):
+                    continue
+                w = []
+                for key, sol in zip(keys, sols, strict=True):
+                    t = key[1]
+                    c2 = [
+                        self.meta[o][i].get("chi2r", np.nan)
+                        for i in self.sol_index[key]
+                        if id(self.blocks[o][i]) not in sol.excluded
+                    ]
+                    c2 = np.asarray(c2, float)
+                    c2 = c2[np.isfinite(c2) & (c2 > 0)]
+                    if mi.target_weighting == "chi2r" and targets[t].mode != "flat" and c2.size:
+                        w.append(1.0 / float(np.median(c2)))
+                    else:
+                        w.append(1.0)
+                res = pooled_observatory_step(sols, o, w)
+                for key, sh, wt in zip(keys, res["share"], w, strict=True):
+                    sk = self._stat_key(key)
+                    stats[sk]["dobs_rms"] = res["rms_step"]
+                    stats[sk]["obs_share"] = sh
+                    stats[sk]["obs_weight"] = wt
         return stats
 
     # ------------------------------------------------------------ project
@@ -1143,8 +1299,13 @@ class OrderWorker:
         return rows
 
     def templates(self):
+        """Learned templates and corrections, keyed by zero-point group (and,
+        when learned per group, (zero-point group, template group,
+        correction group))."""
         out = {}
-        for (o, t), sol in self.solvers.items():
+        for key, sol in self.solvers.items():
+            o, t, tgl, cgl = key
+            okey = self.group(o, t) if (tgl, cgl) == (ALL, ALL) else (self.group(o, t), tgl, cgl)
             obs = dict(
                 observatory={f"{a}.{b}": v for (a, b), v in sol.learned[o].items()},
                 observatory_grid={
@@ -1153,9 +1314,9 @@ class OrderWorker:
             )
             if sol.fixed_star:
                 # only the learned observed-frame correction (no template)
-                out[self.group(o, t)] = obs
+                out[okey] = obs
                 continue
-            out[self.group(o, t)] = dict(
+            out[okey] = dict(
                 grid=(sol.grids[o].ln_start, sol.grids[o].step, sol.grids[o].n),
                 flux=sol.flux[o],
                 sigma=sol.flux_sigma[o],
@@ -1176,6 +1337,66 @@ class OrderWorker:
                         return np.array([grid.ln_start, grid.step, grid.n], float)
         return np.zeros(3)
 
+    def group_report(self):
+        """Per order, what each group of a per-group learned term has to
+        learn from: rows (order, kind, target, group, exposures, nights,
+        BERV std and range [km/s], separability at the template resolution,
+        widest separable scale [km/s], flat-target exposures). ``kind``
+        ``template``: one target's template of a template group, separated
+        from the observed-frame terms by that group's barycentric spread;
+        ``correction``: the correction of a correction group, per target
+        with a velocity (featureless targets constrain it directly)."""
+        targets = targets_of(self.cfg)
+        lon = self.ins.site.longitude_deg or 0.0
+        rows = []
+        for o in self.orders:
+            sels: dict = {}
+            for key in self.solvers:
+                if key[0] != o:
+                    continue
+                _, t, tgl, cgl = key
+                if tgl != ALL:
+                    sels.setdefault(("template", t, tgl), []).append(key)
+                if cgl != ALL:
+                    sels.setdefault(("correction", t, cgl), []).append(key)
+            for (kind, t, label), keys in sels.items():
+                sol = self.solvers[keys[0]]
+                zb, mjd = {}, {}
+                for k in keys:
+                    for i in self.sol_index[k]:
+                        m = self.meta[o][i]
+                        zb.setdefault(m["frame"], m["z_bary"])
+                        mjd.setdefault(m["frame"], m["mjd"])
+                flat = targets[t].mode == "flat"
+                row = dict(
+                    order=o,
+                    kind=kind,
+                    target=targets[t].star.name,
+                    group=label,
+                    exposures=len(zb),
+                    nights=len({int(np.floor(x + lon / 360.0 - 0.5)) for x in mjd.values()}),
+                    flat=flat,
+                )
+                if not flat:
+                    res = sol.config.resolution_kms or 2.3548 * sol.lsf_sigma_kms()
+                    rep = check_separability(
+                        np.array(list(zb.values())),
+                        res,
+                        sol.pixel_kms(),
+                        threshold=sol.config.min_separability,
+                        warn=False,
+                    )
+                    row.update(
+                        berv_std_kms=rep.berv_std_kms,
+                        berv_range_kms=rep.berv_range_kms,
+                        resolution_kms=rep.resolution_kms,
+                        separability=rep.separability,
+                        separable_scale_kms=rep.separable_scale_kms,
+                        degenerate=rep.degenerate,
+                    )
+                rows.append(row)
+        return rows
+
     def state(self):
         st = {}
         for o in self.orders:
@@ -1190,13 +1411,13 @@ class OrderWorker:
                 ],
             )
             st[o]["solvers"] = {
-                t: dict(
+                self._state_solver_key(key): dict(
                     flux=sol.flux[o],
                     zp=sol.zero_point[o],
                     learned={k: v for k, v in sol.learned[o].items()},
                 )
-                for (oo, t), sol in self.solvers.items()
-                if oo == o
+                for key, sol in self.solvers.items()
+                if key[0] == o
             }
         return st
 
@@ -1230,14 +1451,19 @@ class OrderWorker:
                 saved = {
                     0: dict(flux=st[o]["flux"], zp=st[o]["zp"], learned=st[o].get("learned", {}))
                 }
-            for t, d in (saved or {}).items():
-                sol = self.solvers.get((o, t))
-                if sol is None:
+            saved = saved or {}
+            for key, sol in self.solvers.items():
+                if key[0] != o:
+                    continue
+                # a group's own saved state, else the target's ungrouped one
+                # (a run learned per group warm-started from a global run)
+                d = saved.get(self._state_solver_key(key), saved.get(key[1]))
+                if d is None:
                     continue
                 if sol.flux[o].shape == d["flux"].shape:
                     sol.flux[o] = np.array(d["flux"])
                     sol.zero_point[o] = float(d["zp"])
-                    self.warm_templates.add((o, t))
+                    self.warm_templates.add(key)
                 for k, v in d.get("learned", {}).items():
                     if k in sol.learned[o] and sol.learned[o][k].shape == v.shape:
                         sol.learned[o][k] = np.array(v)
@@ -1599,6 +1825,20 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     _progress(out, f"built {pool.nblocks} blocks ({time.time() - t_start:.0f} s)")
     cal = Calibrations.load(cfg)
     frames_era = {f.name: (cal.lsf_map.era(f.mjd_mid) if cal.lsf_map else 0) for f in frames}
+    if grouped(cfg):
+        for msg in _group_alignment(cfg, ins, cal, frames):
+            _progress(out, msg)
+        if cfg.model.star.template_groups != "none" and any(
+            t.mode == "infer" for t in targets_of(cfg)
+        ):
+            _progress(
+                out,
+                "WARNING star.template_groups with infer targets: a free template learned "
+                "from one group's barycentric range trades with the observed-frame terms "
+                "(tens of m/s between groups on synthetic data with no LSF change; DESIGN, "
+                "'Per-era learned terms'); prefer modify mode",
+            )
+        _write_group_report(cfg, out, [r for rr in pool.call("group_report") for r in rr])
     zb = {f.name: f.z_bary for f in frames}
     shared = {"water": {f.name: 1.0 for f in frames}, "illum": {}}
     hyper: dict = {}
@@ -1803,7 +2043,11 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                     omega=cfg.solver.relaxation,
                     exclude=excl,
                 )
-                rec["template"] = {int(o): v for s in st for o, v in s.items()}
+                rec["template"] = {
+                    (int(o) if isinstance(o, int | np.integer) else o): v
+                    for s in st
+                    for o, v in s.items()
+                }
         # final projection and outputs
         _progress(out, "projection")
         proj = [
@@ -1853,6 +2097,107 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         json.dump(conv, fh, indent=1, default=float)
     _progress(out, f"done ({time.time() - t_start:.0f} s)")
     return out
+
+
+def _group_alignment(cfg, ins, cal, frames) -> list[str]:
+    """Warnings for group boundaries that are not era boundaries of the
+    combination (instrument eras, the instrument's and
+    ``extra_channel_breaks``' per-channel breaks): there a group's own
+    velocity zero point is not absorbed by the per-era offsets."""
+    starts = {e.start for e in ins.eras} | {b.date for b in ins.channel_breaks}
+    starts |= {datetime.date.fromisoformat(str(b["date"])) for b in cfg.extra_channel_breaks}
+    m = cfg.model
+    msgs = []
+    lo = min(f.mjd_mid for f in frames)
+    hi = max(f.mjd_mid for f in frames)
+    for name, spec in (
+        ("iodine.correction_groups", m.iodine.correction_groups),
+        ("star.template_groups", m.star.template_groups),
+    ):
+        dates = []
+        if isinstance(spec, tuple):
+            dates = list(spec)
+        elif spec == "lsf_era" and cal.lsf_map is not None:
+            mjd0 = datetime.date(1858, 11, 17)
+            dates = [
+                mjd0 + datetime.timedelta(days=int(np.floor(x)))
+                for x in cal.lsf_map.starts
+                if lo < x <= hi
+            ]
+        for d in dates:
+            if not any(abs((d - s).days) <= 1 for s in starts):
+                msgs.append(
+                    f"WARNING {name}: group start {d} is not an era start or channel break: "
+                    "the group's velocity zero point is not absorbed by an era offset"
+                )
+    return msgs
+
+
+def _write_group_report(cfg, out, rows):
+    """``groups.tsv``: per learned term and group (and target), the
+    exposures, nights and barycentric coverage it learns from, over the
+    orders (exposures and nights: the most in any order; separability: the
+    median); groups too small or too degenerate get a WARNING there and in
+    ``progress.log``."""
+    agg: dict = {}
+    for r in rows:
+        agg.setdefault((r["kind"], r["target"], r["group"]), []).append(r)
+    lines = [
+        "kind\ttarget\tgroup\texposures\tnights\tberv_std_kms\tberv_range_kms\t"
+        "separability\tseparable_scale_kms\tnote"
+    ]
+    corr: dict = {}
+    for (kind, target, group), rs in agg.items():
+        best = max(rs, key=lambda r: r["exposures"])
+        sep = [r["separability"] for r in rs if "separability" in r]
+        sepm = float(np.median(sep)) if sep else np.nan
+        degenerate = bool(np.median([r["degenerate"] for r in rs if "degenerate" in r] or [0]))
+        note = "featureless" if best["flat"] else ("degenerate" if degenerate else "ok")
+        if kind == "template":
+            nmin = cfg.model.star.group_min_exposures
+            if best["exposures"] < nmin or degenerate:
+                why = ", ".join(
+                    w
+                    for w, bad in (
+                        (f"{best['exposures']} exposures", best["exposures"] < nmin),
+                        ("degenerate", degenerate),
+                    )
+                    if bad
+                )
+                _progress(
+                    out,
+                    f"WARNING template group {group} of {target}: {why} (separability "
+                    f"{sepm:.2f}, BERV range {best.get('berv_range_kms', np.nan):.1f} km/s): the "
+                    "group template cannot be separated from the observed-frame terms",
+                )
+                note = "WARNING " + why
+        else:
+            c = corr.setdefault(group, dict(n=0, ok=False))
+            c["n"] += best["exposures"]
+            c["ok"] |= bool(best["flat"]) or not degenerate
+        lines.append(
+            f"{kind}\t{target}\t{group}\t{best['exposures']}\t{best['nights']}\t"
+            f"{best.get('berv_std_kms', np.nan):.3f}\t{best.get('berv_range_kms', np.nan):.3f}\t"
+            f"{sepm:.3f}\t{best.get('separable_scale_kms', np.nan):.3g}\t{note}"
+        )
+    for group, c in corr.items():
+        nmin = cfg.model.iodine.group_min_exposures
+        if c["n"] < nmin or not c["ok"]:
+            why = ", ".join(
+                w
+                for w, bad in (
+                    (f"{c['n']} exposures", c["n"] < nmin),
+                    ("no target separates it", not c["ok"]),
+                )
+                if bad
+            )
+            _progress(
+                out,
+                f"WARNING correction group {group}: {why}: the group correction cannot be "
+                "separated from the templates",
+            )
+            lines.append(f"correction\t*\t{group}\t{c['n']}\t\t\t\t\t\tWARNING {why}")
+    (out / "groups.tsv").write_text("\n".join(lines) + "\n")
 
 
 def _gate_failure(bl, max_frac) -> str:
@@ -1970,13 +2315,16 @@ def _block_table(rows, keys, zb):
         ch=np.empty(n, object),
         berv_kms=np.zeros(n),
         sub=np.zeros(n, int),
+        tgroup=np.full(n, ALL, object),
+        cgroup=np.full(n, ALL, object),
     )
     for j, (o, i, v, sv, chi2, nd, cv, nit, frac, k) in enumerate(rows):
         bl["order"][j], bl["index"][j] = o, i
         bl["v"][j], bl["sv"][j], bl["chi2"][j] = v, sv, chi2
         bl["ndata"][j], bl["conv"][j], bl["niter"][j] = nd, cv, nit
         bl["frac"][j], bl["k"][j] = frac, k
-        key, z, g, flat, sub = keys[o][i]
+        key, z, g, flat, sub, tgl, cgl = keys[o][i]
+        bl["tgroup"][j], bl["cgroup"][j] = tgl, cgl
         bl["key"][j] = key
         bl["sub"][j] = sub
         bl["group"][j] = g
@@ -2027,6 +2375,8 @@ def _write_outputs(
             niter=int(bl["niter"][j]),
             berv_pattern=float(f_berv[j]) if f_berv is not None else 0.0,
             water=float(shared["water"].get(fname, np.nan)),
+            template_group=str(bl["tgroup"][j]),
+            correction_group=str(bl["cgroup"][j]),
         )
         il = shared["illum"].get((fname, ch))
         r["illum"] = np.asarray(il if il is not None else [], float)
@@ -2093,6 +2443,9 @@ def _write_outputs(
     if cfg.outputs.shape_diagnostic:
         terms = cfg.outputs.shape_terms or DIAG_TERMS
         shape_table(srec, terms).write(out / "shape.fits", overwrite=True)
+    egroups = {}
+    for j in range(len(bl["v"])):
+        egroups.setdefault(tuple(bl["key"][j]), (str(bl["tgroup"][j]), str(bl["cgroup"][j])))
     erows = []
     for (fname, ch), (v, s) in sorted(vel.items()):
         f = fr[fname]
@@ -2106,6 +2459,7 @@ def _write_outputs(
             v_err=s,
             cz=float(C_MPS * measured_redshift(v, f.z_bary)),
         )
+        e["template_group"], e["correction_group"] = egroups.get((fname, ch), (ALL, ALL))
         if chan is not None:
             # v_err: formal error times the Birge ratio of the block scatter
             e["v_err_formal"] = chan["formal"].get((fname, ch), (np.nan, np.nan))[1]
@@ -2121,19 +2475,7 @@ def _write_outputs(
     et.write(out / "exposures.fits", overwrite=True)
     _write_era_steps(cfg, ins, out, fr, vel, tnames, (chan or {}).get("gated", {}))
     if temps:
-        arr = {}
-        for o, d in temps.items():
-            if "grid" in d:  # learned template (a fixed one has only the correction)
-                arr[f"o{o}_grid"] = np.array(d["grid"], float)
-                arr[f"o{o}_flux"] = d["flux"]
-                arr[f"o{o}_sigma"] = d["sigma"]
-                arr[f"o{o}_prior"] = d["prior"]
-                arr[f"o{o}_zero_point"] = np.array([d["zero_point"], d["zero_point_sigma"]])
-            for k, v in d["observatory"].items():
-                arr[f"o{o}_obs_{k}"] = v
-            for k, v in d.get("observatory_grid", {}).items():
-                arr[f"o{o}_obsgrid_{k}"] = v
-        np.savez(out / "templates.npz", **arr)
+        np.savez(out / "templates.npz", **_template_arrays(temps))
     inputs = {}
     c = cfg.calibrations
     for role in (
@@ -2177,6 +2519,37 @@ def _write_outputs(
             indent=1,
             default=str,
         )
+
+
+def _template_arrays(temps) -> dict:
+    """The ``templates.npz`` arrays: per zero-point group ``g``, the
+    template ``o{g}_flux`` etc. and the learned corrections
+    ``o{g}_obs_<term>`` with their grids ``o{g}_obsgrid_<term>``. Learned
+    per group, the keys carry the group's index, ``o{g}_t{i}_...`` (template
+    group ``template_group_labels[i]``) and ``o{g}_c{j}_obs...``
+    (correction group ``correction_group_labels[j]``)."""
+    tl = sorted({k[1] for k in temps if isinstance(k, tuple)} - {ALL})
+    cl = sorted({k[2] for k in temps if isinstance(k, tuple)} - {ALL})
+    arr = {}
+    for key, d in temps.items():
+        o, tg, cg = key if isinstance(key, tuple) else (key, ALL, ALL)
+        ti = "" if tg == ALL else f"_t{tl.index(tg)}"
+        ci = "" if cg == ALL else f"_c{cl.index(cg)}"
+        if "grid" in d:  # learned template (a fixed one has only the correction)
+            arr[f"o{o}{ti}_grid"] = np.array(d["grid"], float)
+            arr[f"o{o}{ti}_flux"] = d["flux"]
+            arr[f"o{o}{ti}_sigma"] = d["sigma"]
+            arr[f"o{o}{ti}_prior"] = d["prior"]
+            arr[f"o{o}{ti}_zero_point"] = np.array([d["zero_point"], d["zero_point_sigma"]])
+        for k, v in d["observatory"].items():
+            arr[f"o{o}{ci}_obs_{k}"] = v
+        for k, v in d.get("observatory_grid", {}).items():
+            arr[f"o{o}{ci}_obsgrid_{k}"] = v
+    if tl:
+        arr["template_group_labels"] = np.array(tl)
+    if cl:
+        arr["correction_group_labels"] = np.array(cl)
+    return arr
 
 
 def _apply_error_model(cfg, ins, out, frames) -> str:
