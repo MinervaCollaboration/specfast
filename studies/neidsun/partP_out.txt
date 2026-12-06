@@ -1,0 +1,61 @@
+P1 solar DRP v1.5.3: 299519 exposures, 1348 days, cadence 83 s, high-passed rms 3.280 m/s
+   ACF(1) ~  83 s: -0.040 [-0.052, -0.028]
+   ACF(2) ~ 166 s: -0.100 [-0.112, -0.089]
+   ACF(3) ~ 249 s: -0.041 [-0.052, -0.030]
+   ACF(4) ~ 332 s: -0.008 [-0.019, +0.004]
+   ACF(5) ~ 415 s: -0.094 [-0.104, -0.084]
+   ACF(6) ~ 498 s: -0.112 [-0.122, -0.101]
+   ACF(7) ~ 581 s: -0.059 [-0.070, -0.047]
+   ACF(8) ~ 664 s: -0.055 [-0.067, -0.044]
+   ACF(4) - ACF(2) = +0.092 [+0.075, +0.111]
+   -> P1: method FAILS (P2 reported without verdict)
+   p-mode model (numax 3.1 mHz, 55 s): rho(83 s) -0.03, rho(166 s) -0.73, rho(332 s) +0.27
+P2 tau Ceti DRP: 887 exposures, 131 nights, 713 consecutive pairs (median gap 147 s); within-night rms 3.490 m/s
+   gamma +0.5678; permutation null mean -0.0747, 95% [-0.2469, +0.1310]; P(null <= gamma) 1.0000
+   -> (no verdict) slow correlated signal (drift-like)
+   p-mode model (numax 4.0 mHz, 105 s exposures): rho(147 s) -0.66; implied p-mode variance fraction -0.97 -> rms ~0.00 m/s of 3.49 (derived, approximate)
+
+reported without verdicts:
+specfast e2021_inf: 120 exposures, 3 days, cadence 93 s, high-passed rms 0.565 m/s
+   ACF(1) ~  93 s: -0.148 [-0.297, +0.046]
+   ACF(2) ~ 186 s: -0.578 [-0.635, -0.511]
+   ACF(3) ~ 280 s: +0.473 [+0.262, +0.548]
+   ACF(4) ~ 373 s: +0.228 [+0.057, +0.529]
+   ACF(5) ~ 466 s: -0.582 [-0.673, -0.457]
+   ACF(6) ~ 559 s: -0.051 [-0.389, +0.209]
+   ACF(7) ~ 652 s: +0.379 [+0.330, +0.455]
+   ACF(8) ~ 746 s: -0.405 [-0.542, -0.243]
+   ACF(4) - ACF(2) = +0.806 [+0.567, +1.110]
+DRP same exposures e2021_inf: 120 exposures, 3 days, cadence 93 s, high-passed rms 0.549 m/s
+   ACF(1) ~  93 s: -0.198 [-0.332, +0.083]
+   ACF(2) ~ 186 s: -0.576 [-0.656, -0.486]
+   ACF(3) ~ 280 s: +0.527 [+0.194, +0.653]
+   ACF(4) ~ 373 s: +0.248 [+0.041, +0.510]
+   ACF(5) ~ 466 s: -0.641 [-0.759, -0.351]
+   ACF(6) ~ 559 s: +0.024 [-0.358, +0.352]
+   ACF(7) ~ 652 s: +0.419 [+0.050, +0.606]
+   ACF(8) ~ 746 s: -0.397 [-0.647, -0.103]
+   ACF(4) - ACF(2) = +0.824 [+0.527, +1.044]
+specfast e2024_inf: 116 exposures, 3 days, cadence 83 s, high-passed rms 0.595 m/s
+   ACF(1) ~  83 s: +0.089 [-0.015, +0.227]
+   ACF(2) ~ 165 s: -0.585 [-0.667, -0.497]
+   ACF(3) ~ 248 s: +0.064 [-0.358, +0.428]
+   ACF(4) ~ 331 s: +0.320 [+0.226, +0.434]
+   ACF(5) ~ 413 s: -0.184 [-0.507, +0.230]
+   ACF(6) ~ 496 s: -0.084 [-0.158, -0.009]
+   ACF(7) ~ 579 s: +0.172 [+0.005, +0.405]
+   ACF(8) ~ 661 s: -0.140 [-0.378, +0.202]
+   ACF(4) - ACF(2) = +0.905 [+0.815, +1.010]
+DRP same exposures e2024_inf: 116 exposures, 3 days, cadence 83 s, high-passed rms 0.538 m/s
+   ACF(1) ~  83 s: +0.034 [-0.125, +0.242]
+   ACF(2) ~ 165 s: -0.688 [-0.738, -0.653]
+   ACF(3) ~ 248 s: +0.063 [-0.436, +0.438]
+   ACF(4) ~ 331 s: +0.312 [+0.115, +0.476]
+   ACF(5) ~ 413 s: -0.247 [-0.688, +0.205]
+   ACF(6) ~ 496 s: +0.007 [-0.141, +0.137]
+   ACF(7) ~ 579 s: +0.413 [+0.189, +0.765]
+   ACF(8) ~ 661 s: -0.168 [-0.351, +0.105]
+   ACF(4) - ACF(2) = +1.000 [+0.768, +1.214]
+specfast A2 tau Ceti (exposures.fits): 120 exposures, 24 nights, 94 consecutive pairs (median gap 106 s); within-night rms 0.456 m/s
+   gamma -0.3901; permutation null mean -0.1946, 95% [-0.3683, -0.0101]; P(null <= gamma) 0.0130
+   -> (no verdict) p-modes contribute
