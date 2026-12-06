@@ -6411,3 +6411,40 @@ Only v5's +9 m/s (both stars from v5) is established as star-differential.
 The double-counting reading above is untested. The control is sigma Dra
 through the same joint configuration, then rescoring with both stars from
 the engine.
+
+## 2026-12-05: Both stars through the joint model: the 2016 penalty was a scoring artefact; new star-differential steps in 2017 and late 2019 (testbed branch x2bstar)
+
+The control above was run: sigma Dra through the same joint configuration
+and engine code (cold start, 8 sweeps), then 4 more warm sweeps until
+per-sweep motion fell to 0.09 m/s median. Era steps, tau Cet minus sigma
+Dra, relative to 2018-19 (m/s):
+
+| run | 16a | 16c | 2017 | 2018-19 | 19b |
+|---|---|---|---|---|---|
+| v5, both stars | +9.0 +- 1.4 | +0.3 +- 0.9 | +0.5 +- 0.5 | 0 +- 0.5 | -1.4 +- 0.6 |
+| joint, v5 sigma Dra (mixed) | +17.1 +- 1.2 | -3.3 +- 0.9 | +0.4 +- 0.5 | 0 +- 0.4 | -2.3 +- 0.6 |
+| joint, both stars, 8 sweeps | +3.5 +- 1.3 | -0.5 +- 0.6 | +6.5 +- 0.5 | 0 +- 0.8 | +5.3 +- 1.1 |
+| joint, both stars, 12 sweeps | +3.6 +- 1.3 | -0.2 +- 0.7 | +6.8 +- 0.5 | 0 +- 0.8 | +5.5 +- 1.1 |
+
+- **The +17 m/s 16a step was a mixed-pipeline artefact.** With both stars
+  from the engine it is +3.6, below v5's +9. tau Cet's 2016 nightly wrms
+  penalty against v5 is gone (-0.63 [-1.40, +0.27]).
+- **The joint model has its own star-differential era structure, 5-7 m/s
+  in 2017 and 19b,** which v5 does not have. Under the pre-registered rule
+  it is converged (the steps moved 0.3 and 0.2 m/s over 4 more sweeps),
+  so it is engine structure, not unconverged noise. It matches tau Cet's
+  remaining 2017 penalty against v5 (nightly wrms +0.85 [+0.21, +1.26]).
+- **sigma Dra itself is worse in the joint model than in v5,** on the
+  same 370 exposures: nightly rms 9.95 against 9.05 (~4 m/s in
+  quadrature).
+- Overall, tau Cet against v5: ML nightly excess 2.16 vs 1.65 (+0.51
+  [+0.12, +0.90]); nightly wrms 2.38 vs 2.34 (n.s.).
+
+The exposure losses in 16c and 19b for both stars come from the
+instrument configuration's excluded windows (a 2017 vacuum outage and a
+2019 window), not from engine error gates.
+
+Leading suspects are again the era-blind learned components (template,
+learned iodine correction). Next: test whether the excluded windows
+belong, then a both-star run with era-grouped iodine corrections and
+templates, scored with both stars from the engine.
