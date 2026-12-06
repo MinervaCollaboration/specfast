@@ -1,0 +1,14 @@
+150 exposures, 34 nights, eras {np.str_('DRIFTREF=neidMaster_HR_LFCMode20240902_v001.npy'): np.int64(150)}; 19423 good sub-blocks
+formal v error median: without k 0.235, with k 0.235 m/s; median sigma_k 2.0 m/s per unit ln lambda
+INJECTION (achromatic K = 1.0 m/s, P = 7.3 d; injected minus uninjected): K without k 1.0000, with k 1.0000; rms(recovered - truth) without 0.0000, with 0.0000 -> gate PASSES
+  (reported) full-data sinusoid fit at P: K without k 0.891, with k 0.891
+  (reported) chromatic injection k = 2.0 sin(2 pi t/5.1 d) per unit ln lambda: recovered k vs injected (per-era mean removed, the gauge) slope 1.000; v shift rms with k 0.0007, without k 0.0007 m/s
+PRIMARY: 34 nights (>= 15 required: ok); rms of nightly means without k 0.722 -> with k 0.722 m/s; with - without +0.000 [-0.000, +0.000]
+  -> do not adopt (CI upper bound >= 0)
+secondary (no verdicts):
+  ML excess without k 0.692, with k 0.692 m/s
+  within-night rms without k 0.361 (formal 0.244), with k 0.361 (formal 0.244)
+  r(k, airmass) +0.018 (150 exposures)
+  r(k, HA) +nan (0 exposures)
+  r(k, BERV) +0.050 (150 exposures)
+  r(nightly k, nightly RV without k) +0.228 (the C2 statistic, ln lambda abscissa)

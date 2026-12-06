@@ -25,7 +25,7 @@ from specfast.doppler.library import (
     PolynomialContinuum,
     StarTemplate,
 )
-from specfast.doppler.runconfig import parse_run_config
+from specfast.doppler.runconfig import ConfigError, parse_run_config
 from specfast.instrument import load_instrument
 
 NPIX = 700
@@ -635,6 +635,39 @@ def test_multi_star_shares_the_learned_iodine_correction(tmp_path):
     assert r_all > 0.5 and r_all > r_one - 0.05
 
 
+def test_engine_writes_the_shape_diagnostic(tmp_path):
+    """``outputs.shape_diagnostic``: shape.fits with one row per (exposure,
+    channel), the moments, their covariance with the velocity, the block
+    consistency chi2 and flags; blocks.fits is unchanged by the option."""
+    cfg, v_true, _ = _world(tmp_path, n_exp=4)
+    cfg["solver"]["sweeps"] = 1
+    cfg["outputs"]["shape_diagnostic"] = True
+    terms = ["lsf_width", "lsf_h3", "lsf_shift", "star_broad", "star_skew", "star_depth"]
+    cfg["outputs"]["shape_terms"] = terms
+    bad = {**cfg, "outputs": {**cfg["outputs"], "shape_terms": ["lsf_width", "nonsense"]}}
+    with pytest.raises(ConfigError, match="shape_terms"):
+        parse_run_config(bad)
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "shape.fits", mask_invalid=False)
+    assert len(t) == 2 * len(v_true)
+    assert set(t["channel"]) == {"A", "B"}
+    assert t.meta["TERMS"].split(",") == terms
+    assert t.meta["COVORDER"].split(",") == ["dv", *terms]
+    for col in ("dv", "dv_err", "lsf_width", "lsf_width_err", "lsf_h3", "leak_lsf_width"):
+        assert col in t.colnames
+    assert np.all(t["nblocks"] == 1)
+    assert np.all(np.isfinite(np.asarray(t["v"], float)))
+    assert np.all(t["lsf_width_flag"] == 0) and np.all(np.isfinite(t["lsf_width_err"]))
+    # the wavelength solution is free: the LSF centroid shift is degenerate
+    assert np.all(t["lsf_shift_flag"] == 2) and np.all(np.isnan(t["lsf_shift"]))
+    k = len(terms) + 1
+    cov = np.asarray(t["cov"], float).reshape(len(t), k, k)
+    assert np.all(np.isfinite(cov[:, 0, 1]))
+    assert np.allclose(cov, cov.transpose(0, 2, 1), equal_nan=True)
+    # one block per exposure: no dof for the consistency chi2
+    assert np.all(t["dof"] == 0)
+
+
 def test_separability_warning_names_the_degenerate_star(tmp_path):
     from specfast.doppler.engine import _check_separability
 
@@ -648,7 +681,7 @@ def test_separability_warning_names_the_degenerate_star(tmp_path):
     _check_separability(pc, tmp_path, [row, dict(row, order=1, degenerate=False, separability=0.6)])
     log = (tmp_path / "progress.log").read_text()
     name = cfg["star"]["name"]
-    assert f"WARNING template degenerate for {name} in 1/2 orders" in log
+    assert f"WARNING template degenerate for {name} in 1/2 orders/groups" in log
     assert "separability 0.390" in log
     sep = Table.read(tmp_path / "separability.tsv", format="ascii.tab")
     assert list(sep["degenerate"]) == [1, 0]

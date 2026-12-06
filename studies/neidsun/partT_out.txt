@@ -1,0 +1,23 @@
+PRIMARY T (amendment 1: days hp rms <= 1.0): 623 days; slope rms measured 0.199, model 0.075 m/s/h; beta +1.067 [+0.882, +1.262], c +0.008 m/s/h, q 0.915
+   -> partly explained
+T as registered (all 1,348 days; no verdict): 1348 days; slope rms measured 0.554, model 0.078 m/s/h; beta +1.743 [+1.355, +2.240], c -0.001 m/s/h, q 0.969
+
+reported without verdicts:
+  year 2021: 123 days; slope rms measured 0.170, model 0.081 m/s/h; beta +1.136 [+0.896, +1.407], c -0.002 m/s/h, q 0.840
+  year 2022: 106 days; slope rms measured 0.162, model 0.079 m/s/h; beta +0.654 [+0.264, +0.993], c -0.065 m/s/h, q 0.948
+  year 2023: 122 days; slope rms measured 0.170, model 0.077 m/s/h; beta +1.026 [+0.728, +1.380], c -0.063 m/s/h, q 0.884
+  year 2024: 79 days; slope rms measured 0.136, model 0.069 m/s/h; beta +0.947 [+0.648, +1.309], c -0.005 m/s/h, q 0.878
+  year 2025: 120 days; slope rms measured 0.299, model 0.070 m/s/h; beta +1.520 [+0.572, +2.374], c +0.137 m/s/h, q 0.934
+  year 2026: 73 days; slope rms measured 0.118, model 0.066 m/s/h; beta +0.869 [+0.452, +1.279], c +0.024 m/s/h, q 0.874
+  per exposure, within day: beta +1.006; rms(v) 0.935, rms(v - beta DE) 0.896, rms(v - DE) 0.896 m/s
+  residual day slopes: rms 0.182 m/s/h; r with model slope -0.000; with cos/sin(2 pi doy/365.25) -0.017 / +0.068
+  r(residual slope, exposures per day) +0.071
+  measured slope rms 0.199 m/s/h -> over a 6 h day, +-0.60 m/s at the ends
+
+  specfast six days (slopes m/s/h): day, specfast, DRP, model
+   2021-04-03: -0.097 -0.008 -0.097
+   2021-05-02: +0.081 +0.048 -0.084
+   2021-05-29: -0.120 -0.062 -0.079
+   2024-04-22: -0.275 -0.141 -0.075
+   2024-05-17: -0.339 -0.223 -0.081
+   2024-06-03: +0.176 +0.195 -0.080

@@ -404,7 +404,7 @@ learned observer-frame residual test.
 
 ## 2026-11-21: Re-extracting pre-mid-2018 with v1.0.0 (branch reextract)
 
-v1.0.0 runs on radish (Python 2.7 env on /pool) and reproduces the archived
+v1.0.0 runs in a local Python 2.7 environment and reproduces the archived
 v1.0.0 products (7 frames from 2018-10/11: flux ratio 0.9999-1.0000,
 per-pixel scatter 0.02-0.04 sigma, identical wavelength HDU). Changes:
 paths and I/O, plus a mathematically identical diagonal shortcut in
@@ -4355,7 +4355,7 @@ formal window errors are ~1.18x too small.
 
 Design consequence: wavelength = p + D(p) + S(tel, era, order, p) as
 per-era calibration products from B stars, plus a per-exposure quadratic.
-Product: kiwispec_wavestatic_v1.fits (radish results directory).
+Product: kiwispec_wavestatic_v1.fits (collaboration-private results directory).
 
 ## 2026-11-24: Is the common nightly excess stellar? (testbed branch activity)
 
@@ -4493,7 +4493,7 @@ the per-telescope breaks part of the standard chain.
   (stellar activity is a candidate: era zero-points already remove the
   common instrument mode at era level). Cross-star correlation of binned
   residuals is inconclusive (5-14 overlapping bins). Results:
-  work/results/allan/ (radish).
+  work/results/allan/ (collaboration-private).
 
 ## 2026-11-24: Charge-transfer inefficiency (testbed branch cti)
 
@@ -4674,7 +4674,7 @@ span, mostly through the within-night scatter (legacy 6.5-10 m/s against
 ~3). The selections differ (legacy rows cut on its own errors; the test
 bed on its gates), so this is a baseline, not a matched comparison; a
 matched-exposure comparison is still to do. Files: legacy_rv results
-directory (radish).
+directory (collaboration-private).
 
 ## 2026-11-24: Do residuals depend on barycentric velocity? (testbed branch bervcheck)
 
@@ -6448,3 +6448,249 @@ Leading suspects are again the era-blind learned components (template,
 learned iodine correction). Next: test whether the excluded windows
 belong, then a both-star run with era-grouped iodine corrections and
 templates, scored with both stars from the engine.
+## 2026-12-04: NEID tau Ceti through specfast-doppler with the static era map (PR #19; branch neidera)
+
+NEID's first run through the doppler engine (it reads `.proc.fits`; new
+converter `specfast.converters.neid_proc`). This validates
+`wavelength.base: era_map` against the neidtau2 prototype (PR #17).
+Pre-registered in `studies/neidera/README.md`, with two amendments made
+before any velocity statistic: the flux is divided by the DRP blaze, and
+the 2-night 20260130 era is excluded from the primary statistic. Data:
+the 122 tau Ceti frames of neidtau2 B2 on 18 orders, infer mode. Run A
+takes every frame as its own era, so it uses the delivered L1 wavelengths
+exactly. Run B uses the era map with era key DRIFTREF and a uniform drift.
+
+- **V1: the engine builds the maps right.** In every era the map equals a
+  direct per-pixel median of the run's frames to 0.000 m/s, and the
+  per-frame drifts match the prototype's exactly. The registered
+  comparison with the prototype's maps fails in 2 of 3 eras (3.2 and 12.8
+  m/s rms). The cause is the prototype's frame set: it built its maps from
+  132 frames, including 10 that were later cut.
+- **Where the era map can act:** within a night, NEID's delivered maps are
+  identical apart from a uniform drift. In the 20201216 era every night
+  equals the era map to 0.2-0.6 m/s per segment, so the option changes
+  nothing there. In the 20240902 era each night has its own local solution
+  (median |segment| 0.3-2.1 m/s, tails at the masked order ends).
+  20260130 has 2 nights. Core added `era_map.min_nights`.
+- **V2 (registered, segment velocities): no measurable change.**
+  Night-to-night excess 1.017 -> 1.030 m/s, B - A +0.013 [-0.092, +0.104]
+  over 23 nights. The prototype found -0.109 [-0.184, -0.015].
+  Per-order segment X reproduces the prototype's green drop (m123 7.40 ->
+  0.19, m126 2.91 -> 0.08; m120 5.47 -> 2.89 keeps the largest
+  remainder).
+- **Post hoc:** the engine's segment velocities, projected out of
+  whole-order fits, add ~0.8 m/s of night-to-night scatter that its block
+  velocities do not have. On block velocities the excess is 0.583 -> 0.548,
+  -0.035 [-0.131, +0.049]. That baseline matches the prototype's L1
+  baseline (0.575), but the gain is a third of the prototype's (0.466).
+  Candidate cause: one quadratic continuum per 9216-px order where the
+  prototype fitted a continuum per 1024-px segment. Not tested; to core.
+- **Engine notes (to core):**
+  - Infer mode could not start cold (fixed, cdd7963).
+  - Wholly masked segments are returned with vseg = block v and zero
+    covariance; they should be NaN.
+  - Two 6-process runs in parallel on NEID OOM a 30 GB machine (~2.4 GB per
+    worker).
+
+Design consequence: the era map works as built, but on NEID tau Ceti its
+benefit at exposure level is not yet established through the engine.
+Before any claim, the vseg scatter and the whole-order continuum need
+resolving. Code: `studies/neidera/` (README, v1.py, v1_frames.py,
+score_v2.py, posthoc_v2.py and their outputs).
+
+## 2026-12-04: NEID tau Ceti round 2: sub-order blocks remove the projection scatter; the era map still shows no measurable change (PR #20; branch neidera2)
+
+Pre-registered in `studies/neidera2/README.md`. Same 122 frames, 18 orders
+and settings as round 1. A2/B2 use `model.blocks: {split: 9}`, warm-started
+from round 1. Ac/Bc use `outputs: {segments: 9, segment_continuum: 2}`.
+Night-to-night excess, 23 nights, paired bootstrap over nights.
+
+- Primary: era map (B2) vs delivered L1 (A2), sub-block velocities:
+  0.527 -> 0.501 m/s, -0.026 [-0.133, +0.067]. **No measurable change at
+  exposure level**, as in round 1.
+- Remedy check: A2 0.527 m/s <= 0.70. **Splitting each order into 9
+  sub-blocks removes the ~0.4 m/s that whole-order segment projection
+  added.** Round 1 gave 1.017 at segment level and 0.583 at order level.
+  - Within-night rms falls from 0.587 to 0.466 m/s.
+  - The green orders' night-to-night X falls from 0.65-8.5 to below 0.15,
+    except m120 (1.5).
+  - A weak diagnostic run beforehand (lag-1 segment correlation 0.03)
+    predicted no help; it was wrong.
+- Secondary (projection continuum, Ac/Bc): **uninterpretable.** m117's
+  projected segment velocities with `segment_continuum: 2` reach 1.8e6 m/s
+  with sigma ~3 m/s, while its block velocity is sane. Reported to core.
+  - Post hoc, without m117: Ac 0.996 -> Bc 1.027. The projection
+    continuum alone leaves segment-level scatter at round 1's ~1.0 m/s.
+- Peak memory was not measured: the logger missed the worker processes.
+
+Design consequence: for NEID, use sub-order blocks rather than projected
+segments for anything finer than an order. Code: `studies/neidera2/`
+(README, ndiag.py, score_r2.py, posthoc_r2.py and their outputs).
+
+## 2026-12-04: NEID wavelength calibration through specfast-doppler: where it stands (tau Ceti, rounds 1-2)
+
+A summary of the two entries above. No new statistics.
+- **Era map** (`wavelength.base: era_map`, DRIFTREF eras, uniform drift)
+  works as built. On the 23 nights of the 20201216 + 20240902 eras it
+  shows no measurable change in night-to-night excess against the
+  delivered L1 wavelengths, either at segment level (round 1, +0.013
+  [-0.092, +0.104] m/s) or at sub-block level (round 2, -0.026 [-0.133,
+  +0.067]). The prototype's -0.109 m/s improvement is not reproduced
+  through the engine.
+- **Sub-order blocks** (`model.blocks: {split: 9}`) are the right
+  resolution for NEID.
+  - Night-to-night excess: 0.53 m/s, against 1.02 for projected segments
+    and 0.58 for whole orders.
+  - Within-night rms: 0.466 m/s against 0.315 formal.
+- **Remaining structure:** order m120 still dominates the per-order
+  night-to-night excess (X 1.5 sigma^2 with the era map). Its remainder
+  stays NEID-side, with no tuning on it.
+- **Projected segment continuum** (`outputs.segment_continuum`) is
+  unscored until core fixes its conditioning on masked or partial
+  segments. Any further arm is a new pre-registration.
+
+## 2026-12-04: NEID tau Ceti round 3: the fixed segment projection still adds ~0.4 m/s; sub-order blocks remain the remedy (segcont ac13b1a; branch neidera2, studies/neidera3)
+
+Pre-registered. Round 2's arm (ii) and round 1's default projection were
+re-run on the core conditioning fix:
+- **The m117 defect is gone:** the largest |vseg - v|/sd falls from
+  4.4e5 to 27. No segments are flagged degenerate; 19.8% are flagged
+  "too few pixels" (blaze-masked edges).
+- **Era map:** segment-continuum projection +0.009 [-0.101, +0.102] m/s;
+  default projection +0.011 [-0.095, +0.103]. Both show no measurable
+  change.
+- **Projection scatter** (23 nights, delivered-L1 run): segment
+  continuum 0.958 m/s, default 1.020. Neither reaches 0.70, and the
+  default reproduces round 1's 1.017.
+  - The extra ~0.4 m/s over order level (0.583) was not caused by the
+    conditioning flaw, and per-segment continuum terms in the projection
+    do not remove it.
+  - Sub-order blocks do: 0.527 (round 2).
+- **Memory:** whole-order 6-worker NEID runs peak at 20-22 GB summed
+  tree RSS (an overcount: shared pages are counted per worker).
+
+Design consequence: for NEID, segment velocities should come from
+sub-order blocks, not from projecting whole-order fits.
+`studies/neidera3/`.
+
+## 2026-12-04: NEID era map on tau Ceti: question closed (rounds 1-3)
+
+Answered for tau Ceti: **the era map gives no measurable night-to-night
+gain**. Three pre-registered rounds, 23 nights each:
+- whole-order segment projection: +0.013 [-0.092, +0.104] m/s;
+- sub-order blocks: -0.026 [-0.133, +0.067];
+- fixed projection: +0.009 [-0.101, +0.102] and +0.011 [-0.095, +0.103].
+
+Secondary, without verdicts:
+- The era map removes the green-order night-to-night jumps (X from
+  0.6-7.4 to 0.07-0.19 sigma^2), except m120.
+- The stack (era map + split 9) gives a within-night rms of 0.466 m/s
+  against 0.315 formal.
+
+No further arms on this question. NEID setting: `model.blocks: {split: 9}`
+for anything finer than an order; `segment_continuum` does not remove the
+projection scatter on NEID. Open: whether the null holds for other NEID
+standards, and order m120.
+
+## 2026-12-05: NEID Sun and tau Ceti: p-modes, the daily solar trend is partly differential extinction, colour tracks tau Ceti's night-to-night RV (branch neidsun)
+
+Pre-registered in `studies/neidsun/README.md`, with two amendments:
+- Amendment 1, a day/night quality cut, added after Part P showed that
+  weather days dominate the bulk DRP data.
+- Amendment 2, a coding sign error in the differential-extinction model
+  (left-handed frame), found after Part T's first run and fixed on
+  physical grounds.
+
+Data: DRP header RVs of 1,348 solar days and 158 tau Ceti nights; specfast
+fits already made. No new spectral fits.
+
+- **p-modes:**
+  - As registered, the solar control failed for lack of a quality cut,
+    so tau Ceti has no verdict.
+  - Post hoc, on 623 clean days, the Sun shows the 5-min pattern clearly
+    (ACF -0.63 at 166 s, +0.45 at 332 s).
+  - tau Ceti leans the same way: DRP P = 0.037, specfast P = 0.013.
+    Implied p-mode rms ~0.1 m/s, not the whole 0.4 m/s within-night
+    signal.
+- **Daily solar trend:** differential extinction is in the DRP RVs at the
+  modelled amplitude: beta +1.07 [+0.88, +1.26], ~1 in every year. It
+  sets the mean daily slope (~ -0.08 m/s/h).
+  - But each day's slope scatters by 0.18 m/s/h beyond it, which the
+    model doesn't explain (q 0.92). That scatter has no seasonal or
+    exposure-count dependence, and its origin is open.
+  - A per-day line removes both components. It is not a safe
+    detrending: it was used only to isolate within-day noise in
+    neidfloor.
+- **Colour:**
+  - **Sun:** within-day changes in the chromatic slope run opposite to
+    differential extinction and are 2-3x its size: beta_k -1.22 [-2.00,
+    -0.26], "chromatic, not as modelled". Something chromatic changes
+    over the solar day.
+  - **tau Ceti:** nightly chromatic slope against nightly RV, r -0.52
+    [-0.79, -0.16]. A chromatic term is part of the night-to-night
+    scatter.
+  - Post hoc, removing it would lower the excess from 0.53 to 0.43 m/s
+    (upper bound). The BERV test of a telluric origin is inconclusive.
+
+Design consequences:
+- A solar pipeline needs a differential-extinction correction; NEID's
+  DRP headers don't apply one.
+- A chromatic-slope nuisance term per exposure is worth a pre-registered
+  test on held-out NEID data before any adoption.
+
+## 2026-12-05: chromatic1 (NEID arm): the per-exposure chromatic slope as locked cannot change the RV; do not adopt (held-out sigma Dra)
+
+Pre-registered by core (PREREG sha256 5aae12f3...), with the NEID
+session's implementation in `studies/chromatic1/`.
+- **Step 0:** neidsun C2's r = -0.52 against the exact pipeline on noise:
+  z = -2.11. That only just clears the stop rule, so C2 is a ~2-sigma
+  effect, and its bootstrap CI was overconfident.
+- **Held-out star:** HD 185144 (sigma Dra), chosen RV-blind by the
+  locked rule: 150 frames, 34 nights, 2025.
+- **Primary:** rms of nightly means 0.722 m/s with and without k,
+  difference +0.000. **Do not adopt.**
+- **The null is structural.** With lambda_ref at each exposure's
+  inverse-variance centroid, the slope regressor is orthogonal to the
+  exposure velocity, so k cannot move v (< 0.001 m/s here).
+  - neidsun C2's post hoc gain came from a different model: velocity
+    evaluated at a fitted pivot wavelength.
+  - Testing that needs the pivot calibrated independently of the scored
+    star.
+  - This was a core design error at lock time (core's own wording),
+    which the NEID review also missed.
+- Reported: r(nightly k, nightly RV) = +0.23 on sigma Dra, the same sign
+  as tau Ceti (+0.55 with the ln lambda abscissa).
+- Memory: whole-order NEID at 6 workers was killed at 24 GB with 150
+  frames; 3 workers peaked at 13.7 GB.
+
+## 2026-12-05: chromatic2 (NEID arm): a fixed-pivot chromatic correction does not reduce nightly scatter on held-out HD 127334; do not adopt
+
+Pre-registered by core (PREREG sha256 0c02feba...). The NEID
+implementation is in `studies/chromatic2/`.
+- **The correction:** v' = v - beta k_e, where k_e is chromatic1's
+  per-exposure slope.
+  - beta = +0.112 [+0.061, +0.198] in ln lambda, so the pivot is about
+    11% bluer than each exposure's centroid.
+  - beta was fixed on the burned tau Ceti data before any held-out data
+    was downloaded.
+- **Held-out star:** HD 127334 (RV-blind, by the locked rule). 150
+  frames on 48 scored nights across the 20201216 and 20240902 eras,
+  2024-2025.
+- **Checks:**
+  - The achromatic injection is recovered exactly.
+  - The chromatic-injection bias equals -beta, as designed.
+  - The noise added, sd(beta k) = 0.354 m/s, exceeds the formal v error
+    (0.287).
+- **Primary:** rms of nightly means goes from 1.068 to 1.055 m/s, a
+  change of **-0.013 [-0.064, +0.037]**. **Do not adopt.**
+  - Per era (no verdict): -0.044 [-0.110, +0.021] and +0.013 [-0.061,
+    +0.094].
+- **Secondary:** sigma Dra (contaminated, no verdict) gives +0.010
+  [-0.148, +0.173].
+- **What this means:**
+  - The colour-RV link is real in sign on all three stars:
+    r(nightly k, nightly v) is +0.16, +0.22 and +0.55.
+  - At NEID's per-exposure k precision, it cannot be removed without
+    adding more noise than it takes out.
+  - neidsun C2's post hoc gain does not transfer to a held-out star.
+- Engine: 2 workers, run beside another 4-worker job; peak RSS 9.8 GB.

@@ -84,3 +84,28 @@ def test_era_steps_flags_a_star_dependent_step():
     star, era, rv, sig, night = _two_stars(np.random.default_rng(4), step_b=0.0)
     _, prows = era_steps(star, era, rv, sig, night=night)
     assert not prows[0]["flag"] and abs(prows[0]["diff"]) < 3.0
+
+
+def test_era_steps_counts_gated_measurements():
+    star, era, rv, sig, night = _two_stars(np.random.default_rng(3), step_b=9.0)
+    ref_s, ref_p = era_steps(star, era, rv, sig, night=night)
+    # gate a bogus outlier in star A, era e1: excluded from the mean, counted
+    star2 = np.append(star, "A")
+    era2, night2 = np.append(era, "e1"), np.append(night, "Ax")
+    rv2, sig2 = np.append(rv, 1e4), np.append(sig, 8.0)
+    gt = np.zeros(rv2.size, bool)
+    gt[-1] = True
+    srows, prows = era_steps(star2, era2, rv2, sig2, night=night2, gated=gt)
+    st = {(r["star"], r["era"]): r for r in srows}
+    assert st[("A", "e1")]["n_gated"] == 1 and st[("B", "e1")]["n_gated"] == 0
+    assert st[("A", "e1")]["n_used"] == int(np.sum((star == "A") & (era == "e1")))
+    assert np.isclose(prows[0]["diff"], ref_p[0]["diff"])
+    # every measurement of B in e1 gated: B keeps an empty row, no pair
+    gt = (star == "B") & (era == "e1")
+    srows, prows = era_steps(star, era, rv, sig, night=night, gated=gt)
+    st = {(r["star"], r["era"]): r for r in srows}
+    assert st[("B", "e1")]["n"] == 0 and st[("B", "e1")]["n_gated"] == int(gt.sum())
+    assert np.isnan(st[("B", "e1")]["step"]) and not prows
+    txt = format_era_steps(srows, prows)
+    hdr = txt.splitlines()[0].split("\t")
+    assert "n_gated" in hdr and len(ref_s) == len(srows)

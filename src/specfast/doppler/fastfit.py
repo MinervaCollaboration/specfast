@@ -44,6 +44,8 @@ from specfast.doppler.grid import convolve, hermite_value
 from specfast.doppler.model import ForwardModel
 
 __all__ = [
+    "EXTRA_SHAPE_TERMS",
+    "SHAPE_TERMS",
     "BlockSolution",
     "fit_block_fast",
     "model_and_jacobian",
@@ -412,18 +414,42 @@ SHAPE_TERMS = {
 }
 
 
+#: Optional shape terms (not in the engine's default projection; the
+#: line-shape diagnostic, :mod:`specfast.doppler.shapediag`, uses them).
+EXTRA_SHAPE_TERMS = {
+    "lsf_h4": ("instrument", "LSF h4 change (all nodes; Gauss-Hermite map only)"),
+    "lsf_shift": ("instrument", "LSF centroid shift (all nodes) [m/s], redward positive"),
+}
+
+
 def _lsf_shape_kernels(model, params, term, h):
+    """d(node kernels)/d(shape term) for the LSF terms, or None when the LSF
+    model has no such freedom (h3, h4 of a Gaussian LSF)."""
     lsf = model.lsf
     lp = dict(params[lsf.name])
+    if term == "lsf_shift":
+        # k(u - s): dk/ds = -dk/du (np.convolve is a true convolution, so
+        # moving kernel weight to larger u moves every line redward)
+        ks = (
+            lsf.kernels(lp, model.grid)
+            if hasattr(lsf, "kernels")
+            else [lsf.evaluate(lp, model.grid, None)]
+        )
+        return [-np.gradient(np.asarray(k, dtype=np.float64), model.grid.step_mps) for k in ks]
     if "map" in lp:
         m = np.array(lp["map"], dtype=np.float64)
         mp, mm = m.copy(), m.copy()
         if term == "lsf_width":
             mp[0] *= 1 + h
             mm[0] *= 1 - h
-        else:
+        elif term == "lsf_h3":
             mp[3] += h
             mm[3] -= h
+        elif term == "lsf_h4":
+            mp[5] += h
+            mm[5] -= h
+        else:
+            return None
         kp = lsf.kernels({**lp, "map": mp}, model.grid)
         km = lsf.kernels({**lp, "map": mm}, model.grid)
     elif "sigma" in lp:
@@ -467,6 +493,7 @@ def project_block(
     segment_continuum: int | None = None,
     min_good_fraction: float = 0.1,
     max_vif: float = 1e4,
+    shape_max_vif: float | None = None,
 ) -> dict:
     """Joint weighted projection of the block residual (at ``params``, a
     converged solution) on: ``nseg`` segment velocities (equal pixel
@@ -492,7 +519,16 @@ def project_block(
     identifiable, or a variance inflation factor above ``max_vif`` (its
     velocity information all but absorbed by the nuisances); ``seg_flag``
     2, and the projection is solved again without it. The solve is a
-    column-scaled SVD, never the normal equations."""
+    column-scaled SVD, never the normal equations.
+
+    ``shape_max_vif``: if set, shape terms are screened first: while a shape
+    column is not identifiable or has a variance inflation factor above this
+    (against every other column, velocities included), the worst one is
+    dropped. A degenerate shape term then never costs a segment its
+    velocity. Dropped or unidentifiable terms are NaN in ``shape``,
+    ``shape_cov`` and ``shape_v_cov``; ``shape_flag`` is {name: 0 ok, 2 not
+    identifiable / degenerate}. ``v_block`` is the block velocity the
+    segment offsets are measured from."""
     s = np.asarray(sigma, dtype=np.float64)
     w = np.where(np.isfinite(s) & (s > 0), 1.0 / np.where(s > 0, s, 1.0), 0.0)
     d = np.where(w > 0, np.asarray(data, dtype=np.float64), 0.0)
@@ -540,50 +576,80 @@ def project_block(
     ic = [k for k, lab in enumerate(labels) if lab[0] == model.continuum.name]
     base = J[:, ic[0]] if ic else flux
     nuis0 = J[:, 1 : 1 + n_loc]
+    # shape columns: star terms (``names``) then LSF terms
+    col_names = names + lsf_names
     shp = np.concatenate([J[:, 1 + n_loc :], *[c[:, None] for c in lsf_cols]], axis=1)
     r = (d - flux) * w
     v0 = float(np.atleast_1d(params[star]["v"])[0])
-    # solve; segments found degenerate are flagged and the solve repeated
-    # without them
-    while True:
+
+    def design(keep):
         ig = np.where(flag == 0)[0]
-        ng = ig.size
-        seg = np.zeros((npx, ng))
+        seg = np.zeros((npx, ig.size))
         for k, j in enumerate(ig):
             seg[edges[j] : edges[j + 1], k] = vcol[edges[j] : edges[j + 1]]
         nuis = nuis0
-        if segment_continuum is not None and segment_continuum >= 0 and ng:
+        if segment_continuum is not None and segment_continuum >= 0 and ig.size:
             sc = [
                 _segment_continuum(base, w, edges[j], edges[j + 1], segment_continuum) for j in ig
             ]
             nuis = np.concatenate([nuis, *sc], axis=1)
         nuis = nuis[:, _independent(nuis * w[:, None])]
-        X = np.concatenate([seg, shp, nuis], axis=1) * w[:, None]
+        return ig, np.concatenate([seg, shp[:, keep], nuis], axis=1) * w[:, None]
+
+    keep = np.ones(shp.shape[1], bool)
+    if shape_max_vif is not None:
+        while keep.any():
+            ig, X = design(keep)
+            _, _, ident, vif = _lstsq(X, r)
+            ng, ns = ig.size, int(keep.sum())
+            sv, si = vif[ng : ng + ns], ident[ng : ng + ns]
+            bad = ~si | (sv > shape_max_vif)
+            if not bad.any():
+                break
+            worst = int(np.argmax(np.where(bad, np.where(si, sv, np.inf), -1.0)))
+            keep[np.where(keep)[0][worst]] = False
+    # solve; segments found degenerate are flagged and the solve repeated
+    # without them
+    while True:
+        ig, X = design(keep)
+        ng = ig.size
         coef, C, ident, vif = _lstsq(X, r)
         bad = ~ident[:ng] | (vif[:ng] > max_vif)
         if not bad.any():
             break
         flag[ig[bad]] = 2
-    # shape columns: star terms (``names``) then LSF terms; reported LSF first
-    i_star = list(range(ng, ng + len(names)))
-    i_lsf = list(range(ng + len(names), ng + shp.shape[1]))
-    idx = i_lsf + i_star
+    # reported order: LSF terms first, then star terms
+    pos = {n: ng + k for k, n in enumerate(np.asarray(col_names, dtype=object)[keep])}
     all_names = lsf_names + names
+    idx = [pos.get(n, -1) for n in all_names]
     vseg = np.full(nseg, np.nan)
     vseg[ig] = v0 + coef[:ng]
     vcov = np.full((nseg, nseg), np.nan)
     vcov[np.ix_(ig, ig)] = C[:ng, :ng]
-    svc = np.full((len(idx), nseg), np.nan)
-    svc[:, ig] = C[np.ix_(idx, list(range(ng)))]
-    shape = {n: float(coef[i]) if ident[i] else np.nan for n, i in zip(all_names, idx, strict=True)}
+    m = len(all_names)
+    scov = np.full((m, m), np.nan)
+    svc = np.full((m, nseg), np.nan)
+    shape, shape_flag = {}, {}
+    for a, ia in enumerate(idx):
+        ok = ia >= 0 and bool(ident[ia])
+        shape[all_names[a]] = float(coef[ia]) if ok else np.nan
+        shape_flag[all_names[a]] = 0 if ok else 2
+        if ia < 0:
+            continue
+        svc[a, ig] = C[ia, :ng]
+        for b, ib in enumerate(idx):
+            if ib >= 0:
+                scov[a, b] = C[ia, ib]
     return {
         "vseg": vseg,
         "vseg_cov": vcov,
+        "v_block": v0,
         "seg_good": flag == 0,
         "seg_flag": flag,
         "shape_names": all_names,
         "shape": shape,
-        "shape_cov": C[np.ix_(idx, idx)],
+        "shape_flag": shape_flag,
+        "shape_cov": scov,
         "shape_v_cov": svc,
         "chi2": float(np.sum((r - X @ np.nan_to_num(coef)) ** 2)),
     }
