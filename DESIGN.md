@@ -740,7 +740,8 @@ peak does not grow with the number of exposures here: it is the
 transient of one block's or one order's step, which sub-blocks shrink.
 It is not a measurement of NEID's 2.4 GB per worker, which has a
 Gauss-Hermite LSF with 5 nodes. Runtime rises by 10-50% (more blocks,
-margins).
+margins). (Since 2026-12-05 the template step's transient is much
+smaller; see 'Memory' below.)
 
 Configuration (NEID-like):
 
@@ -755,6 +756,82 @@ outputs:
   segments: 1                   # one segment per sub-block
   # or, the whole-order run alone: segments: 9, segment_continuum: 2
 ```
+
+### Memory (2026-12-05)
+
+Whole-order NEID runs (9216-px orders, 18 orders, infer, era map) peaked
+at 20-22 GB with 122 frames and 6 workers. With 150 frames they passed
+24 GB within minutes, so memory grew with the frame count. Two causes,
+both in the workers:
+
+- **Build: every frame stayed in memory.** Each worker reads every
+  frame and keeps the traces of its own orders. The trace was a *view*
+  of the frame's flux array, which pins the whole array (every channel
+  and order: 3 x 122 x 9216 float64 = 27 MB for NEID) until the build
+  ends. So each worker held all frames at once. The build now copies
+  the trace and drops the frame after each read.
+- **Template step: sparse sums of the normal matrix.** The step summed
+  each block's `A^T W A` into N as sparse matrices. Every addition
+  copies N, and the banded conversion goes through COO, so the peak was
+  5-6 times N in CSR form: about 0.5-0.8 GB for one 9216-px order on the
+  0.15 km/s node grid. It did not grow with frames, but every worker paid
+  it. `BandedNormal` now accumulates N in upper banded storage, which is
+  its final form. Each block's product is formed from dense chunks of 32
+  consecutive pixels, because the rows of A are contiguous windows that
+  move along the grid. The arithmetic is float64 throughout and only the
+  summation order differs: templates agree to 1e-12 and velocities to
+  2e-6 m/s on the synthetic run below. The step is also a little faster.
+  `test_template_step_never_materializes_the_sparse_normal_matrix`
+  checks that its peak stays below twice the size of N in CSR form.
+
+Nothing else in a worker grows noticeably with frames. Under tracemalloc,
+the blocks, parameters and solver state of 40 whole-order blocks took
+23 MB. Per-block caches are already off (`cache_operators=False`), and
+what goes back to the parent (fit rows, projections, state) is small.
+
+**Measurement** (`scripts/doppler_memprofile.py`). NEID-shaped synthetic
+products: 3 channels x 122 orders x 9216 px per file, 2 orders fitted per
+worker, infer from cold, era map, Gaussian LSF, 2 sweeps. The peak is
+summed over the process tree and must last at least two 0.25 s samples.
+PSS counts pages shared after `fork` once; summed RSS counts them once
+per process.
+
+| frames | workers | before RSS / PSS [GB] | after RSS / PSS [GB] |
+|---|---|---|---|
+| 20 | 1 | 1.14 / 0.97 | 0.63 / 0.46 |
+| 40 | 1 | 1.70 / 1.53 | 0.63 / 0.50 |
+| 80 | 1 | 2.73 / 2.60 | 0.61 / 0.48 |
+| 20 | 2 | 2.08 / 1.74 | 1.04 / 0.75 |
+| 40 | 2 | 3.10 / 2.77 | 1.05 / 0.77 |
+| 80 | 2 | 5.27 / 5.02 | 1.10 / 0.84 |
+
+A Gauss-Hermite LSF with 5 nodes (40 frames, 1 worker) gives the same
+picture: 1.64 / 1.51 GB before and 0.62 / 0.48 GB after. Runtime fell by
+40-55%.
+
+**Memory model** (PSS, least squares over the table):
+
+    peak ~ base + workers x (a + b x frames x orders_per_worker x npix)
+
+| | base | a (per worker) | frame term |
+|---|---|---|---|
+| before | 0.22 GB | 0.20 GB | 27.4 MB per frame per worker (the frame's flux array; independent of orders) |
+| after | 0.17 GB | 0.28 GB | b ~ 36 B per pixel per block (~0.33 MB per 9216-px block) |
+
+The fitted b is poorly constrained (the frame term is within ~0.1 GB of
+the noise here). Tracemalloc's 0.5 MB per block is an upper bound. For
+NEID at 150 frames and 18 orders:
+
+| workers | orders/worker | before (model) | after (model) |
+|---|---|---|---|
+| 6 | 3 | 26 GB | 2.8 GB |
+| 3 | 6 | 13 GB | 1.9 GB |
+
+The "before" model reproduces the reported peaks: 21.5 GB predicted for
+122 frames and 6 workers, against 20-22 GB observed. The "after" numbers
+leave out the real data's extras (more channels or tellurics, if
+configured) and the parent's era-map stack, which is about 0.7 MB per
+frame for 18 orders in float32 and is transient.
 
 ## Stage 1: extraction
 
