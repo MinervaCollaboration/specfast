@@ -404,7 +404,7 @@ learned observer-frame residual test.
 
 ## 2026-11-21: Re-extracting pre-mid-2018 with v1.0.0 (branch reextract)
 
-v1.0.0 runs on radish (Python 2.7 env on /pool) and reproduces the archived
+v1.0.0 runs in a local Python 2.7 environment and reproduces the archived
 v1.0.0 products (7 frames from 2018-10/11: flux ratio 0.9999-1.0000,
 per-pixel scatter 0.02-0.04 sigma, identical wavelength HDU). Changes:
 paths and I/O, plus a mathematically identical diagonal shortcut in
@@ -4355,7 +4355,7 @@ formal window errors are ~1.18x too small.
 
 Design consequence: wavelength = p + D(p) + S(tel, era, order, p) as
 per-era calibration products from B stars, plus a per-exposure quadratic.
-Product: kiwispec_wavestatic_v1.fits (radish results directory).
+Product: kiwispec_wavestatic_v1.fits (collaboration-private results directory).
 
 ## 2026-11-24: Is the common nightly excess stellar? (testbed branch activity)
 
@@ -4493,7 +4493,7 @@ the per-telescope breaks part of the standard chain.
   (stellar activity is a candidate: era zero-points already remove the
   common instrument mode at era level). Cross-star correlation of binned
   residuals is inconclusive (5-14 overlapping bins). Results:
-  work/results/allan/ (radish).
+  work/results/allan/ (collaboration-private).
 
 ## 2026-11-24: Charge-transfer inefficiency (testbed branch cti)
 
@@ -4674,7 +4674,7 @@ span, mostly through the within-night scatter (legacy 6.5-10 m/s against
 ~3). The selections differ (legacy rows cut on its own errors; the test
 bed on its gates), so this is a baseline, not a matched comparison; a
 matched-exposure comparison is still to do. Files: legacy_rv results
-directory (radish).
+directory (collaboration-private).
 
 ## 2026-11-24: Do residuals depend on barycentric velocity? (testbed branch bervcheck)
 
@@ -6412,6 +6412,42 @@ The double-counting reading above is untested. The control is sigma Dra
 through the same joint configuration, then rescoring with both stars from
 the engine.
 
+## 2026-12-05: Both stars through the joint model: the 2016 penalty was a scoring artefact; new star-differential steps in 2017 and late 2019 (testbed branch x2bstar)
+
+The control above was run: sigma Dra through the same joint configuration
+and engine code (cold start, 8 sweeps), then 4 more warm sweeps until
+per-sweep motion fell to 0.09 m/s median. Era steps, tau Cet minus sigma
+Dra, relative to 2018-19 (m/s):
+
+| run | 16a | 16c | 2017 | 2018-19 | 19b |
+|---|---|---|---|---|---|
+| v5, both stars | +9.0 +- 1.4 | +0.3 +- 0.9 | +0.5 +- 0.5 | 0 +- 0.5 | -1.4 +- 0.6 |
+| joint, v5 sigma Dra (mixed) | +17.1 +- 1.2 | -3.3 +- 0.9 | +0.4 +- 0.5 | 0 +- 0.4 | -2.3 +- 0.6 |
+| joint, both stars, 8 sweeps | +3.5 +- 1.3 | -0.5 +- 0.6 | +6.5 +- 0.5 | 0 +- 0.8 | +5.3 +- 1.1 |
+| joint, both stars, 12 sweeps | +3.6 +- 1.3 | -0.2 +- 0.7 | +6.8 +- 0.5 | 0 +- 0.8 | +5.5 +- 1.1 |
+
+- **The +17 m/s 16a step was a mixed-pipeline artefact.** With both stars
+  from the engine it is +3.6, below v5's +9. tau Cet's 2016 nightly wrms
+  penalty against v5 is gone (-0.63 [-1.40, +0.27]).
+- **The joint model has its own star-differential era structure, 5-7 m/s
+  in 2017 and 19b,** which v5 does not have. Under the pre-registered rule
+  it is converged (the steps moved 0.3 and 0.2 m/s over 4 more sweeps),
+  so it is engine structure, not unconverged noise. It matches tau Cet's
+  remaining 2017 penalty against v5 (nightly wrms +0.85 [+0.21, +1.26]).
+- **sigma Dra itself is worse in the joint model than in v5,** on the
+  same 370 exposures: nightly rms 9.95 against 9.05 (~4 m/s in
+  quadrature).
+- Overall, tau Cet against v5: ML nightly excess 2.16 vs 1.65 (+0.51
+  [+0.12, +0.90]); nightly wrms 2.38 vs 2.34 (n.s.).
+
+The exposure losses in 16c and 19b for both stars come from the
+instrument configuration's excluded windows (a 2017 vacuum outage and a
+2019 window), not from engine error gates.
+
+Leading suspects are again the era-blind learned components (template,
+learned iodine correction). Next: test whether the excluded windows
+belong, then a both-star run with era-grouped iodine corrections and
+templates, scored with both stars from the engine.
 ## 2026-12-04: NEID tau Ceti through specfast-doppler with the static era map (PR #19; branch neidera)
 
 NEID's first run through the doppler engine (it reads `.proc.fits`; new
