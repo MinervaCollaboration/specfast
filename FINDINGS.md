@@ -6515,8 +6515,67 @@ observed-frame iodine correction from a wide-BERV star
 false`) and keeps its template near its prior (a small
 `star.prior_sigma`, as here, or `mode: fixed`). With every target fixed,
 `learned_correction` must be set explicitly, otherwise the file is
-ignored (the engine now warns). Next: the remaining 2017 step, with a pre-registered
-both-star era-grouped test.
+ignored (the engine now warns).
+
+### Remaining steps: residual BERV-locked error, and a template-freedom dose test
+
+An era-grouped iodine correction was drafted for the remaining steps and
+withdrawn before running. tau Ceti cannot support a correction in the
+18-19 reference era (24 exposures, BERV range 2 km/s), where a group
+correction could absorb a velocity offset. Exploratory checks (not
+pre-registered) then showed:
+- The remaining offsets are sigma Dra's, in the 18-19 era. tau Ceti's
+  engine-minus-v5 is flat across 2017 and 18-19.
+- They are predicted out of sample by sigma Dra's residual BERV curve and
+  each era's mean BERV (18-19: +3.0 km/s; 2017: +1.0). The predictions
+  come from the other eras' curve. Observed / predicted, relative to
+  18-19: 2017 -4.6 / -4.0, 19b -6.5 / -4.9, 16a -1.2 / -1.4 m/s.
+- The 2017 step appears on telescopes without the 2018-12-17
+  per-telescope break.
+
+So the steps are the same template/iodine trade-off, aliased into eras
+through seasonal BERV, not an era-dependent instrument term.
+
+**Dose test (pre-registered):** with tau Ceti's correction frozen,
+sigma Dra's template freedom was reduced in three mandatory doses. The
+primary was the differential steps 2017 and 19b, with a paired
+night-block bootstrap on common exposures (fixed seed):
+
+| sigma Dra template | 2017 step | 19b step | BERV r / swing | sigma Dra nightly rms (v5 9.05), run - v5 [95%] |
+|---|---|---|---|---|
+| prior_sigma 0.0185 | +3.15 | +1.85 | +0.19 / 4.6 | 8.59, -0.47 [-1.38, +0.49] |
+| prior_sigma 0.005 | +2.94 | +1.71 | +0.19 / 5.0 | 8.34, -0.71 [-1.59, +0.22] |
+| fixed (reference template) | +0.99 | -1.95 | -0.11 / 3.3 | 7.77, -1.28 [-2.19, -0.46] |
+
+Fixed minus 0.0185, change in |step|: 2017 -2.16 [-3.29, -0.69]; 19b
++0.11 [-2.47, +3.90].
+- **Outcome by the locked rule: inconclusive.** Confirmation needed both
+  steps to shrink monotonically with upper bounds < 0. 2017 does. 19b
+  does not. Refutation needed both intervals to include 0, and 2017's
+  does not.
+- **Power:** 19b has only 17-19 sigma Dra exposures (interval about +-3
+  m/s), so it could not resolve a change of 2017's size. Requiring both
+  steps was a weakness of the rule. It is recorded, and the outcome is not
+  changed.
+- The 2017 response is a threshold, not gradual: 0.0185 -> 0.005 changes
+  little, and the fixed template removes most of the step (+0.99; v5
+  +0.5). Its per-telescope steps become uniform.
+- **The best velocities come from the worst pixel fit:** chi2 is +89%
+  with the fixed template. Pixel chi2 cannot be the model-selection
+  criterion here.
+- 16a rises under the fixed template (+6.86), toward v5's +9.0. This is
+  ambiguous: it may be reference-template mismatch, or a real 16a effect
+  the learned template was absorbing.
+
+All three doses pass both adoption guards (BERV confirms; matches v5,
+upper bound < +0.5). With three looks, "beats v5" is not a pre-registered
+claim. The fixed dose's difference from v5 is reported as the estimate
+and interval above. **Provisional, post-hoc default for sigma Dra: the
+fixed template.** Selection rule stated after seeing the results: the
+least template freedom that passes both guards. It is awaiting
+confirmation. The mechanism question (absorption) is parked. The
+operational one is answered: a transferred correction plus a constrained
+template passes both guards.
 
 ## 2026-12-04: NEID tau Ceti through specfast-doppler with the static era map (PR #19; branch neidera)
 
