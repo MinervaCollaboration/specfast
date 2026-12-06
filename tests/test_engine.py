@@ -235,7 +235,13 @@ def test_engine_infers_the_template_from_cold(tmp_path):
     cfg["model"]["star"] = dict(mode="infer")
     cfg["solver"]["sweeps"] = 8
     out = run(parse_run_config(cfg))
-    assert "cold start: 1 infer template(s)" in (out / "progress.log").read_text()
+    log = (out / "progress.log").read_text()
+    assert "cold start: 1 infer template(s)" in log
+    # the separability check runs on the engine path: one row per order of
+    # the learned template, and a warning exactly when it is degenerate
+    sep = Table.read(out / "separability.tsv", format="ascii.tab")
+    assert len(sep) >= 1 and set(sep["star"]) == {cfg["star"]["name"]}
+    assert ("WARNING template degenerate" in log) == bool(np.any(sep["degenerate"]))
     t = Table.read(out / "blocks.fits")
     assert len(t) == 2 * len(v_true)
     for ch in ("A", "B"):
@@ -660,3 +666,22 @@ def test_engine_writes_the_shape_diagnostic(tmp_path):
     assert np.allclose(cov, cov.transpose(0, 2, 1), equal_nan=True)
     # one block per exposure: no dof for the consistency chi2
     assert np.all(t["dof"] == 0)
+
+
+def test_separability_warning_names_the_degenerate_star(tmp_path):
+    from specfast.doppler.engine import _check_separability
+
+    cfg, _, _ = _world(tmp_path)
+    pc = parse_run_config(cfg)
+    row = dict(
+        order=0, target=0, berv_std_kms=2.6, berv_range_kms=9.4, resolution_kms=3.75,
+        separability=0.39, separable_scale_kms=3.09, berv_range_px=4.0,
+        degenerate=True, detector_degenerate=False, observatory_degenerate=False,
+    )  # fmt: skip
+    _check_separability(pc, tmp_path, [row, dict(row, order=1, degenerate=False, separability=0.6)])
+    log = (tmp_path / "progress.log").read_text()
+    name = cfg["star"]["name"]
+    assert f"WARNING template degenerate for {name} in 1/2 orders/groups" in log
+    assert "separability 0.390" in log
+    sep = Table.read(tmp_path / "separability.tsv", format="ascii.tab")
+    assert list(sep["degenerate"]) == [1, 0]
