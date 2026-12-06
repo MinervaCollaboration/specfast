@@ -48,7 +48,8 @@ redshift ``cz``, velocity and errors, segment velocities with covariance,
 shape-term projection with covariance, nuisances, corrections),
 ``exposures.fits`` (per exposure and channel), ``templates.npz``,
 ``era_steps.tsv`` (star-differential era steps, :func:`specfast.combine.
-era_steps`),
+era_steps`), with ``error_model`` set ``exposures_errmodel.fits`` and
+``blocks_errmodel.fits`` (:mod:`specfast.errmodel`),
 ``groups.tsv`` (with ``iodine.correction_groups`` / ``star.template_groups``:
 what each group learns from), ``convergence.json``, ``log.tsv`` (every
 skipped frame or trace and why),
@@ -93,6 +94,7 @@ from specfast.doppler.library import (
 )
 from specfast.doppler.model import ForwardModel
 from specfast.doppler.runconfig import DopplerRunConfig, TargetConfig
+from specfast.doppler.shapediag import DIAG_TERMS, project_shape, shape_table
 from specfast.doppler.template import (
     Block,
     TemplateSolver,
@@ -513,12 +515,15 @@ class OrderWorker:
                     if np.any(mask & Mask.DARK_TRACE):
                         self.log.append((fr.name, ch, o, "dark_trace", ""))
                         continue
-                    wave_row = a.wavelength[cidx, io] if a.wavelength is not None else None
+                    # copies, never views: a view of one trace keeps the
+                    # whole frame (every channel and order) alive until the
+                    # build ends, in every worker (DESIGN, 'Memory')
+                    wave_row = a.wavelength[cidx, io].copy() if a.wavelength is not None else None
                     init = self._initial_wavelength(fr, ch, o, wave_row, npix)
                     if init is None:
                         self.log.append((fr.name, ch, o, "no_wavelength_start", ""))
                         continue
-                    flux = a.flux[cidx, io]
+                    flux = a.flux[cidx, io].copy()
                     var = a.variance[cidx, io]
                     ok = (mask & (Mask.BAD_PIXEL | Mask.SATURATED | Mask.NO_DATA)) == 0
                     sig = np.where(ok & np.isfinite(var) & (var > 0), np.sqrt(var), np.inf)
@@ -530,6 +535,7 @@ class OrderWorker:
                             fr=fr, ch=ch, ci=self.channels.index(ch), flux=flux, sig=sig, init=init
                         )
                     )
+            del spec, a  # one frame in memory at a time
         self.tref_global = (
             self._reference_template_groups()
             if self.cfg.model.star.template_groups != "none"
@@ -1228,7 +1234,17 @@ class OrderWorker:
         return stats
 
     # ------------------------------------------------------------ project
-    def project(self, nseg, projection, segment_continuum=None, min_good=0.1, max_vif=1e4):
+    def project(
+        self,
+        nseg,
+        projection,
+        segment_continuum=None,
+        min_good=0.1,
+        max_vif=1e4,
+        shape_diag=False,
+        shape_max_vif=1e4,
+        shape_terms=None,
+    ):
         rows = []
         for o in self.orders:
             for i, (b, p, m) in enumerate(
@@ -1257,6 +1273,20 @@ class OrderWorker:
                         )
                 except Exception as exc:  # noqa: BLE001
                     self.log.append((m["frame"], m["ch"], o, "project_error", repr(exc)))
+                if shape_diag:
+                    try:
+                        out["shape_diag"] = project_shape(
+                            b.model,
+                            p,
+                            b.ctx,
+                            b.data,
+                            b.sigma,
+                            free,
+                            terms=shape_terms or DIAG_TERMS,
+                            max_vif=shape_max_vif,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        self.log.append((m["frame"], m["ch"], o, "shape_diag_error", repr(exc)))
                 out["params"] = {
                     c: {
                         k: np.asarray(v).tolist()
@@ -2029,6 +2059,9 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 segment_continuum=cfg.outputs.segment_continuum,
                 min_good=cfg.outputs.segment_min_good,
                 max_vif=cfg.outputs.segment_max_vif,
+                shape_diag=cfg.outputs.shape_diagnostic,
+                shape_max_vif=cfg.outputs.shape_max_vif,
+                shape_terms=cfg.outputs.shape_terms,
             )
             for r in rr
         ]
@@ -2050,6 +2083,8 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             config_path,
             chan=dict(formal=vel_formal, scatter=scat, gated=gated),
         )
+        if cfg.error_model is not None:
+            _progress(out, _apply_error_model(cfg, ins, out, frames))
     finally:
         log.extend(pool.close())
     with open(out / "log.tsv", "w") as fh:
@@ -2232,8 +2267,13 @@ def _check_warm_wavelength(cfg, warm, out, log) -> bool:
 
 
 def run_config_hash(cfg) -> str:
-    """sha256 of the run configuration's canonical JSON (dates as ISO)."""
-    text = json.dumps(dataclasses.asdict(cfg), sort_keys=True, separators=(",", ":"), default=str)
+    """sha256 of the run configuration's canonical JSON (dates as ISO). An
+    unset ``error_model`` is left out, so configurations written before it
+    existed keep their hash."""
+    d = dataclasses.asdict(cfg)
+    if d.get("error_model", 0) is None:
+        del d["error_model"]
+    text = json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -2308,6 +2348,7 @@ def _write_outputs(
     pj = {(r["order"], r["index"]): r for r in proj}
     nseg = cfg.outputs.segments
     rows = []
+    srec = []
     for j in range(len(bl["v"])):
         o, i = int(bl["order"][j]), int(bl["index"][j])
         fname, ch = bl["key"][j]
@@ -2371,6 +2412,19 @@ def _write_outputs(
         if lab is not None:
             r["cov_local"] = np.asarray(p["cov_local"], float).ravel()
         rows.append(r)
+        if cfg.outputs.shape_diagnostic:
+            ve = vel.get((fname, ch), (np.nan, np.nan))
+            srec.append(
+                dict(
+                    file=fname,
+                    channel=ch,
+                    target=r["target"],
+                    mjd_mid_utc=f.mjd_mid,
+                    v=ve[0],
+                    v_err=ve[1],
+                    proj=p.get("shape_diag"),
+                )
+            )
     # uniform vector lengths
     for col in ("illum", "wave_coeffs", "cov_local"):
         n = max((len(r.get(col, [])) for r in rows), default=0)
@@ -2386,6 +2440,9 @@ def _write_outputs(
     t.meta["CZ"] = "c * z_meas, raw measured redshift (no barycentric correction)"
     t.meta["VDEF"] = "barycentric velocity with the provisional z_bary (audit only)"
     t.write(out / "blocks.fits", overwrite=True)
+    if cfg.outputs.shape_diagnostic:
+        terms = cfg.outputs.shape_terms or DIAG_TERMS
+        shape_table(srec, terms).write(out / "shape.fits", overwrite=True)
     egroups = {}
     for j in range(len(bl["v"])):
         egroups.setdefault(tuple(bl["key"][j]), (str(bl["tgroup"][j]), str(bl["cgroup"][j])))
@@ -2442,6 +2499,10 @@ def _write_outputs(
             inputs[f"template_{t.star.name}"] = t.template
     if cfg.model.iodine.correction_file:
         inputs["iodine_correction"] = cfg.model.iodine.correction_file
+    if cfg.error_model is not None:
+        inputs["error_model"] = cfg.error_model.file
+        if cfg.error_model.covariates_table:
+            inputs["error_model_covariates"] = cfg.error_model.covariates_table
     if cfg.model.wavelength.base == "era_map" and cfg.model.wavelength.era_map.file:
         inputs["wavelength_era_map"] = cfg.model.wavelength.era_map.file
     prov = Provenance.create("doppler", config_sha256=run_config_hash(cfg), inputs=inputs)
@@ -2489,6 +2550,23 @@ def _template_arrays(temps) -> dict:
     if cl:
         arr["correction_group_labels"] = np.array(cl)
     return arr
+
+
+def _apply_error_model(cfg, ins, out, frames) -> str:
+    """Run configuration ``error_model``: exposure velocities re-combined
+    with the fitted block variances (:func:`specfast.errmodel.apply_to_run`;
+    ``ha`` from the targets' RA, ``era`` from :func:`era_label`)."""
+    from specfast.errmodel import apply_to_run
+
+    fdate = {f.name: f.date for f in frames}
+    return apply_to_run(
+        out,
+        cfg.error_model.file,
+        cfg.error_model.covariates_table,
+        ra_deg={t.star.name: t.star.ra_deg for t in targets_of(cfg)},
+        longitude_deg=ins.site.longitude_deg or 0.0,
+        era_of=lambda f, ch: era_label(ins, cfg, fdate[f], ch),
+    )
 
 
 def era_label(ins: Instrument, cfg: DopplerRunConfig, date, channel) -> str:

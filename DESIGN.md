@@ -319,6 +319,166 @@ activity):
    recovered fraction and the false-correction rate on quiet intervals)
    before it is used on MINERVA.
 
+## Line-shape diagnostic (2026-12-05)
+
+Purpose: give instrument sessions, per (exposure, channel), the line-shape
+moments with errors, so that per-visit RV residuals can be regressed on them
+under locked pre-registrations. The motivating cases are an unexplained,
+achromatic per-visit RV term suspected to come from per-exposure fibre
+illumination or LSF changes (feed flexure times differential atmospheric
+refraction, with a spectrograph that has no flexure of its own), and the
+night-to-night, instrument-common shape modes (LSF width, skew, line depth)
+seen on the test bed and on NEID (FINDINGS 2026-11-24, "frame-separated
+shape terms"; 2026-11-25, static LSF vs per-exposure illumination kernel).
+The diagnostic only measures. It changes no velocity.
+
+**Method** (`specfast.doppler.shapediag`). Each block's residual, at the
+engine's converged block solution, is projected jointly on the block
+velocity, the block's local nuisances (wavelength, iodine strength,
+continuum) and the shape terms. This is `fastfit.project_block` with one
+segment, solved by its column-scaled SVD, never the normal equations. A
+shape column that is not identifiable, or whose variance inflation factor
+exceeds `shape_max_vif` (default 1e4) against all other columns, velocity
+included, is dropped before the solve. It is then NaN with flag 2, and it
+never costs the block its velocity. The per-block vectors `[dv, moments]`,
+with their full covariance, are combined per (exposure, channel) by
+generalized least squares. NaN components are skipped, and a component
+that no block identifies stays NaN with flag 2.
+
+Option: `outputs.shape_diagnostic: true`, with `outputs.shape_terms`
+(default: all) and `outputs.shape_max_vif`. It writes `shape.fits`, one row
+per (exposure, channel), and costs a second projection of every block.
+`blocks.fits` is unchanged by the option. Read the file with
+`Table.read(..., mask_invalid=False)` to keep NaN as NaN.
+
+| Column | Meaning |
+|---|---|
+| file, channel, target, mjd_mid_utc | exposure identity |
+| v, v_err | the engine's exposure velocity (as in exposures.fits) |
+| nblocks | blocks with a projection |
+| dv, dv_err | change of the velocity when the shape terms are fitted with it [m/s] |
+| `<t>`, `<t>_err` | moment and its 1-sigma error, for each term `t` |
+| `<t>_flag` | 0 ok; 1 the LSF model has no such freedom; 2 not identifiable (degenerate); 3 no blocks |
+| `leak_<t>` | d v_engine / d t: velocity that a unit true change of `t` puts into the engine velocity |
+| cov | flattened (1 + m)^2 covariance, in the order of meta COVORDER (`dv`, terms) |
+| chi2, dof, chi2r | the block estimates about the exposure combination |
+
+The terms and their units: `lsf_width` (fractional change of the LSF width,
+all nodes), `lsf_h3`, `lsf_h4` (Gauss-Hermite coefficient changes),
+`lsf_shift` (LSF centroid shift, m/s, redward positive), `star_broad`
+(d(sigma^2/2) of the template, (km/s)^2), `star_skew` ((km/s)^3) and
+`star_depth` (line-depth scaling). The LSF terms act on star times cell in
+the instrument frame. The star terms act on the template only. The terms
+are defined relative to the fitted model. With a per-exposure illumination
+kernel on (`lsf.illumination: gh | basis`), the moments measure what the
+kernel did not absorb. For the total per-exposure change, add the `illum`
+column of blocks.fits, which uses a different parametrization (cumulants at
+a reference width), or run with `illumination: none`.
+
+**dv and leak.** The engine fits no shape terms. Under the linear model its
+velocity is the joint estimate conditioned on zero shape change:
+v_engine = v_joint - C_vs C_ss^-1 s_hat. Two things follow:
+- its noise is uncorrelated with the moments' noise. It is therefore the
+  right dependent variable for a regression on the moments, with
+  `xy_cov = 0`;
+- a true shape change s moves it by `leak . s`, with
+  `leak = -C_vs C_ss^-1`. This is the slope the model itself predicts for a
+  regression of RV residuals on a moment.
+
+`dv` (about `-leak . s_hat`) is the correction that fitting the shape terms
+would make. If you regress the joint velocity `v + dv` instead, pass
+`xy_cov = cov(dv, moments)`. Per exposure, `leak` comes from the combined
+covariance, so it holds for the inverse-variance combination of the
+blocks. The engine's own combination, with order offsets and gates, agrees
+only approximately.
+
+**What is identifiable, and what is not.**
+- *LSF width, h3 and h4*: identifiable, with or without a gas cell. They
+  distort every line, and that distortion is not a shift. h3 is an odd
+  moment, though, and moves the line centroid, so it is strongly correlated
+  with the velocity. On star-only spectra with a fixed wavelength solution,
+  fitting the terms raised the synthetic block velocity error from 0.7 to
+  4 m/s. With a gas cell the rise was from 1.3 to 2.0 m/s.
+- *LSF centroid shift*: an achromatic centroid shift moves every line,
+  stellar and cell alike, by the same amount, so it is a shift of the
+  wavelength solution.
+  - With the per-block wavelength perturbation free, it is degenerate with
+    the wavelength coefficients (flag 2).
+  - With the wavelength fixed by a calibration and no gas cell, it is
+    degenerate with the velocity (flag 2). Within an exposure, an
+    achromatic centroid shift *is* an RV.
+  - Only with a gas cell and a fixed wavelength solution is it identifiable.
+    Then the cell lines move with it and not with the star (synthetic:
+    about 1 m/s per block at S/N 1000).
+
+  The consequence for a simultaneous-reference instrument: a shift of the
+  science fibre's illumination that the reference fibre does not share
+  cannot be seen in the science spectrum. Only a reference fibre or
+  calibration that shares the illumination change, or a gas cell, can
+  constrain it. The per-visit term can still be *correlated* with the even
+  moments (width, h4) and with h3, which is what the regression tests.
+- *Star-frame broadening and skew vs LSF width and h3*: when every line is
+  stellar, broadening the template and widening the LSF change every line
+  alike (the same for skew). Without a gas cell, `star_broad` and
+  `star_skew` are not fitted (NaN, flag 2), and `lsf_width` and `lsf_h3`
+  then measure the total line-width and skew change, whatever its frame.
+  The barycentric spread separates the frames across exposures. A
+  per-exposure diagnostic cannot use that. With a gas cell, both sets are
+  measured.
+- *Line depth*: changes equivalent widths, which width and skew changes do
+  not. It is identifiable in both cases.
+- *Gaussian LSF*: h3, h4 have no derivative (flag 1). Width and shift do.
+
+**Accuracy (synthetic tests, `tests/test_shapediag.py`).** Setup: 4 blocks,
+S/N 1000 per pixel, a Gauss-Hermite LSF varying along the order, a gas
+cell, and a free wavelength perturbation. Per-exposure LSF width and h3
+changes of up to 0.012 are recovered with pulls within 2.2 sigma. The
+errors are about 4e-4 in width and 3e-4 in h3. Noise-free recovery is
+within 3%.
+- A 40 m/s velocity shift goes entirely into dv. It moves the moments by
+  less than 1e-9 sigma.
+- A width and h3 change of 0.01 each moves the engine velocity by
+  +12.8 m/s, against +12.5 predicted by `leak`. The joint velocity stays
+  within 0.25 m/s (0.12 sigma) of the truth. The residual is second order:
+  the projection is linear about the engine's solution.
+
+**Per-visit use.** These helpers are generic, with no instrument
+constants:
+- `group_visits(time, target, gap)` labels visits. A new visit starts when
+  the target changes, in time order over all targets, or when the gap is
+  exceeded.
+- `visit_means(groups, x, cov)` gives generalized least-squares means with
+  covariance, plus the within-visit chi2.
+- `regress(y, y_err, X, X_cov, xy_cov, tau=...)` regresses y on the chosen
+  moments. Its estimator is weighted least squares corrected for the
+  moments' noise (normal matrix minus sum w X_cov), so the slope is not
+  attenuated. The weights include the moments' noise through the slope, and
+  an extra scatter `tau` that is either fixed (pre-registered) or set so
+  that the reduced chi2 is 1.
+  - Synthetic checks: an injected slope of 5 is recovered as 4.74 +- 0.22,
+    against an attenuated plain-WLS slope. Under the null, z has mean -0.05,
+    sd 0.98, and 4% of |z| > 2 (200 trials of 60 visits).
+
+```python
+from astropy.table import Table
+from specfast.doppler.shapediag import group_visits, regress, table_vectors, visit_means
+
+t = Table.read("shape.fits", mask_invalid=False)
+t = t[t["channel"] == "A"]                       # or loop over channels
+x, C = table_vectors(t, ["lsf_width", "lsf_h3"])  # (n, 2), (n, 2, 2)
+lab = group_visits(t["mjd_mid_utc"], t["target"], gap=0.1)   # days
+mom = visit_means(lab, x, cov=C)
+rv = visit_means(lab, resid, err=resid_err)      # per-exposure RV residuals
+fit = regress(rv["mean"], rv["err"], mom["mean"], X_cov=mom["cov"],
+              names=["lsf_width", "lsf_h3"], tau="chi2")
+fit["coef"], fit["err"], fit["z"], fit["tau"]
+```
+
+Check the per-exposure `chi2r` (much above 1: the shape change differs
+between blocks, so it is chromatic or order-dependent rather than a common
+mode) and the flags before using a column. Instrument data are run by the
+instrument sessions under their pre-registrations, not here.
+
 ## Combination
 
 - Joint solve of the per-segment velocities: v = RV_e + O_(group, era),
@@ -339,6 +499,72 @@ activity):
   step and the convergence metric (`solver.channel_max_*`).
 - Line-by-line and activity indicators are computed here from stored
   segment or line velocities, without refitting spectra.
+
+## Error model
+
+`specfast.errmodel` (2026-12-05): ONE fitted model for the variance of
+every block velocity, shared by the instrument studies (NEID, NRES,
+KiwiSpec):
+
+    var_b = a * sigma_formal,b^2 + s^2(z_b),    log s^2(z) = c . x(z)
+
+- **Covariates** `z_b`, chosen by configuration: order (or order
+  wavelength), instrument cell (site / telescope / fibre / era), stellar
+  Teff bin, hour angle, S/N, or any column. Categorical covariates are
+  one-hot (treatment-coded, first level the reference); continuous ones
+  are low-order polynomials of a standardized value (`log` for S/N by
+  default). The scale `a` is fitted or fixed at 1.
+- **Joint by design.** Spectral type, hour angle and telescope are terms of
+  one model fitted at once, never separate fits whose effects would alias.
+- **Fitted on scatter without stellar signal.** Block velocities about a
+  combined velocity per unit (`fit_on`: an exposure, a noon-to-noon night,
+  a local day, or any unit column; per target), with per-(block, era)
+  offsets: `v_b = mu_unit + O_group + e_b`, the linear model of
+  `specfast.combine`. The unit velocities absorb the star (orbit, activity
+  on timescales longer than the unit). The criterion is the REML
+  likelihood used by `combine`: the unit velocities and offsets are
+  profiled out, and `log det(D^T W D)` accounts for the degrees of freedom
+  they remove. With n blocks per unit, plain maximum likelihood is low by
+  about (n - 1) / n; REML is not (tested at 3 blocks per exposure). Large
+  tables stay cheap: the unit block is diagonal, so every evaluation is a
+  Schur complement onto the offsets (analytic gradient; covariance of the
+  coefficients from the Hessian). Standardized residuals beyond 5 sigma are
+  clipped iteratively.
+- **Train / test.** `fit(table, covariates, mask)` fits on the rows of
+  `mask` (e.g. the train half of a locked split, given by the caller) and
+  `predict(table)` gives `var_b` for every row. `calibration(table, model,
+  by, mask=test)` re-solves the within-unit scatter on the held-out rows and
+  tabulates, per level, the mean squared standardized residual under the
+  model (~1 if calibrated) and under the formal errors (the residual /
+  formal variance ratio). Split by whole units (nights or exposures), so a
+  test unit's combined velocity never uses training blocks.
+- **Outputs.** The model (coefficients, covariance, encodings, fit
+  statistics, provenance with the sha256 of the training data and of each
+  input file) is saved as JSON or NPZ. `combine_exposures` re-combines
+  block velocities with weights `1 / var_b` (offsets solved jointly; the
+  marginal error of each exposure velocity, offsets estimated).
+- **Configuration and use:**
+
+  ```yaml
+  error_model: {covariates: [order, cell, teff_bin, ha, snr], fit_on: within_night}
+  ```
+
+  `specfast-errmodel fit blocks.fits --config em.yaml --covariates
+  extra.csv --train split.csv -o model.json`, then `specfast-errmodel apply
+  blocks.fits --model model.json --covariates extra.csv -o
+  exposures_errmodel.fits`. The side table `extra.csv` holds the
+  covariates the engine does not write (cell, Teff bin, S/N, wavelength),
+  joined on file / target / channel / order / sub. `ha` is derived from
+  `mjd_mid_utc` when given an RA and longitude. In the engine, the run
+  configuration's `error_model: {file, covariates_table}` writes
+  `exposures_errmodel.fits` after the fit. The template step keeps the
+  formal weights.
+- **Validation cases** (run by the instrument studies under their locked
+  pre-registrations, not in this repository's tests): the NEID per-order
+  table (`studies/neidframe/per_order_table.csv`: per-order S/N, intercept
+  and excess terms) and the NRES per-cell residual / formal ratios. NEID
+  order m120's intercept is anomalous: it is not a training example in
+  any document or test here.
 
 ## Data model and provenance
 
@@ -740,7 +966,8 @@ peak does not grow with the number of exposures here: it is the
 transient of one block's or one order's step, which sub-blocks shrink.
 It is not a measurement of NEID's 2.4 GB per worker, which has a
 Gauss-Hermite LSF with 5 nodes. Runtime rises by 10-50% (more blocks,
-margins).
+margins). (Since 2026-12-05 the template step's transient is much
+smaller; see 'Memory' below.)
 
 Configuration (NEID-like):
 
@@ -755,6 +982,82 @@ outputs:
   segments: 1                   # one segment per sub-block
   # or, the whole-order run alone: segments: 9, segment_continuum: 2
 ```
+
+### Memory (2026-12-05)
+
+Whole-order NEID runs (9216-px orders, 18 orders, infer, era map) peaked
+at 20-22 GB with 122 frames and 6 workers. With 150 frames they passed
+24 GB within minutes, so memory grew with the frame count. Two causes,
+both in the workers:
+
+- **Build: every frame stayed in memory.** Each worker reads every
+  frame and keeps the traces of its own orders. The trace was a *view*
+  of the frame's flux array, which pins the whole array (every channel
+  and order: 3 x 122 x 9216 float64 = 27 MB for NEID) until the build
+  ends. So each worker held all frames at once. The build now copies
+  the trace and drops the frame after each read.
+- **Template step: sparse sums of the normal matrix.** The step summed
+  each block's `A^T W A` into N as sparse matrices. Every addition
+  copies N, and the banded conversion goes through COO, so the peak was
+  5-6 times N in CSR form: about 0.5-0.8 GB for one 9216-px order on the
+  0.15 km/s node grid. It did not grow with frames, but every worker paid
+  it. `BandedNormal` now accumulates N in upper banded storage, which is
+  its final form. Each block's product is formed from dense chunks of 32
+  consecutive pixels, because the rows of A are contiguous windows that
+  move along the grid. The arithmetic is float64 throughout and only the
+  summation order differs: templates agree to 1e-12 and velocities to
+  2e-6 m/s on the synthetic run below. The step is also a little faster.
+  `test_template_step_never_materializes_the_sparse_normal_matrix`
+  checks that its peak stays below twice the size of N in CSR form.
+
+Nothing else in a worker grows noticeably with frames. Under tracemalloc,
+the blocks, parameters and solver state of 40 whole-order blocks took
+23 MB. Per-block caches are already off (`cache_operators=False`), and
+what goes back to the parent (fit rows, projections, state) is small.
+
+**Measurement** (`scripts/doppler_memprofile.py`). NEID-shaped synthetic
+products: 3 channels x 122 orders x 9216 px per file, 2 orders fitted per
+worker, infer from cold, era map, Gaussian LSF, 2 sweeps. The peak is
+summed over the process tree and must last at least two 0.25 s samples.
+PSS counts pages shared after `fork` once; summed RSS counts them once
+per process.
+
+| frames | workers | before RSS / PSS [GB] | after RSS / PSS [GB] |
+|---|---|---|---|
+| 20 | 1 | 1.14 / 0.97 | 0.63 / 0.46 |
+| 40 | 1 | 1.70 / 1.53 | 0.63 / 0.50 |
+| 80 | 1 | 2.73 / 2.60 | 0.61 / 0.48 |
+| 20 | 2 | 2.08 / 1.74 | 1.04 / 0.75 |
+| 40 | 2 | 3.10 / 2.77 | 1.05 / 0.77 |
+| 80 | 2 | 5.27 / 5.02 | 1.10 / 0.84 |
+
+A Gauss-Hermite LSF with 5 nodes (40 frames, 1 worker) gives the same
+picture: 1.64 / 1.51 GB before and 0.62 / 0.48 GB after. Runtime fell by
+40-55%.
+
+**Memory model** (PSS, least squares over the table):
+
+    peak ~ base + workers x (a + b x frames x orders_per_worker x npix)
+
+| | base | a (per worker) | frame term |
+|---|---|---|---|
+| before | 0.22 GB | 0.20 GB | 27.4 MB per frame per worker (the frame's flux array; independent of orders) |
+| after | 0.17 GB | 0.28 GB | b ~ 36 B per pixel per block (~0.33 MB per 9216-px block) |
+
+The fitted b is poorly constrained (the frame term is within ~0.1 GB of
+the noise here). Tracemalloc's 0.5 MB per block is an upper bound. For
+NEID at 150 frames and 18 orders:
+
+| workers | orders/worker | before (model) | after (model) |
+|---|---|---|---|
+| 6 | 3 | 26 GB | 2.8 GB |
+| 3 | 6 | 13 GB | 1.9 GB |
+
+The "before" model reproduces the reported peaks: 21.5 GB predicted for
+122 frames and 6 workers, against 20-22 GB observed. The "after" numbers
+leave out the real data's extras (more channels or tellurics, if
+configured) and the parent's era-map stack, which is about 0.7 MB per
+frame for 18 orders in float32 and is transient.
 
 ## Stage 1: extraction
 

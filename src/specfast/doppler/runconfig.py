@@ -425,6 +425,29 @@ class OutputConfig:
     #: other columns of the projection (variance inflation factor above
     #: this, or not identifiable) get NaN velocities and ``vseg_flag`` 2.
     segment_max_vif: float = 1e4
+    #: Per-(exposure, channel) line-shape moments with covariance, written
+    #: to ``shape.fits`` (DESIGN, "Line-shape diagnostic"); costs a second
+    #: projection of every block.
+    shape_diagnostic: bool = False
+    #: Shape terms of that diagnostic with a variance inflation factor above
+    #: this are not identifiable (NaN, flag 2).
+    shape_max_vif: float = 1e4
+    #: Terms of that diagnostic (None: all of
+    #: ``specfast.doppler.shapediag.DIAG_TERMS``).
+    shape_terms: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ErrorModelRunConfig:
+    """A fitted block error model (:mod:`specfast.errmodel`, ``specfast-errmodel
+    fit``): after the fit the engine re-combines the block velocities with
+    weights ``1 / var_b`` into ``exposures_errmodel.fits``."""
+
+    #: The model file (JSON or NPZ).
+    file: str
+    #: Side table of covariate columns (CSV/FITS) joined to the blocks on
+    #: file / target / channel / order / sub (e.g. cell, teff_bin, snr).
+    covariates_table: str | None = None
 
 
 @dataclass(frozen=True)
@@ -447,6 +470,8 @@ class DopplerRunConfig:
     #: ``inputs.name_contains`` / ``inputs.frame_list``,
     #: ``calibrations.template`` and ``model.star.mode`` are taken per target.
     targets: tuple[TargetConfig, ...] = ()
+    #: Re-weight the exposure velocities with a fitted block error model.
+    error_model: ErrorModelRunConfig | None = None
 
 
 def load_run_config(path: str | Path) -> DopplerRunConfig:
@@ -517,6 +542,14 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         raise ConfigError("outputs.segment_max_vif must be > 1")
     if not 0.0 <= o.segment_min_good <= 1.0:
         raise ConfigError("outputs.segment_min_good must be in [0, 1]")
+    if not o.shape_max_vif > 1.0:
+        raise ConfigError("outputs.shape_max_vif must be > 1")
+    if o.shape_terms is not None:
+        from specfast.doppler.shapediag import DIAG_TERMS
+
+        unknown = sorted(set(o.shape_terms) - set(DIAG_TERMS))
+        if unknown or not o.shape_terms:
+            raise ConfigError(f"outputs.shape_terms: unknown or empty {unknown}; know {DIAG_TERMS}")
     w = m.wavelength
     if w.base == "era_map":
         e = w.era_map

@@ -471,6 +471,105 @@ def _to_banded_upper(N: sp.spmatrix) -> np.ndarray:
     return ab
 
 
+class BandedNormal:
+    """Accumulator of a symmetric banded normal matrix ``sum_b A_b^T W_b
+    A_b`` in upper banded storage (scipy ``cholesky_banded`` layout:
+    ``ab[b - d, j] = N[j - d, j]``), one block at a time.
+
+    The template step's normal matrix used to be summed as sparse matrices
+    (``N = N + A^T W A``): every addition copies N, and the final conversion
+    to banded storage goes through COO, so the step's transient peak was
+    several times N (some 0.5 GB per order for a 9216-pixel order on a
+    0.15 km/s node grid). Here N only ever exists in banded storage (its
+    final size), and each block's ``A^T W A`` is formed in dense chunks of
+    consecutive pixels (rows of A have contiguous column windows that move
+    along the grid with the pixel), so no sparse product is materialized.
+    Arithmetic is float64 throughout; only the summation order differs.
+    """
+
+    def __init__(self, n: int, chunk: int = 32):
+        self.n = int(n)
+        self.chunk = int(chunk)
+        self.b = 0
+        self.ab = np.zeros((1, self.n))
+
+    def _grow(self, b: int) -> None:
+        if b > self.b:
+            ab = np.zeros((b + 1, self.n))
+            ab[b - self.b :] = self.ab
+            self.ab, self.b = ab, b
+
+    def add(self, A: sp.spmatrix, w: np.ndarray) -> None:
+        """Add ``A^T diag(w) A`` (A sparse, rows with contiguous column
+        windows; rows with zero weight or no entries are skipped)."""
+        A = sp.csr_matrix(A)
+        A.sum_duplicates()  # also sorts each row's column indices
+        w = np.asarray(w, dtype=np.float64)
+        nnz_row = np.diff(A.indptr)
+        rows = np.where((w != 0) & (nnz_row > 0))[0]
+        if not rows.size:
+            return
+        lo = A.indices[A.indptr[:-1][rows]]
+        hi = A.indices[A.indptr[1:][rows] - 1]
+        self._grow(int(np.max(hi - lo)))
+        b = self.b
+        flat = self.ab.reshape(-1)
+        for c0 in range(0, rows.size, self.chunk):
+            sel = slice(c0, min(c0 + self.chunk, rows.size))
+            r = rows[sel]
+            j0 = int(lo[sel].min())
+            width = int(hi[sel].max()) - j0 + 1
+            # dense chunk (rows x window) of A
+            sub = A[r]
+            Ac = np.zeros((r.size, width))
+            rr = np.repeat(np.arange(r.size), np.diff(sub.indptr))
+            Ac[rr, sub.indices - j0] = sub.data
+            G = Ac.T @ (Ac * w[r][:, None])
+            # upper band of G (d = 0..min(b, width - 1)) into ab
+            dmax = min(b, width - 1)
+            for d in range(dmax + 1):
+                k = width - d
+                i0 = (b - d) * self.n + j0 + d
+                flat[i0 : i0 + k] += np.diagonal(G, d)
+
+    def add_sparse(self, R: sp.spmatrix) -> None:
+        """Add a sparse symmetric matrix (e.g. a regularization)."""
+        R = sp.csr_matrix(R)
+        C = R.tocoo()
+        bw = int(np.max(C.col - C.row)) if C.nnz else 0
+        self._grow(bw)
+        for d in range(bw + 1):
+            self.ab[self.b - d, d:] += R.diagonal(d)
+
+    def matvec(self, x: np.ndarray) -> np.ndarray:
+        """N x."""
+        x = np.asarray(x, dtype=np.float64)
+        y = self.ab[self.b] * x
+        for d in range(1, self.b + 1):
+            row = self.ab[self.b - d, d:]  # N[j, j + d], j = 0..n-d-1
+            y[:-d] += row * x[d:]
+            y[d:] += row * x[:-d]
+        return y
+
+    def add_banded(self, other: BandedNormal) -> None:
+        """Add another accumulator of the same size (e.g. another solver's
+        normal equations for a shared template)."""
+        if other.n != self.n:
+            raise ValueError(f"size mismatch: {other.n} vs {self.n}")
+        self._grow(other.b)
+        self.ab[self.b - other.b :] += other.ab
+
+    def any(self) -> bool:
+        return bool(np.any(self.ab))
+
+    def banded(self) -> np.ndarray:
+        """The upper banded storage, trimmed to the outermost nonzero
+        diagonal."""
+        nz = [d for d in range(self.b + 1) if np.any(self.ab[self.b - d])]
+        bt = max(nz) if nz else 0
+        return self.ab[self.b - bt :]
+
+
 def banded_inverse_diagonal(cb: np.ndarray) -> np.ndarray:
     """Diagonal of ``A^-1`` from the upper banded Cholesky factor ``cb`` of
     ``A = U^T U`` (scipy ``cholesky_banded`` storage), by the Takahashi
@@ -498,16 +597,17 @@ def banded_inverse_diagonal(cb: np.ndarray) -> np.ndarray:
 
 
 def solve_banded_spd(
-    N: sp.spmatrix,
+    N: sp.spmatrix | np.ndarray,
     rhs: np.ndarray,
     want_diag: bool = True,
     constraint: tuple[np.ndarray, float] | None = None,
 ):
     """Solve the SPD system ``N x = rhs`` (banded); return (x, diag(N^-1)).
+    ``N``: a sparse matrix, or already in upper banded storage (ndarray).
 
     ``constraint=(g, c)`` imposes ``g . x = c`` exactly (Lagrange multiplier;
     two banded solves) and returns the constrained variance."""
-    ab = _to_banded_upper(N)
+    ab = N if isinstance(N, np.ndarray) else _to_banded_upper(N)
     cb = scipy.linalg.cholesky_banded(ab, lower=False, check_finite=False)
     x = scipy.linalg.cho_solve_banded((cb, False), rhs, check_finite=False)
     var = banded_inverse_diagonal(cb) if want_diag else None
@@ -897,29 +997,36 @@ class TemplateSolver:
 
     def template_system(self, o):
         """Data normal equations (N, rhs) of this solver's blocks of order
-        ``o`` for the template nodes (velocities and nuisances held)."""
+        ``o`` for the template nodes (velocities and nuisances held). N is a
+        :class:`BandedNormal`, accumulated block by block in banded storage
+        (never a sparse sum)."""
         g = self.grids[o]
-        N = sp.csr_matrix((g.n, g.n))
+        N = BandedNormal(g.n)
         rhs = np.zeros(g.n)
         for i, (b, p) in enumerate(zip(self.blocks, self.params, strict=True)):
             if b.order != o:
                 continue
+            w = self._weights(b)
+            if not np.any(w):
+                continue  # excluded: contributes nothing
             m = b.model
             star = m.factor(self.star)
             M = self._pixel_operator(i)
             obs = m.fine_spectrum(p, b.ctx, skip=(self.star,))
             W = interpolation_matrix(g, star.rest_lnlam(p[self.star], m.grid.lnlam, b.ctx))
             A = M @ sp.diags(obs) @ W
-            w = self._weights(b)
-            Aw = A.T @ sp.diags(w)
-            N = N + Aw @ A
-            rhs += Aw @ (np.asarray(b.data, dtype=np.float64) - cti_offset(m, p, b.ctx))
+            del M, W
+            N.add(A, w)
+            r = np.asarray(b.data, dtype=np.float64) - cti_offset(m, p, b.ctx)
+            rhs += A.T @ (w * r)
+            del A
         return N, rhs
 
     def solve_template(self, o, N, rhs) -> None:
         """Set order ``o``'s template from data normal equations (N, rhs)
         under the prior, the smoothness term and the shift gauge (does not
-        sync the block parameters)."""
+        sync the block parameters). ``N`` (a :class:`BandedNormal`) is
+        consumed."""
         cfg = self.config
         g = self.grids[o]
         D = second_difference(g.n)
@@ -933,11 +1040,13 @@ class TemplateSolver:
         ref = self.gauge_reference.get(o)
         if ref is None:
             ref = self.prior[o] if self.mode == "modify" else self.flux[o]
-        gvec = N @ np.gradient(ref)
+        gvec = N.matvec(np.gradient(ref))
         con = (gvec, float(gvec @ ref)) if np.any(gvec) else None
+        N.add_sparse(R)  # N is consumed
         x, var = solve_banded_spd(
-            N + R, rhs + R @ self.prior[o], want_diag=self.want_sigma, constraint=con
+            N.banded(), rhs + R @ self.prior[o], want_diag=self.want_sigma, constraint=con
         )
+        del N
         self.flux[o] = x
         if var is not None:
             self.flux_sigma[o] = np.sqrt(var)
@@ -1331,7 +1440,7 @@ def pooled_template_step(solvers, o) -> None:
         raise ValueError(f"order {o!r}: solvers disagree on the template grid")
     N, rhs = systems[0]
     for Ni, ri in systems[1:]:
-        N = N + Ni
+        N.add_banded(Ni)
         rhs = rhs + ri
     head = solvers[0]
     head.solve_template(o, N, rhs)
