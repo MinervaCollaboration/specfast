@@ -1,0 +1,28 @@
+engine: 122 frames; good segments A 0.826, B 0.826
+PRIMARY V2 (20201216 + 20240902 eras): 23 nights; excess A 1.017 -> B 1.030 m/s; B - A +0.013 [-0.092, +0.104]; within-night rms A 0.587 B 0.587 (formal 0.356) -> no measurable change at exposure level
+all 25 nights (prototype definition; prototype -0.109 [-0.184, -0.015]): 25 nights; excess A 1.037 -> B 1.062 m/s; B - A +0.025 [-0.080, +0.132]; within-night rms A 0.582 B 0.582 (formal 0.358)
+20240902 era only: 11 nights; excess A 0.904 -> B 0.923 m/s; B - A +0.019 [-0.266, +0.253]; within-night rms A 0.568 B 0.568 (formal 0.357)
+20260130-era nightly means, run A (all-25 season offsets): 2025-12-22: +1.61 +- 0.31; 2026-01-06: -0.13 +- 0.11
+20260130-era nightly means, run B (all-25 season offsets): 2025-12-22: +1.79 +- 0.31; 2026-01-06: -0.27 +- 0.11
+
+per order: X within-night / night-to-night (sigma^2), A -> B
+  m150: -0.05 / +0.094 -> -0.05 / +0.084
+  m147: -0.09 / +0.082 -> -0.09 / +0.076
+  m144: -0.05 / +0.380 -> -0.05 / +0.377
+  m141: -0.01 / +0.096 -> -0.01 / +0.084
+  m138: +0.08 / +0.107 -> +0.08 / +0.099
+  m135: +0.01 / +0.098 -> +0.01 / +0.101
+  m132 green: +0.10 / +1.307 -> +0.09 / +0.105
+  m129 green: +0.06 / +0.580 -> +0.06 / +0.109
+  m126 green: +0.02 / +2.909 -> +0.01 / +0.076
+  m123 green: -0.10 / +7.395 -> -0.10 / +0.191
+  m120 green: +0.15 / +5.465 -> +0.15 / +2.887
+  m117 green: -0.03 / +1.033 -> -0.03 / +0.156
+  m114: +0.04 / +0.157 -> +0.04 / +0.137
+  m111: -0.01 / +0.225 -> -0.01 / +0.073
+  m108: +0.06 / +0.267 -> +0.06 / +0.154
+  m102: +0.05 / +0.727 -> +0.05 / +0.686
+  m99: +0.03 / +0.275 -> +0.03 / +0.213
+  m96: -0.02 / +0.715 -> -0.02 / +0.667
+nightly means engine A vs tau_inf (L1): r +0.235, rms diff 1.112 m/s; prototype excess 0.430 (23 nights)
+nightly means engine B vs prototype static: r +0.156, rms diff 1.145 m/s; prototype excess 0.357 (23 nights)

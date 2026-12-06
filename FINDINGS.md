@@ -6448,3 +6448,52 @@ Leading suspects are again the era-blind learned components (template,
 learned iodine correction). Next: test whether the excluded windows
 belong, then a both-star run with era-grouped iodine corrections and
 templates, scored with both stars from the engine.
+## 2026-12-04: NEID tau Ceti through specfast-doppler with the static era map (PR #19; branch neidera)
+
+NEID's first run through the doppler engine (it reads `.proc.fits`; new
+converter `specfast.converters.neid_proc`). This validates
+`wavelength.base: era_map` against the neidtau2 prototype (PR #17).
+Pre-registered in `studies/neidera/README.md`, with two amendments made
+before any velocity statistic: the flux is divided by the DRP blaze, and
+the 2-night 20260130 era is excluded from the primary statistic. Data:
+the 122 tau Ceti frames of neidtau2 B2 on 18 orders, infer mode. Run A
+takes every frame as its own era, so it uses the delivered L1 wavelengths
+exactly. Run B uses the era map with era key DRIFTREF and a uniform drift.
+
+- **V1: the engine builds the maps right.** In every era the map equals a
+  direct per-pixel median of the run's frames to 0.000 m/s, and the
+  per-frame drifts match the prototype's exactly. The registered
+  comparison with the prototype's maps fails in 2 of 3 eras (3.2 and 12.8
+  m/s rms). The cause is the prototype's frame set: it built its maps from
+  132 frames, including 10 that were later cut.
+- **Where the era map can act:** within a night, NEID's delivered maps are
+  identical apart from a uniform drift. In the 20201216 era every night
+  equals the era map to 0.2-0.6 m/s per segment, so the option changes
+  nothing there. In the 20240902 era each night has its own local solution
+  (median |segment| 0.3-2.1 m/s, tails at the masked order ends).
+  20260130 has 2 nights. Core added `era_map.min_nights`.
+- **V2 (registered, segment velocities): no measurable change.**
+  Night-to-night excess 1.017 -> 1.030 m/s, B - A +0.013 [-0.092, +0.104]
+  over 23 nights. The prototype found -0.109 [-0.184, -0.015].
+  Per-order segment X reproduces the prototype's green drop (m123 7.40 ->
+  0.19, m126 2.91 -> 0.08; m120 5.47 -> 2.89 keeps the largest
+  remainder).
+- **Post hoc:** the engine's segment velocities, projected out of
+  whole-order fits, add ~0.8 m/s of night-to-night scatter that its block
+  velocities do not have. On block velocities the excess is 0.583 -> 0.548,
+  -0.035 [-0.131, +0.049]. That baseline matches the prototype's L1
+  baseline (0.575), but the gain is a third of the prototype's (0.466).
+  Candidate cause: one quadratic continuum per 9216-px order where the
+  prototype fitted a continuum per 1024-px segment. Not tested; to core.
+- **Engine notes (to core):**
+  - Infer mode could not start cold (fixed, cdd7963).
+  - Wholly masked segments are returned with vseg = block v and zero
+    covariance; they should be NaN.
+  - Two 6-process runs in parallel on NEID OOM a 30 GB machine (~2.4 GB per
+    worker).
+
+Design consequence: the era map works as built, but on NEID tau Ceti its
+benefit at exposure level is not yet established through the engine.
+Before any claim, the vseg scatter and the whole-order continuum need
+resolving. Code: `studies/neidera/` (README, v1.py, v1_frames.py,
+score_v2.py, posthoc_v2.py and their outputs).
