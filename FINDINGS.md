@@ -6533,7 +6533,7 @@ pre-registered) then showed:
 - The 2017 step appears on telescopes without the 2018-12-17
   per-telescope break.
 
-So the steps are the same template/iodine trade-off, aliased into eras
+This suggests the steps are the same template/iodine trade-off, aliased into eras
 through seasonal BERV, not an era-dependent instrument term.
 
 **Dose test (pre-registered):** with tau Ceti's correction frozen,
