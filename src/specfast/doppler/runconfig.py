@@ -24,6 +24,10 @@ from specfast.config import ConfigError, build_dataclass
 
 RUN_SCHEMA_VERSION = 1
 
+#: Grouping of exposures for per-group learned terms: a keyword or a list of
+#: group start dates.
+GroupSpec = Literal["none", "era", "lsf_era"] | tuple[datetime.date, ...]
+
 
 @dataclass(frozen=True)
 class ManifestConfig:
@@ -262,6 +266,15 @@ class IodineModel:
     #: by the target's median reduced chi2 in the order, so template mismatch
     #: does not dominate; featureless targets keep natural weights).
     target_weighting: Literal["natural", "chi2r"] = "natural"
+    #: Learn the correction separately per group of exposures (DESIGN,
+    #: "Per-era learned terms"): ``none`` (one correction per order, shared
+    #: by every exposure), ``era`` (the era labels of ``era_steps.tsv``: the
+    #: instrument's eras plus its and ``extra_channel_breaks``' per-channel
+    #: breaks), ``lsf_era`` (the eras of ``calibrations.lsf_map``), or a list
+    #: of group start dates [YYYY-MM-DD, ...] (spectrograph-wide).
+    correction_groups: GroupSpec = "none"
+    #: Groups with fewer exposures than this are reported with a WARNING.
+    group_min_exposures: int = 8
 
 
 @dataclass(frozen=True)
@@ -288,6 +301,13 @@ class StarModel:
     prior_sigma: float | None = None
     smooth_sigma: float = 0.01
     fit_zero_points: bool = True
+    #: Learn each ``modify`` / ``infer`` target's template separately per
+    #: group of exposures; the choices of ``iodine.correction_groups``. The
+    #: group templates of a target share its per-order zero points and are
+    #: tied by a shift gauge (DESIGN, "Per-era learned terms").
+    template_groups: GroupSpec = "none"
+    #: Groups with fewer exposures than this are reported with a WARNING.
+    group_min_exposures: int = 8
 
 
 @dataclass(frozen=True)
@@ -405,6 +425,29 @@ class OutputConfig:
     #: other columns of the projection (variance inflation factor above
     #: this, or not identifiable) get NaN velocities and ``vseg_flag`` 2.
     segment_max_vif: float = 1e4
+    #: Per-(exposure, channel) line-shape moments with covariance, written
+    #: to ``shape.fits`` (DESIGN, "Line-shape diagnostic"); costs a second
+    #: projection of every block.
+    shape_diagnostic: bool = False
+    #: Shape terms of that diagnostic with a variance inflation factor above
+    #: this are not identifiable (NaN, flag 2).
+    shape_max_vif: float = 1e4
+    #: Terms of that diagnostic (None: all of
+    #: ``specfast.doppler.shapediag.DIAG_TERMS``).
+    shape_terms: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ErrorModelRunConfig:
+    """A fitted block error model (:mod:`specfast.errmodel`, ``specfast-errmodel
+    fit``): after the fit the engine re-combines the block velocities with
+    weights ``1 / var_b`` into ``exposures_errmodel.fits``."""
+
+    #: The model file (JSON or NPZ).
+    file: str
+    #: Side table of covariate columns (CSV/FITS) joined to the blocks on
+    #: file / target / channel / order / sub (e.g. cell, teff_bin, snr).
+    covariates_table: str | None = None
 
 
 @dataclass(frozen=True)
@@ -427,6 +470,8 @@ class DopplerRunConfig:
     #: ``inputs.name_contains`` / ``inputs.frame_list``,
     #: ``calibrations.template`` and ``model.star.mode`` are taken per target.
     targets: tuple[TargetConfig, ...] = ()
+    #: Re-weight the exposure velocities with a fitted block error model.
+    error_model: ErrorModelRunConfig | None = None
 
 
 def load_run_config(path: str | Path) -> DopplerRunConfig:
@@ -456,6 +501,26 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
     for t in cfg.targets:
         if t.mode in ("modify", "fixed") and not t.template:
             raise ConfigError(f"targets: {t.star.name}: mode {t.mode} needs a template")
+    for name, spec, nmin in (
+        ("model.iodine.correction_groups", m.iodine.correction_groups,
+         m.iodine.group_min_exposures),
+        ("model.star.template_groups", m.star.template_groups, m.star.group_min_exposures),
+    ):  # fmt: skip
+        if isinstance(spec, tuple):
+            if not spec or list(spec) != sorted(set(spec)):
+                raise ConfigError(f"{name}: a non-empty list of increasing dates")
+        elif spec == "lsf_era" and not cfg.calibrations.lsf_map:
+            raise ConfigError(f"{name}: lsf_era needs calibrations.lsf_map")
+        if nmin < 1:
+            raise ConfigError(f"{name.rsplit('.', 1)[0]}.group_min_exposures must be >= 1")
+    modes = [t.mode for t in cfg.targets] if cfg.targets else [m.star.mode]
+    if m.iodine.correction_groups != "none" and (
+        m.iodine.learned_correction is False
+        or (m.iodine.learned_correction is None and all(x == "fixed" for x in modes))
+    ):
+        raise ConfigError("model.iodine.correction_groups: needs a learned iodine correction")
+    if m.star.template_groups != "none" and not any(x in ("modify", "infer") for x in modes):
+        raise ConfigError("model.star.template_groups: no modify or infer target to group")
     b = m.blocks
     if b.split < 1:
         raise ConfigError("model.blocks.split must be >= 1")
@@ -477,6 +542,14 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         raise ConfigError("outputs.segment_max_vif must be > 1")
     if not 0.0 <= o.segment_min_good <= 1.0:
         raise ConfigError("outputs.segment_min_good must be in [0, 1]")
+    if not o.shape_max_vif > 1.0:
+        raise ConfigError("outputs.shape_max_vif must be > 1")
+    if o.shape_terms is not None:
+        from specfast.doppler.shapediag import DIAG_TERMS
+
+        unknown = sorted(set(o.shape_terms) - set(DIAG_TERMS))
+        if unknown or not o.shape_terms:
+            raise ConfigError(f"outputs.shape_terms: unknown or empty {unknown}; know {DIAG_TERMS}")
     w = m.wavelength
     if w.base == "era_map":
         e = w.era_map
