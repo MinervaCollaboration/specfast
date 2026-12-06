@@ -6449,7 +6449,7 @@ learned iodine correction). Next: test whether the excluded windows
 belong, then a both-star run with era-grouped iodine corrections and
 templates, scored with both stars from the engine.
 
-## 2026-12-06: Both stars, follow-up: a BERV-locked template/iodine trade-off for sigma Dra; taking the iodine correction from tau Ceti removes it and matches v5 (testbed branch x2bstar)
+## 2026-12-06: Both stars, follow-up: a BERV-locked template/iodine trade-off for sigma Dra; taking the iodine correction from tau Ceti reduces it to v5's level and matches v5 (testbed branch x2bstar)
 
 Each test below was pre-registered (rule written before the run) and is
 reported by its rule. Metric: sigma Dra exposure velocities against barycentric
@@ -6492,8 +6492,9 @@ era steps.
   6.7) and the v5 bar is matched (upper bound < +0.5), so the transfer is
   the remedy for narrow-BERV stars.** Both decisions sit within 0.01 of
   their thresholds (r 0.19, upper bound +0.49), so the rule does not
-  discriminate strongly. The point estimates (lower rms than v5, smaller
-  swing than v5) are the result.
+  discriminate strongly. The point estimates favour the transfer (rms
+  8.59 vs 9.05, swing 4.6 vs 6.0), but the interval includes zero: it
+  matches v5, it does not beat it.
 - The first transfer run was **invalid (engine bug, fixed in PR #32):** a
   warm start overwrote `iodine.correction_file` with the warm state's
   learned correction, so it silently reran the sigma Dra correction and
@@ -6509,8 +6510,12 @@ era steps.
   its own correction, which is the one that aliases into velocity.
 
 Policy (specfast): a star whose separability check warns takes its
-observed-frame iodine correction from a wide-BERV star (`correction_file`,
-`learn: false`). Next: the remaining 2017 step, with a pre-registered
+observed-frame iodine correction from a wide-BERV star
+(`iodine.correction_file` with `learned_correction: true`, `learn:
+false`) and keeps its template near its prior (a small
+`star.prior_sigma`, as here, or `mode: fixed`). With every target fixed,
+`learned_correction` must be set explicitly, otherwise the file is
+ignored (the engine now warns). Next: the remaining 2017 step, with a pre-registered
 both-star era-grouped test.
 
 ## 2026-12-04: NEID tau Ceti through specfast-doppler with the static era map (PR #19; branch neidera)
