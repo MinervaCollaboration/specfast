@@ -1,0 +1,4 @@
+Step 0: 122 exposures, 23 nights, 15789 pieces; observed r -0.516 (neidsun C2 -0.516)
+  about the fitted achromatic model (decision): 1000 draws; noise r mean -0.000, sd 0.245, 95% [-0.463, +0.451]; z -2.11; P(r_noise <= r_obs) 0.0120
+  pure noise (reported): 1000 draws; noise r mean +0.002, sd 0.229, 95% [-0.450, +0.442]; z -2.26; P(r_noise <= r_obs) 0.0120
+  -> NOT consistent with noise (|z| >= 2): proceed to the held-out star.

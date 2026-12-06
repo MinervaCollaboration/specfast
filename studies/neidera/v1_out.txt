@@ -1,0 +1,5 @@
+122 frames; log: []
+era 20201216: 57 frames; map vs prototype rms 0.152 m/s (max |0.928|) over 162 (order, segment); drift rms diff 0.000 m/s, r +1.000, sd drift engine 5.81 / prototype 5.81 m/s; wiggle median 0.00 m/s -> pass
+era 20240902: 57 frames; map vs prototype rms 3.162 m/s (max |13.635|) over 162 (order, segment); drift rms diff 0.000 m/s, r +1.000, sd drift engine 8.45 / prototype 8.45 m/s; wiggle median 1.72 m/s -> FAIL
+era 20260130: 8 frames; map vs prototype rms 12.808 m/s (max |95.995|) over 162 (order, segment); drift rms diff 0.000 m/s, r +1.000, sd drift engine 49.06 / prototype 49.06 m/s; wiggle median 0.00 m/s -> FAIL
+V1 verdict: differences: to specfast core

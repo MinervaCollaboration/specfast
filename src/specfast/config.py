@@ -185,9 +185,17 @@ def _build(tp: Any, value: Any, where: str) -> Any:
         if value is None and type(None) in args:
             return None
         non_none = [a for a in args if a is not type(None)]
-        if len(non_none) != 1:
-            raise ConfigError(f"{where}: unsupported union type {tp}")
-        return _build(non_none[0], value, where)
+        if len(non_none) == 1:
+            return _build(non_none[0], value, where)
+        # several alternatives (e.g. a keyword or a list of dates): the
+        # first that accepts the value
+        errors = []
+        for a in non_none:
+            try:
+                return _build(a, value, where)
+            except ConfigError as exc:
+                errors.append(str(exc))
+        raise ConfigError(f"{where}: {value!r} fits none of the alternatives ({'; '.join(errors)})")
     if origin is Literal:
         if value not in args:
             raise ConfigError(f"{where}: {value!r} is not one of {list(args)}")

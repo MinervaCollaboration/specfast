@@ -1,0 +1,2 @@
+beta (tau Ceti B2, 23 nights, OLS): +0.11240 [+0.06126, +0.19802] (units of ln lambda; v' = v - beta k)
+BETA = 0.112397
