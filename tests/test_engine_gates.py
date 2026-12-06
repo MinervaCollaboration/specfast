@@ -122,6 +122,11 @@ def test_fixed_template_learns_and_applies_the_iodine_correction(tmp_path):
     assert np.allclose(zx["o0_obs_iodine.dtau"], z["o0_obs_iodine.dtau"])
     t = Table.read(xfer / "blocks.fits")
     assert float(np.nansum(np.asarray(t["chi2"], float))) < 0.5 * chi2["off"]
+    # without learned_correction an all-fixed run ignores the file: say so
+    ign = go("ign", learn=False, correction_file=str(on / "templates.npz"))
+    assert "WARNING iodine.correction_file is ignored" in (ign / "progress.log").read_text()
+    t = Table.read(ign / "blocks.fits")
+    assert float(np.nansum(np.asarray(t["chi2"], float))) == chi2["off"]
     # outputs of the channel and era diagnostics
     e = Table.read(on / "exposures.fits")
     for col in ("v_err_formal", "nblocks", "chi2r_blocks", "gated"):

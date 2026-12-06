@@ -1916,6 +1916,13 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 pool.call("search", shifts=med, half_range=3.0, step=0.25, only_cold=True)
             _progress(out, f"warm start: {ncold} blocks without saved state (searched, cold fit)")
         _check_separability(cfg, out, [r for rs in pool.call("separability") for r in rs])
+        if cfg.model.iodine.correction_file and not learned_correction(cfg):
+            _progress(
+                out,
+                "WARNING iodine.correction_file is ignored: no learned iodine correction "
+                "(every target is fixed or iodine.learned_correction is false); set "
+                "iodine.learned_correction: true to apply it",
+            )
         if any(t.mode == "infer" for t in targets_of(cfg)):
             # infer from a flat start: template first, then velocities
             nseed = sum(pool.call("seed_templates"))
@@ -2636,6 +2643,19 @@ def _check_separability(cfg, out, rows):
         ]
         lines.append("\t".join(vals))
     (out / "separability.tsv").write_text("\n".join(lines) + "\n")
+    io = cfg.model.iodine
+    if io.correction_file and learned_correction(cfg) and not io.learn:
+        remedy = (
+            "the iodine correction is already fixed from iodine.correction_file; "
+            "keep the template near its prior (a small star.prior_sigma, or mode: fixed)."
+        )
+    else:
+        remedy = (
+            "take the iodine correction from a star with a wide spread "
+            "(iodine.correction_file: its templates.npz, with iodine.learned_correction: "
+            "true and iodine.learn: false) and keep the template near its prior (a small "
+            "star.prior_sigma, or mode: fixed)."
+        )
     for t, name in enumerate(names):
         rs = [r for r in rows if r["target"] == t]
         bad = [r for r in rs if r["degenerate"]]
@@ -2649,9 +2669,7 @@ def _check_separability(cfg, out, rows):
             f"{r0['berv_range_kms']:.3g}) separates the template from observed-frame structure "
             f"only below {r0['separable_scale_kms']:.3g} km/s, not at the LSF resolution "
             f"{r0['resolution_kms']:.3g} km/s (separability {r0['separability']:.3f}). "
-            "Expect a barycentric-locked velocity error; fix the template "
-            "(mode: fixed or a small star.prior_sigma) and take the observatory "
-            "corrections from a star with a wide spread (iodine.correction_file).",
+            f"Expect a barycentric-locked velocity error; {remedy}",
         )
 
 

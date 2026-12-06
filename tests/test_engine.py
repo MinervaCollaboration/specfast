@@ -685,3 +685,11 @@ def test_separability_warning_names_the_degenerate_star(tmp_path):
     assert "separability 0.390" in log
     sep = Table.read(tmp_path / "separability.tsv", format="ascii.tab")
     assert list(sep["degenerate"]) == [1, 0]
+    assert "iodine.learned_correction: true and iodine.learn: false" in log
+    # with the correction already fixed from a file, the warning says so
+    io = dict(cfg.get("model", {}).get("iodine", {}), correction_file="x.npz", learn=False)
+    io["learned_correction"] = True
+    pc2 = parse_run_config(dict(cfg, model=dict(cfg.get("model", {}), iodine=io)))
+    (tmp_path / "progress.log").unlink()
+    _check_separability(pc2, tmp_path, [row])
+    assert "already fixed from iodine.correction_file" in (tmp_path / "progress.log").read_text()
