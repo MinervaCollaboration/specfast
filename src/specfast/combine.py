@@ -194,6 +194,7 @@ def era_steps(
     night=None,
     ref_era=None,
     nsigma: float = 3.0,
+    gated=None,
 ) -> tuple[list[dict], list[dict]]:
     """Star-differential era-step table.
 
@@ -213,8 +214,16 @@ def era_steps(
     stars, then the most points). Inputs are per measurement (exposure or
     exposure and channel); non-finite values and errors are skipped.
 
+    ``gated``: optional boolean per measurement; gated measurements are left
+    out of every mean but counted, so each star row reports ``n_used``
+    (measurements entering the mean; ``n`` counts nights when ``night`` is
+    given) and ``n_gated``. A (star, era) whose measurements are all gated
+    still gets a row (``n = 0``, no mean or step), so a star that the gates
+    removed from an era is visible rather than silently absent.
+
     Returns (star rows, pair rows), lists of dicts with keys
-    ``group, era, ref_era, star, n, mean, err, err_formal, step, step_err``
+    ``group, era, ref_era, star, n, n_used, n_gated, mean, err, err_formal,
+    step, step_err``
     and ``group, era, ref_era, star_a, star_b, diff, err, z, flag``.
     """
     star = np.asarray(star).astype(str)
@@ -223,10 +232,16 @@ def era_steps(
     sigma = np.asarray(sigma, float)
     group = np.full(rv.size, "all") if group is None else np.asarray(group).astype(str)
     nt = None if night is None else np.asarray(night)
-    ok = np.isfinite(rv) & np.isfinite(sigma) & (sigma > 0)
+    gt = np.zeros(rv.size, bool) if gated is None else np.asarray(gated, bool)
+    fin = np.isfinite(rv) & np.isfinite(sigma) & (sigma > 0)
+    ok = fin & ~gt
     srows, prows = [], []
-    for g in dict.fromkeys(group[ok]):
+    for g in dict.fromkeys(group[fin | gt]):
         sel = ok & (group == g)
+        gsel = gt & (group == g)
+        ngated = {}
+        for s, e in zip(star[gsel], era[gsel], strict=True):
+            ngated[(s, e)] = ngated.get((s, e), 0) + 1
         stats = {}
         for s in sorted(set(star[sel])):
             for e in sorted(set(era[sel & (star == s)])):
@@ -237,7 +252,11 @@ def era_steps(
                     wn = np.bincount(ni, w, ns.size)
                     y, w = np.bincount(ni, w * y, ns.size) / wn, wn
                 mean, formal, scatter = _wmean_scatter(y, w)
-                stats[(s, e)] = (int(y.size), mean, scatter, formal)
+                stats[(s, e)] = (int(y.size), mean, scatter, formal, int(m.sum()))
+        if not stats:
+            for (s, e), k in sorted(ngated.items(), key=lambda x: x[0][::-1]):
+                srows.append(_gated_row(g, e, "", s, k))
+            continue
         eras = sorted({e for _, e in stats})
         if ref_era is not None and str(ref_era) in eras:
             ref = str(ref_era)
@@ -251,9 +270,9 @@ def era_steps(
             )
         stars = sorted({s for s, _ in stats})
         step = {}
-        for (s, e), (n, mean, err, formal) in sorted(stats.items(), key=lambda x: x[0][::-1]):
+        for (s, e), (n, mean, err, formal, nu) in sorted(stats.items(), key=lambda x: x[0][::-1]):
             row = dict(group=g, era=e, ref_era=ref, star=s, n=n, mean=mean, err=err)
-            row["err_formal"] = formal
+            row.update(n_used=nu, n_gated=ngated.get((s, e), 0), err_formal=formal)
             if (s, ref) in stats:
                 r = stats[(s, ref)]
                 st = mean - r[1]
@@ -263,6 +282,9 @@ def era_steps(
             else:
                 row.update(step=np.nan, step_err=np.nan)
             srows.append(row)
+        for (s, e), k in sorted(ngated.items(), key=lambda x: x[0][::-1]):
+            if (s, e) not in stats:
+                srows.append(_gated_row(g, e, ref, s, k))
         for e in eras:
             if e == ref:
                 continue
@@ -289,12 +311,31 @@ def era_steps(
     return srows, prows
 
 
+def _gated_row(g, e, ref, s, k):
+    nan = float("nan")
+    return dict(
+        group=g,
+        era=e,
+        ref_era=ref,
+        star=s,
+        n=0,
+        n_used=0,
+        n_gated=k,
+        mean=nan,
+        err=nan,
+        err_formal=nan,
+        step=nan,
+        step_err=nan,
+    )
+
+
 def format_era_steps(srows, prows) -> str:
     """The :func:`era_steps` table as tab-separated text: one ``star`` row
     per (group, era, star), then one ``pair`` row per (group, era, pair);
     velocities in the input unit (m/s)."""
     cols = (
-        "kind group era ref_era star star_b n mean err err_formal step step_err diff z flag"
+        "kind group era ref_era star star_b n n_used n_gated mean err err_formal"
+        " step step_err diff z flag"
     ).split()
     out = ["\t".join(cols)]
 

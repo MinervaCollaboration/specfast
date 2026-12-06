@@ -2585,25 +2585,40 @@ def era_label(ins: Instrument, cfg: DopplerRunConfig, date, channel) -> str:
 def _write_era_steps(cfg, ins, out, fr, vel, tnames, gated):
     """``era_steps.tsv``: the star-differential era-step table
     (:func:`specfast.combine.era_steps`) of the (exposure, channel)
-    velocities per channel and era, nights averaged; gated channels left
-    out. Flagged pairs are also reported in ``progress.log``."""
+    velocities per channel and era, nights averaged; gated channels are
+    left out of the means but counted (``n_gated`` per star and era). Flagged
+    pairs and per-star gate counts are also reported in ``progress.log``."""
     from specfast.combine import era_steps, format_era_steps
 
     lon = ins.site.longitude_deg or 0.0
-    keys = [k for k in sorted(vel) if k not in gated and k[0] in fr]
+    keys = [k for k in sorted(vel) if k[0] in fr]
     if not keys:
         return
     f = [fr[k[0]] for k in keys]
+    star = [tnames[x.target] for x in f]
+    isg = [k in gated for k in keys]
     srows, prows = era_steps(
-        star=[tnames[x.target] for x in f],
+        star=star,
         era=[era_label(ins, cfg, x.date, k[1]) for x, k in zip(f, keys, strict=True)],
         rv=[vel[k][0] for k in keys],
         sigma=[vel[k][1] for k in keys],
         group=[k[1] for k in keys],
         # noon-to-noon local nights
         night=np.floor(np.array([x.mjd_mid for x in f]) + lon / 360.0 - 0.5).astype(int),
+        gated=isg,
     )
     (out / "era_steps.tsv").write_text(format_era_steps(srows, prows))
+    ng = {}
+    for s_, g_ in zip(star, isg, strict=True):
+        a = ng.setdefault(s_, [0, 0])
+        a[0] += 1
+        a[1] += int(g_)
+    if any(a[1] for a in ng.values()):
+        _progress(
+            out,
+            "era steps: gated (exposure, channel) per star: "
+            + ", ".join(f"{s_} {a[1]}/{a[0]}" for s_, a in sorted(ng.items())),
+        )
     for r in prows:
         if r["flag"]:
             _progress(
