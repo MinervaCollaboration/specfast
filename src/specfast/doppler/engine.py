@@ -49,6 +49,9 @@ shape-term projection with covariance, nuisances, corrections),
 ``exposures.fits`` (per exposure and channel), ``templates.npz``,
 ``era_steps.tsv`` (star-differential era steps, :func:`specfast.combine.
 era_steps`),
+``separability.tsv`` (per order and learned template: can the barycentric
+spread separate it from the observatory frame; a degenerate template is
+also a WARNING in ``progress.log``),
 ``convergence.json``, ``log.tsv`` (every skipped frame or trace and why),
 ``state.pkl`` (warm start), ``provenance.json``.
 """
@@ -1136,6 +1139,33 @@ class OrderWorker:
             )
         return out
 
+    def separability(self):
+        """The template-separability check (:meth:`TemplateSolver.
+        separability_report`) of every learned template solver: one row per
+        (order, target) with the barycentric spread, the separability at the
+        LSF resolution and the widest separable scale."""
+        rows = []
+        for (o, t), sol in self.solvers.items():
+            if sol.fixed_star:
+                continue
+            r = sol.separability_report(warn=False)
+            rows.append(
+                dict(
+                    order=o,
+                    target=t,
+                    berv_std_kms=r.berv_std_kms,
+                    berv_range_kms=r.berv_range_kms,
+                    resolution_kms=r.resolution_kms,
+                    separability=r.separability,
+                    separable_scale_kms=r.separable_scale_kms,
+                    berv_range_px=r.berv_range_px,
+                    degenerate=bool(r.degenerate),
+                    detector_degenerate=bool(r.detector_degenerate),
+                    observatory_degenerate=bool(r.observatory_degenerate),
+                )
+            )
+        return rows
+
     @staticmethod
     def _learned_grid(sol, o, term):
         for b, p in zip(sol.blocks, sol.params, strict=True):
@@ -1610,6 +1640,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 }
                 pool.call("search", shifts=med, half_range=3.0, step=0.25, only_cold=True)
             _progress(out, f"warm start: {ncold} blocks without saved state (searched, cold fit)")
+        _check_separability(cfg, out, [r for rs in pool.call("separability") for r in rs])
         if any(t.mode == "infer" for t in targets_of(cfg)):
             # infer from a flat start: template first, then velocities
             nseed = sum(pool.call("seed_templates"))
@@ -2129,6 +2160,43 @@ def era_label(ins: Instrument, cfg: DopplerRunConfig, date, channel) -> str:
         if d <= date and (not b.get("channels") or channel in b["channels"]):
             nb += 1
     return f"{e.name if e is not None else '-'}/b{nb}"
+
+
+def _check_separability(cfg, out, rows):
+    """Write ``separability.tsv`` and warn in ``progress.log`` for every
+    learned template whose barycentric spread cannot separate it from the
+    observatory frame (iodine, tellurics, a learned correction) at the LSF
+    resolution: such a template absorbs observed-frame structure and leaves a
+    barycentric-locked velocity error (template.py, "Degeneracies")."""
+    if not rows:
+        return
+    names = [t.star.name for t in targets_of(cfg)]
+    cols = list(rows[0])
+    lines = ["\t".join(["star", *cols])]
+    for r in sorted(rows, key=lambda r: (r["target"], r["order"])):
+        vals = [names[r["target"]]] + [
+            str(int(v)) if isinstance(v, bool) else (f"{v:.5g}" if isinstance(v, float) else str(v))
+            for v in r.values()
+        ]
+        lines.append("\t".join(vals))
+    (out / "separability.tsv").write_text("\n".join(lines) + "\n")
+    for t, name in enumerate(names):
+        rs = [r for r in rows if r["target"] == t]
+        bad = [r for r in rs if r["degenerate"]]
+        if not bad:
+            continue
+        r0 = min(rs, key=lambda r: r["separability"])
+        _progress(
+            out,
+            f"WARNING template degenerate for {name} in {len(bad)}/{len(rs)} orders: "
+            f"barycentric spread {r0['berv_std_kms']:.3g} km/s (range "
+            f"{r0['berv_range_kms']:.3g}) separates the template from observed-frame structure "
+            f"only below {r0['separable_scale_kms']:.3g} km/s, not at the LSF resolution "
+            f"{r0['resolution_kms']:.3g} km/s (separability {r0['separability']:.3f}). "
+            "Expect a barycentric-locked velocity error; fix the template "
+            "(mode: fixed or a small star.prior_sigma) and take the observatory "
+            "corrections from a star with a wide spread (iodine.correction_file).",
+        )
 
 
 def _write_era_steps(cfg, ins, out, fr, vel, tnames, gated):
