@@ -408,6 +408,19 @@ class OutputConfig:
 
 
 @dataclass(frozen=True)
+class ErrorModelRunConfig:
+    """A fitted block error model (:mod:`specfast.errmodel`, ``specfast-errmodel
+    fit``): after the fit the engine re-combines the block velocities with
+    weights ``1 / var_b`` into ``exposures_errmodel.fits``."""
+
+    #: The model file (JSON or NPZ).
+    file: str
+    #: Side table of covariate columns (CSV/FITS) joined to the blocks on
+    #: file / target / channel / order / sub (e.g. cell, teff_bin, snr).
+    covariates_table: str | None = None
+
+
+@dataclass(frozen=True)
 class DopplerRunConfig:
     schema_version: int
     instrument: str
@@ -427,6 +440,8 @@ class DopplerRunConfig:
     #: ``inputs.name_contains`` / ``inputs.frame_list``,
     #: ``calibrations.template`` and ``model.star.mode`` are taken per target.
     targets: tuple[TargetConfig, ...] = ()
+    #: Re-weight the exposure velocities with a fitted block error model.
+    error_model: ErrorModelRunConfig | None = None
 
 
 def load_run_config(path: str | Path) -> DopplerRunConfig:
