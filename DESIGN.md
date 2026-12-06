@@ -319,6 +319,166 @@ activity):
    recovered fraction and the false-correction rate on quiet intervals)
    before it is used on MINERVA.
 
+## Line-shape diagnostic (2026-12-05)
+
+Purpose: give instrument sessions, per (exposure, channel), the line-shape
+moments with errors, so that per-visit RV residuals can be regressed on them
+under locked pre-registrations. The motivating cases are an unexplained,
+achromatic per-visit RV term suspected to come from per-exposure fibre
+illumination or LSF changes (feed flexure times differential atmospheric
+refraction, with a spectrograph that has no flexure of its own), and the
+night-to-night, instrument-common shape modes (LSF width, skew, line depth)
+seen on the test bed and on NEID (FINDINGS 2026-11-24, "frame-separated
+shape terms"; 2026-11-25, static LSF vs per-exposure illumination kernel).
+The diagnostic only measures. It changes no velocity.
+
+**Method** (`specfast.doppler.shapediag`). Each block's residual, at the
+engine's converged block solution, is projected jointly on the block
+velocity, the block's local nuisances (wavelength, iodine strength,
+continuum) and the shape terms. This is `fastfit.project_block` with one
+segment, solved by its column-scaled SVD, never the normal equations. A
+shape column that is not identifiable, or whose variance inflation factor
+exceeds `shape_max_vif` (default 1e4) against all other columns, velocity
+included, is dropped before the solve. It is then NaN with flag 2, and it
+never costs the block its velocity. The per-block vectors `[dv, moments]`,
+with their full covariance, are combined per (exposure, channel) by
+generalized least squares. NaN components are skipped, and a component
+that no block identifies stays NaN with flag 2.
+
+Option: `outputs.shape_diagnostic: true`, with `outputs.shape_terms`
+(default: all) and `outputs.shape_max_vif`. It writes `shape.fits`, one row
+per (exposure, channel), and costs a second projection of every block.
+`blocks.fits` is unchanged by the option. Read the file with
+`Table.read(..., mask_invalid=False)` to keep NaN as NaN.
+
+| Column | Meaning |
+|---|---|
+| file, channel, target, mjd_mid_utc | exposure identity |
+| v, v_err | the engine's exposure velocity (as in exposures.fits) |
+| nblocks | blocks with a projection |
+| dv, dv_err | change of the velocity when the shape terms are fitted with it [m/s] |
+| `<t>`, `<t>_err` | moment and its 1-sigma error, for each term `t` |
+| `<t>_flag` | 0 ok; 1 the LSF model has no such freedom; 2 not identifiable (degenerate); 3 no blocks |
+| `leak_<t>` | d v_engine / d t: velocity that a unit true change of `t` puts into the engine velocity |
+| cov | flattened (1 + m)^2 covariance, in the order of meta COVORDER (`dv`, terms) |
+| chi2, dof, chi2r | the block estimates about the exposure combination |
+
+The terms and their units: `lsf_width` (fractional change of the LSF width,
+all nodes), `lsf_h3`, `lsf_h4` (Gauss-Hermite coefficient changes),
+`lsf_shift` (LSF centroid shift, m/s, redward positive), `star_broad`
+(d(sigma^2/2) of the template, (km/s)^2), `star_skew` ((km/s)^3) and
+`star_depth` (line-depth scaling). The LSF terms act on star times cell in
+the instrument frame. The star terms act on the template only. The terms
+are defined relative to the fitted model. With a per-exposure illumination
+kernel on (`lsf.illumination: gh | basis`), the moments measure what the
+kernel did not absorb. For the total per-exposure change, add the `illum`
+column of blocks.fits, which uses a different parametrization (cumulants at
+a reference width), or run with `illumination: none`.
+
+**dv and leak.** The engine fits no shape terms. Under the linear model its
+velocity is the joint estimate conditioned on zero shape change:
+v_engine = v_joint - C_vs C_ss^-1 s_hat. Two things follow:
+- its noise is uncorrelated with the moments' noise. It is therefore the
+  right dependent variable for a regression on the moments, with
+  `xy_cov = 0`;
+- a true shape change s moves it by `leak . s`, with
+  `leak = -C_vs C_ss^-1`. This is the slope the model itself predicts for a
+  regression of RV residuals on a moment.
+
+`dv` (about `-leak . s_hat`) is the correction that fitting the shape terms
+would make. If you regress the joint velocity `v + dv` instead, pass
+`xy_cov = cov(dv, moments)`. Per exposure, `leak` comes from the combined
+covariance, so it holds for the inverse-variance combination of the
+blocks. The engine's own combination, with order offsets and gates, agrees
+only approximately.
+
+**What is identifiable, and what is not.**
+- *LSF width, h3 and h4*: identifiable, with or without a gas cell. They
+  distort every line, and that distortion is not a shift. h3 is an odd
+  moment, though, and moves the line centroid, so it is strongly correlated
+  with the velocity. On star-only spectra with a fixed wavelength solution,
+  fitting the terms raised the synthetic block velocity error from 0.7 to
+  4 m/s. With a gas cell the rise was from 1.3 to 2.0 m/s.
+- *LSF centroid shift*: an achromatic centroid shift moves every line,
+  stellar and cell alike, by the same amount, so it is a shift of the
+  wavelength solution.
+  - With the per-block wavelength perturbation free, it is degenerate with
+    the wavelength coefficients (flag 2).
+  - With the wavelength fixed by a calibration and no gas cell, it is
+    degenerate with the velocity (flag 2). Within an exposure, an
+    achromatic centroid shift *is* an RV.
+  - Only with a gas cell and a fixed wavelength solution is it identifiable.
+    Then the cell lines move with it and not with the star (synthetic:
+    about 1 m/s per block at S/N 1000).
+
+  The consequence for a simultaneous-reference instrument: a shift of the
+  science fibre's illumination that the reference fibre does not share
+  cannot be seen in the science spectrum. Only a reference fibre or
+  calibration that shares the illumination change, or a gas cell, can
+  constrain it. The per-visit term can still be *correlated* with the even
+  moments (width, h4) and with h3, which is what the regression tests.
+- *Star-frame broadening and skew vs LSF width and h3*: when every line is
+  stellar, broadening the template and widening the LSF change every line
+  alike (the same for skew). Without a gas cell, `star_broad` and
+  `star_skew` are not fitted (NaN, flag 2), and `lsf_width` and `lsf_h3`
+  then measure the total line-width and skew change, whatever its frame.
+  The barycentric spread separates the frames across exposures. A
+  per-exposure diagnostic cannot use that. With a gas cell, both sets are
+  measured.
+- *Line depth*: changes equivalent widths, which width and skew changes do
+  not. It is identifiable in both cases.
+- *Gaussian LSF*: h3, h4 have no derivative (flag 1). Width and shift do.
+
+**Accuracy (synthetic tests, `tests/test_shapediag.py`).** Setup: 4 blocks,
+S/N 1000 per pixel, a Gauss-Hermite LSF varying along the order, a gas
+cell, and a free wavelength perturbation. Per-exposure LSF width and h3
+changes of up to 0.012 are recovered with pulls within 2.2 sigma. The
+errors are about 4e-4 in width and 3e-4 in h3. Noise-free recovery is
+within 3%.
+- A 40 m/s velocity shift goes entirely into dv. It moves the moments by
+  less than 1e-9 sigma.
+- A width and h3 change of 0.01 each moves the engine velocity by
+  +12.8 m/s, against +12.5 predicted by `leak`. The joint velocity stays
+  within 0.25 m/s (0.12 sigma) of the truth. The residual is second order:
+  the projection is linear about the engine's solution.
+
+**Per-visit use.** These helpers are generic, with no instrument
+constants:
+- `group_visits(time, target, gap)` labels visits. A new visit starts when
+  the target changes, in time order over all targets, or when the gap is
+  exceeded.
+- `visit_means(groups, x, cov)` gives generalized least-squares means with
+  covariance, plus the within-visit chi2.
+- `regress(y, y_err, X, X_cov, xy_cov, tau=...)` regresses y on the chosen
+  moments. Its estimator is weighted least squares corrected for the
+  moments' noise (normal matrix minus sum w X_cov), so the slope is not
+  attenuated. The weights include the moments' noise through the slope, and
+  an extra scatter `tau` that is either fixed (pre-registered) or set so
+  that the reduced chi2 is 1.
+  - Synthetic checks: an injected slope of 5 is recovered as 4.74 +- 0.22,
+    against an attenuated plain-WLS slope. Under the null, z has mean -0.05,
+    sd 0.98, and 4% of |z| > 2 (200 trials of 60 visits).
+
+```python
+from astropy.table import Table
+from specfast.doppler.shapediag import group_visits, regress, table_vectors, visit_means
+
+t = Table.read("shape.fits", mask_invalid=False)
+t = t[t["channel"] == "A"]                       # or loop over channels
+x, C = table_vectors(t, ["lsf_width", "lsf_h3"])  # (n, 2), (n, 2, 2)
+lab = group_visits(t["mjd_mid_utc"], t["target"], gap=0.1)   # days
+mom = visit_means(lab, x, cov=C)
+rv = visit_means(lab, resid, err=resid_err)      # per-exposure RV residuals
+fit = regress(rv["mean"], rv["err"], mom["mean"], X_cov=mom["cov"],
+              names=["lsf_width", "lsf_h3"], tau="chi2")
+fit["coef"], fit["err"], fit["z"], fit["tau"]
+```
+
+Check the per-exposure `chi2r` (much above 1: the shape change differs
+between blocks, so it is chromatic or order-dependent rather than a common
+mode) and the flags before using a column. Instrument data are run by the
+instrument sessions under their pre-registrations, not here.
+
 ## Combination
 
 - Joint solve of the per-segment velocities: v = RV_e + O_(group, era),
