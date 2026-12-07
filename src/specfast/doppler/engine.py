@@ -1461,7 +1461,9 @@ class OrderWorker:
         cold (``self.cold``) and get the wavelength search and the two-stage
         fit. ``drop_wavelength``: the state's wavelength coefficients belong
         to another wavelength model; every block keeps its start
-        wavelength and is cold. Returns the number of cold blocks."""
+        wavelength and is cold. With ``iodine.correction_file`` set, the
+        state's learned iodine correction is ignored: the file's (set in the
+        build) wins. Returns the number of cold blocks."""
         self.cold = set()
         self.warm_templates = set()
         for o in self.orders:
@@ -1500,6 +1502,11 @@ class OrderWorker:
                     sol.zero_point[o] = float(d["zp"])
                     self.warm_templates.add(key)
                 for k, v in d.get("learned", {}).items():
+                    if k == ("iodine", "dtau") and self.cfg.model.iodine.correction_file:
+                        # an explicit correction file wins over the warm
+                        # state's learned correction (set in the build)
+                        self.log.append(("", "", o, "warm_correction_ignored", "correction_file"))
+                        continue
                     if k in sol.learned[o] and sol.learned[o][k].shape == v.shape:
                         sol.learned[o][k] = np.array(v)
                 sol._sync()
@@ -1899,6 +1906,12 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             )
         else:
             ncold = sum(pool.call("load_state", st=warm["workers"], drop_wavelength=drop_wave))
+            if cfg.model.iodine.correction_file and learned_correction(cfg):
+                _progress(
+                    out,
+                    "warm start: the learned iodine correction comes from "
+                    "iodine.correction_file, not from the warm state",
+                )
             shared = warm["shared"]
             for f in frames:
                 shared.setdefault("water", {}).setdefault(f.name, 1.0)

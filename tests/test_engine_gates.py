@@ -120,6 +120,21 @@ def test_fixed_template_learns_and_applies_the_iodine_correction(tmp_path):
     )
     zx = np.load(xfer / "templates.npz")
     assert np.allclose(zx["o0_obs_iodine.dtau"], z["o0_obs_iodine.dtau"])
+    # ... also when warm-started from a state with ANOTHER learned
+    # correction: the file wins (the warm state's dtau used to override it)
+    zero = go("zero", learned_correction=True, learn=False)  # correction stays 0
+    assert np.allclose(np.load(zero / "templates.npz")["o0_obs_iodine.dtau"], 0.0)
+    c = dict(base, output=str(tmp_path / "xwarm"))
+    c["model"] = dict(
+        base["model"],
+        iodine=dict(
+            learned_correction=True, learn=False, correction_file=str(on / "templates.npz")
+        ),
+    )
+    c["solver"] = dict(base["solver"], warm_start=str(zero / "state.pkl"))
+    xw = run(parse_run_config(c))
+    assert np.allclose(np.load(xw / "templates.npz")["o0_obs_iodine.dtau"], z["o0_obs_iodine.dtau"])
+    assert "correction comes from iodine.correction_file" in (xw / "progress.log").read_text()
     t = Table.read(xfer / "blocks.fits")
     assert float(np.nansum(np.asarray(t["chi2"], float))) < 0.5 * chi2["off"]
     # without learned_correction an all-fixed run ignores the file: say so
