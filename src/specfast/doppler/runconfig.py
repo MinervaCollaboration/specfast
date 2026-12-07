@@ -254,7 +254,12 @@ class IodineModel:
     learn: bool = True
     #: ``templates.npz`` of an earlier run whose learned correction starts
     #: (or, with ``learn: false``, fixes) this one: an observed-frame property
-    #: is best learned from a star with a large barycentric range.
+    #: is best learned from a star with a large barycentric range. Applied
+    #: only when the correction is on (``learned_correction``; with every
+    #: target ``fixed`` set it to ``true``, else the file is ignored with a
+    #: warning). The remedy for a star whose separability check warns:
+    #: this file from a wide-spread star, ``learn: false`` and a template
+    #: held near its prior.
     correction_file: str | None = None
     #: ``template``: constrain the correction to have no component along the
     #: template's mean observed-frame imprint or its derivative (see
