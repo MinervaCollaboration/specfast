@@ -275,6 +275,76 @@ frame) and mapped to pixels for every exposure.
   preferred mode; on a comb-calibrated instrument (G-CLEF) they are the
   only way to avoid per-order template offsets.
 
+### Several stars in one spectrum (multi-star mode; JDE 2026-12-08)
+
+Many targets are blends: a spectroscopic binary, a wide companion inside
+the slit or fibre, a hierarchical triple. A single template then fits the
+light-weighted blend; a planet on one star is diluted and its host cannot
+be named. Multi-star mode models the stars' light as a sum.
+
+**Model.** The star factor of a target with components k = 1..K becomes
+
+    S(lambda) = sum_k a_k(lambda) S_k(lambda (1 + z_bary) / (1 + v_k / c))
+
+on the fine grid, before the observatory-frame factors and the LSF:
+
+- ``S_k``: each component's rest-frame template, as now (``fixed``,
+  ``modify`` or ``infer``). The model is linear in each ``S_k``, so the
+  template solver stacks the components' nodes: block-diagonal priors,
+  data terms coupled through the blend;
+- ``v_k``: one velocity per component per exposure (per segment, as now).
+  A component may be declared ``static``: one velocity for all exposures,
+  e.g. a distant companion (TOI-1131 B);
+- ``a_k(lambda)``: light fractions, ``sum_k a_k = 1`` (the continuum
+  carries the total). Per (exposure, order), linear in wavelength across
+  the order, with a prior around a per-target value. The light ratio of a
+  pair resolved on the sky changes with seeing and guiding (slit or fibre
+  losses differ); an unresolved pair's does not.
+
+**Degeneracies** (the separability check, generalized):
+
+1. Component vs observatory frame: each component's barycentric spread,
+   as now (``separability.tsv``, one row per component).
+2. Component vs component: two learned templates are separable only
+   through the spread of their velocity difference ``v_j - v_k`` across
+   exposures. Use the same metric with ``v_j - v_k`` in place of the
+   barycentric velocity. A pair with a constant difference (a
+   long-period binary, e.g. TOI-4633, P ~ 231 yr) cannot have both
+   templates learned: any line can be given to either star. Such
+   components take fixed or tightly regularized (``modify``) templates,
+   e.g. synthetic spectra at their own Teff / log g / [Fe/H], or one
+   learned blend split by a synthetic ratio.
+3. Light fraction vs line depth: a fraction and its template's depth
+   trade off. Fix the gauge with the fraction prior or with fixed-depth
+   templates.
+
+What survives a constant separation: per-exposure *changes* of ``v_A``
+and ``v_B``, because the blend's profile moves differently when one star
+moves. With known templates, two equal G dwarfs 4 km/s apart at R ~
+48,000 and S/N 100 give sigma(v_A) ~ 4.3 m/s per exposure, against 2.5
+m/s for the blend (photon noise only; correlation of v_A and v_B -0.33).
+Below ~2 km/s it degrades quickly: 6.7 m/s at 2 km/s, 12.5 at 1 km/s.
+Template mismatch is then a nearly constant bias on each component's
+velocity, since the separation hardly changes. The error model must still
+be checked with injections.
+
+**Acceptance.**
+- (a) K = 1 reproduces the single-star engine exactly.
+- (b) Synthetic blends: a planet injected on A is recovered on A and not
+  on B, for separations 2-20 km/s and light ratios 1-0.2, with honest
+  errors.
+- (c) TOI-1131 (HIRES): its AO companion B is recovered as static (-36.9
+  km/s heliocentric, ~22% of A's line strength) while A follows its
+  1360-d orbit.
+- (d) TOI-4633: per-star velocities, compared with the blended ones.
+
+**Outputs.**
+- ``exposures.fits`` gains a ``component`` column (one row per exposure,
+  channel and component).
+- ``blocks.fits`` gets per-component ``v``, ``v_err`` and the light
+  fractions.
+- ``separability.tsv`` gets the component pairs.
+
 ## Stellar signals (JDE 2026-11-24)
 
 The remaining MINERVA term is a night-to-night excess common to all
