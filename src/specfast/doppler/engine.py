@@ -1014,8 +1014,12 @@ class OrderWorker:
             sh.append(("lsf", "illum"))
         return sh
 
-    def _local_free(self, p):
+    def _local_free(self, p, flat=False):
         free = [lf for lf in LOCAL_FREE if lf[0] in p]
+        if self.cfg.model.lsf.fit_map and flat and "lsf" in p:
+            for name in ("map", "sigma"):
+                if name in p["lsf"]:
+                    free.append(("lsf", name))
         if not self.cfg.model.wavelength.fit_perturbation:
             free = [f for f in free if f != ("wavelength", "coeffs")]
         return free
@@ -1075,8 +1079,8 @@ class OrderWorker:
                     p["telluric"]["water"] = np.array([water[fname]])
                 if "illum" in p.get("lsf", {}) and b.key in illum:
                     p["lsf"]["illum"] = np.array(illum[b.key], float)
-                free = self._local_free(p)
                 flat = self.meta[o][i].get("flat", False)
+                free = self._local_free(p, flat)
                 if flat:
                     free = [f for f in free if f != ("star", "v")]
                 try:
@@ -1261,7 +1265,7 @@ class OrderWorker:
             for i, (b, p, m) in enumerate(
                 zip(self.blocks[o], self.params[o], self.meta[o], strict=True)
             ):
-                free = self._local_free(p)
+                free = self._local_free(p, m.get("flat", False))
                 out = dict(order=o, index=i)
                 lam = b.model.wavelength.evaluate(p["wavelength"], b.model.pixels[[0, -1]], b.ctx)
                 out["l1"], out["l2"] = float(lam[0]), float(lam[1])
@@ -1345,8 +1349,10 @@ class OrderWorker:
         barycentric spread, the separability at the LSF resolution and the
         widest separable scale."""
         rows = []
+        targets = targets_of(self.cfg)
         for (o, t, tgl, cgl), sol in self.solvers.items():
-            if sol.fixed_star:
+            # featureless targets have no template to absorb anything
+            if sol.fixed_star or targets[t].mode == "flat":
                 continue
             # per solver: with template/correction groups, each solver's own
             # exposures are what separate its template from its correction
@@ -2449,6 +2455,10 @@ def _write_outputs(
         p = pj.get((o, i), {})
         prm = p.get("params", {})
         r["wave_coeffs"] = np.asarray(prm.get("wavelength", {}).get("coeffs", []), float)
+        # the LSF as fitted (lsf.fit_map, featureless targets); empty (NaN)
+        # where it was held at the calibration
+        lp = prm.get("lsf", {}) if cfg.model.lsf.fit_map and bool(bl["flat"][j]) else {}
+        r["lsf_params"] = np.asarray(lp.get("map", lp.get("sigma", [])), float)
         r["l1"], r["l2"] = p.get("l1", np.nan), p.get("l2", np.nan)
         pr = p.get("proj")
         if pr is not None:
@@ -2490,7 +2500,7 @@ def _write_outputs(
                 )
             )
     # uniform vector lengths
-    for col in ("illum", "wave_coeffs", "cov_local"):
+    for col in ("illum", "wave_coeffs", "lsf_params", "cov_local"):
         n = max((len(r.get(col, [])) for r in rows), default=0)
         for r in rows:
             a = np.asarray(r.get(col, []), float)

@@ -108,6 +108,58 @@ class LsfMap:
         return self.rows.get((self.era(mjd), channel, order))
 
 
+def lsf_map_from_blocks(
+    blocks_path: str | Path,
+    out_path: str | Path,
+    era_starts: tuple[float, ...] = (0.0,),
+    max_chi2r: float = np.inf,
+) -> dict:
+    """Build an LSF map file (``calibrations.lsf_map``) from a calibration
+    run with ``lsf.fit_map`` and ``gauss_hermite``: per (era, channel,
+    order), the median of the converged blocks' fitted map rows
+    (``lsf_params``: s0 [m/s], g, q, h3, h3g, h4) whose reduced chi2 is at
+    most ``max_chi2r``. Eras by ``era_starts`` (MJD, ascending; the first
+    era also takes earlier frames). Also writes ``n_blocks``. Returns
+    {(era, channel, order): (row, n_blocks)}."""
+    from astropy.table import Table
+
+    t = Table.read(blocks_path)
+    p = np.asarray(t["lsf_params"], float)
+    if p.ndim != 2 or p.shape[1] < 6:
+        raise ValueError(f"{blocks_path}: no gauss_hermite lsf_params (run with lsf.fit_map)")
+    nfree = np.sum(np.isfinite(np.asarray(t["wave_coeffs"], float)), axis=1) + p.shape[1]
+    chi2r = np.asarray(t["chi2"], float) / np.maximum(np.asarray(t["ndata"], float) - nfree, 1)
+    ok = np.asarray(t["converged"], bool) & np.all(np.isfinite(p[:, :6]), axis=1)
+    ok &= chi2r <= max_chi2r
+    starts = np.asarray(era_starts, float)
+    era = np.array([era_index(starts, m) for m in np.asarray(t["mjd_mid_utc"], float)])
+    chan = np.asarray(t["channel"]).astype(str)
+    order = np.asarray(t["order"], int)
+    res, keys = {}, {k: [] for k in ("era", "channel", "order", "n_blocks")}
+    cols = {k: [] for k in ("s0_kms", "g", "q", "h3", "h3g", "h4")}
+    for key in sorted({(int(e), str(c), int(o)) for e, c, o in zip(era, chan, order, strict=True)}):
+        sel = ok & (era == key[0]) & (chan == key[1]) & (order == key[2])
+        if not np.any(sel):
+            continue
+        row = np.median(p[sel, :6], axis=0)
+        n = int(sel.sum())
+        res[key] = (row, n)
+        for k, v in zip(keys, (*key, n), strict=True):
+            keys[k].append(v)
+        for k, v in zip(cols, (row[0] / 1e3, *row[1:]), strict=True):
+            cols[k].append(float(v))
+    np.savez(
+        out_path,
+        era_starts=starts,
+        era=np.array(keys["era"], int),
+        channel=np.array(keys["channel"]),
+        order=np.array(keys["order"], int),
+        n_blocks=np.array(keys["n_blocks"], int),
+        **{k: np.array(v) for k, v in cols.items()},
+    )
+    return res
+
+
 class LsfSigma:
     def __init__(self, path):
         z = np.load(path)

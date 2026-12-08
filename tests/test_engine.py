@@ -693,3 +693,40 @@ def test_separability_warning_names_the_degenerate_star(tmp_path):
     (tmp_path / "progress.log").unlink()
     _check_separability(pc2, tmp_path, [row])
     assert "already fixed from iodine.correction_file" in (tmp_path / "progress.log").read_text()
+
+
+def test_fit_map_calibrates_the_lsf_from_featureless_targets(tmp_path):
+    from specfast.doppler.calib import LsfMap, lsf_map_from_blocks
+
+    cfg, _, _ = _multi_world(tmp_path, n_exp=4, err_scale=0.0)
+    # start from a map 13% too wide; the true widths are 1.5 / 1.6 km/s
+    wrong = tmp_path / "cal" / "lsfmap_wrong.npz"
+    z = dict(np.load(tmp_path / "cal" / "lsfmap.npz"))
+    z["s0_kms"] = np.array([1.7, 1.8])
+    np.savez(wrong, **z)
+    cfg["calibrations"] = dict(cfg["calibrations"], lsf_map=str(wrong))
+    cfg["model"] = dict(
+        cfg["model"],
+        lsf=dict(model="gauss_hermite", illumination="none", fit_map=True),
+        iodine=dict(learned_correction=False),
+    )
+    cfg["solver"] = dict(cfg["solver"], sweeps=2)
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    s0 = np.asarray(t["lsf_params"], float)[:, 0]
+    flat = np.asarray(t["target"]) == "B"
+    for ch, truth, start in (("A", 1500.0, 1700.0), ("B", 1600.0, 1800.0)):
+        c = np.asarray(t["channel"]) == ch
+        # featureless blocks: fitted to the truth; stellar blocks: held
+        # (not recorded)
+        assert np.all(np.abs(s0[flat & c] / truth - 1) < 0.02), s0[flat & c]
+        assert np.all(np.isnan(s0[~flat & c]))
+        assert start > truth
+    res = lsf_map_from_blocks(out / "blocks.fits", tmp_path / "lsfmap_fit.npz")
+    m = LsfMap(tmp_path / "lsfmap_fit.npz")
+    assert m.get(60000.0, "A", 0)[0] == pytest.approx(1500.0, rel=0.02)
+    assert m.get(60000.0, "B", 0)[0] == pytest.approx(1600.0, rel=0.02)
+    assert all(n > 0 for _, n in res.values())
+    # the featureless target has no template: no separability rows
+    sep = Table.read(out / "separability.tsv", format="ascii.tab")
+    assert "B" not in set(np.asarray(sep["star"]).astype(str))

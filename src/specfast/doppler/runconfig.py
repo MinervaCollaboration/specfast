@@ -226,6 +226,14 @@ class LsfModel:
     #: point-samples at pixel centres: remove the pixel-box variance.
     point_sampled_calibration: bool = False
     nsigma: float = 6.0
+    #: Fit the LSF per block of the featureless (``flat``) targets, e.g.
+    #: B-star iodine frames run alongside a star (the run needs one target
+    #: with velocities): the static map row (``gauss_hermite``: s0, g, q, h3,
+    #: h3g, h4) or the width (``gaussian``) joins the block's free
+    #: parameters, and ``blocks.fits`` records it (``lsf_params``, NaN where held);
+    #: :func:`specfast.doppler.calib.lsf_map_from_blocks` turns a run into a
+    #: ``calibrations.lsf_map``.
+    fit_map: bool = False
 
 
 @dataclass(frozen=True)
