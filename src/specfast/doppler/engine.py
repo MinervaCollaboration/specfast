@@ -310,6 +310,14 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             exptime = float(header_value(h, hk.exptime or ("EXPTIME",), 0.0))
         except (TypeError, ValueError):
             exptime = 0.0
+        mid = 0.5 * exptime
+        if hk.midpoint_offset_s:
+            try:
+                m = float(header_value(h, hk.midpoint_offset_s))
+                if 0.0 <= m <= max(exptime, 0.0):
+                    mid = m
+            except (TypeError, ValueError):
+                pass
         am = []
         for t in range(1, 5):
             try:
@@ -328,7 +336,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 date=date,
                 mjd_start=float(t0.mjd),
                 exptime=exptime,
-                mjd_mid=float(t0.mjd) + 0.5 * exptime / 86400.0,
+                mjd_mid=float(t0.mjd) + mid / 86400.0,
                 airmass=tuple(am),
                 target=ti,
             )

@@ -233,6 +233,9 @@ class HeaderKeywords:
     date_obs: tuple[str, ...] = ()
     #: Exposure time [s].
     exptime: tuple[str, ...] = ()
+    #: Time of the exposure's (flux-weighted) midpoint after shutter open
+    #: [s], e.g. from an exposure meter; empty or missing: exptime / 2.
+    midpoint_offset_s: tuple[str, ...] = ()
     gas_cell_state: tuple[str, ...] = ()
     #: Value of ``gas_cell_state`` meaning "cell in the beam" (case-insensitive).
     gas_cell_in_value: str | None = None
