@@ -6848,8 +6848,8 @@ rms here is not comparable with the scored excesses):
   raw stage. Usable; its model needs the companion's orbit, and the
   published MINERVA orbit becomes a validation target.
 - **HD 219834:** a binary, as the old entry guessed, but not unusable. A
-  single orbit with semi-amplitude about 600 m/s takes the rms from 283
-  to about 50 m/s. The 2.1-year span does not fix the period (periodogram
+  single sinusoid with semi-amplitude about 600 m/s takes the rms from
+  283 to 57 m/s. The 2.1-year span does not fix the period (periodogram
   peaks near 250 and 720 d). Usable only with a fitted orbit; precision
   well below the quiet stars.
 - **HD 97601:** stays unexplained. No trend or periodic term helps
