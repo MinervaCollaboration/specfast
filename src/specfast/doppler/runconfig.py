@@ -219,6 +219,14 @@ class LsfModel:
     illumination_trend: bool = False
     #: Linear dependence of every illumination coefficient along the order.
     illumination_along_order: bool = False
+    #: Polynomial degree of that dependence (2 adds ``u**2``: a change
+    #: concentrated at the order ends).
+    illumination_along_degree: int = 1
+    #: ``hermite``: the illumination change keeps the line centroid (odd
+    #: terms change the shape only; a centroid shift is left to the
+    #: velocity and wavelength terms). The odd Hermite terms otherwise move
+    #: the centroid (h3 = 0.02 shifts it by ~1.7% of the width).
+    illumination_centroid_free: bool = False
     #: Centres and width [static sigma] of the ``gaussians`` illumination.
     gauss_offsets: tuple[float, ...] = (-2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5)
     gauss_width: float = 0.5
@@ -246,6 +254,13 @@ class LsfModel:
     #: Indices of illumination coefficients held at ``illumination_init``
     #: (not fitted), e.g. to test whether a term carries signal or noise.
     illumination_hold: tuple[int, ...] = ()
+    #: Indices of illumination coefficients that may differ between orders:
+    #: each (exposure, channel, order) gets an offset from the exposure's
+    #: kernel, under a normal prior with a learned per-order mean (zero mean
+    #: over the orders) and a learned width per coefficient (empty: off).
+    illumination_per_order: tuple[int, ...] = ()
+    #: Initial width of the per-order offsets.
+    tau_order_init: float = 0.02
     #: The calibration (map or sigma table) was measured with a model that
     #: point-samples at pixel centres: remove the pixel-box variance.
     point_sampled_calibration: bool = False

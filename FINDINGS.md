@@ -6897,3 +6897,40 @@ observed template. rms / robust sigma in m/s.
 - **Order 12 (5890-5990 A)** is the worst order (31-46 m/s): the Na D
   segment sits ~1 km/s off; mask the D cores. Order ends show static
   segment-velocity trends of tens to hundreds of m/s.
+
+## 2026-12-09 HIRES tau Ceti, round 3: where the asymmetry coupling lives (branch hires)
+
+Same 30 frames and template as round 2 (best: 5.0 m/s rms, 4.0 robust).
+
+- **Per-order illumination offsets** (`illumination_per_order`, offsets
+  from the exposure kernel under a learned per-order mean and width):
+  5.2 / 4.1, chi2 -1.2%. The order-to-order variation within a frame is
+  small (0.003-0.008 against 0.02-0.05 frame to frame), only partly
+  smooth across orders (a quadratic in order explains 26-60%). The
+  illumination change is nearly common to all orders.
+- **Along the order it is not:** regressing per-segment velocities on
+  the frame's odd terms puts the coupling in the first quarter of every
+  order (the blue end: +15-44 m/s per sigma, 13 of 14 orders), where the
+  static LSF is ~1.8x wider than mid-order and the dispersion ~9%
+  coarser. Quadratic along-order coefficients
+  (`illumination_along_degree: 2`) remove that coupling and cut chi2 by
+  9% (the largest gain since the multi-epoch template), but the frame
+  velocities get worse (5.6 / 5.7).
+- **Flats show no vignetting there:** quartz flats at three echelle
+  settings show no throughput loss at the order starts relative to a
+  sinc^2 blaze (+4-9% excess in two settings, ~0 in the third); the
+  +-3% residual structure follows the blaze, not the detector. The blue
+  end is aberrated (broad LSF), not vignetted, as far as a lamp-filled
+  pupil can tell.
+- **The odd Hermite terms move the centroid** (h3 = 0.02: ~70 m/s for a
+  2 km/s sigma; h5, h7 similar). `illumination_centroid_free` removes
+  the first moment of the perturbation: 4.8 / 4.1 (from 5.0 / 4.0; same
+  chi2), with along-order 5.3 / 5.0. The correlation of v with the odd
+  terms stays (r ~0.5, not via BERV); decorrelating it out of sample
+  (leave-one-out) gives 4.4-4.6 m/s. The asymmetry coupling is ~2 m/s
+  in quadrature; the rest of the ~4.5 m/s is elsewhere (photon limit
+  ~1 m/s).
+- **Edge trim** (12 A more off each order end): 4.5 / 4.4, r(v, BERV)
+  halves; mixed.
+- Worst segments now: orders 11-13 near Na D (segment scatter 50-190
+  m/s against 20-30 elsewhere).

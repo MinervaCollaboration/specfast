@@ -970,6 +970,8 @@ class OrderWorker:
             hermite_orders=tuple(m.hermite_orders),
             illum_trend=m.illumination_trend,
             illum_along=m.illumination_along_order,
+            illum_along_degree=m.illumination_along_degree,
+            illum_centroid_free=m.illumination_centroid_free,
             gauss_offsets=tuple(m.gauss_offsets),
             gauss_width=m.gauss_width,
             slit_fraction=m.slit_fraction,
@@ -1080,6 +1082,8 @@ class OrderWorker:
     def fit(self, shared, cold=False, want_schur=True):
         water = shared.get("water", {})
         illum = shared.get("illum", {})
+        illum_o = shared.get("illum_order", {})
+        per_order = bool(self.cfg.model.lsf.illumination_per_order)
         rows, schur = [], {}
         for o in self.orders:
             for i, (b, p) in enumerate(zip(self.blocks[o], self.params[o], strict=True)):
@@ -1087,7 +1091,9 @@ class OrderWorker:
                 if "telluric" in p and fname in water:
                     p["telluric"]["water"] = np.array([water[fname]])
                 if "illum" in p.get("lsf", {}) and b.key in illum:
-                    p["lsf"]["illum"] = np.array(illum[b.key], float)
+                    il = np.array(illum[b.key], float)
+                    dl = illum_o.get((fname, ch, o))
+                    p["lsf"]["illum"] = il if dl is None else il + dl
                 flat = self.meta[o][i].get("flat", False)
                 free = self._local_free(p, flat)
                 if flat:
@@ -1140,6 +1146,12 @@ class OrderWorker:
                         acc = schur.setdefault(name, {}).setdefault(gk, [0.0, 0.0])
                         acc[0] = acc[0] + H
                         acc[1] = acc[1] + g
+                        if name == "illum" and per_order:
+                            acc = schur.setdefault("illum_o", {}).setdefault(
+                                (fname, ch, o), [0.0, 0.0]
+                            )
+                            acc[0] = acc[0] + H
+                            acc[1] = acc[1] + g
         for sol in self.solvers.values():
             sol._sync()
         self.cold = set()
@@ -1709,6 +1721,10 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
     if "illum" in schur:
         lsf = cfg.model.lsf
         steps = []
+        by_frame: dict = {}
+        for k in schur.get("illum_o", {}) if lsf.illumination_per_order else ():
+            by_frame.setdefault(k[:2], []).append(k)
+        order_hyper = hyper.setdefault("_order", {})
         for key, (H, g) in schur["illum"].items():
             H = np.atleast_2d(H)
             n = H.shape[0]
@@ -1724,21 +1740,48 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
             )
             free = np.ones(n, bool)
             free[[i for i in lsf.illumination_hold if i < n]] = False
-            d = np.zeros(n)
-            try:
-                A = (H + P)[np.ix_(free, free)]
-                d[free] = np.linalg.solve(A, (np.atleast_1d(g) - P @ (phi - mu))[free])
-            except np.linalg.LinAlgError:
-                continue
             lim = lsf.illumination_max_step
             if lim is None:
                 lim = 3.0 if lsf.illumination == "basis" else 0.05
-            d = np.clip(d, -lim, lim)
+            okeys = [
+                k
+                for k in by_frame.get(key, [])
+                if np.atleast_2d(schur["illum_o"][k][0]).shape[0] == n
+            ]
+            if okeys:
+                d, var = _illum_joint_step(
+                    shared,
+                    schur["illum_o"],
+                    key,
+                    okeys,
+                    H,
+                    g,
+                    phi,
+                    mu,
+                    P,
+                    free,
+                    n,
+                    lsf,
+                    order_hyper,
+                    lim,
+                )
+                if d is None:
+                    continue
+            else:
+                d = np.zeros(n)
+                try:
+                    A = (H + P)[np.ix_(free, free)]
+                    d[free] = np.linalg.solve(A, (np.atleast_1d(g) - P @ (phi - mu))[free])
+                except np.linalg.LinAlgError:
+                    continue
+                d = np.clip(d, -lim, lim)
+                try:
+                    var = np.diag(np.linalg.inv(H + P))
+                except np.linalg.LinAlgError:
+                    var = None
             shared["illum"][key] = phi + d
-            try:
-                shared.setdefault("illum_var", {})[key] = np.diag(np.linalg.inv(H + P))
-            except np.linalg.LinAlgError:
-                pass
+            if var is not None:
+                shared.setdefault("illum_var", {})[key] = var
             steps.append(np.max(np.abs(d)))
         out["illum_max_step"] = float(max(steps)) if steps else 0.0
         if not lsf.exposure_common:
@@ -1751,6 +1794,8 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
                 for k in keys:
                     shared["illum"][k] = shared["illum"][k] - m
         if lsf.hierarchical:
+            if by_frame:
+                out["illum_order_hyper"] = _illum_order_em(shared, order_hyper, lsf)
             groups = {}
             for key, phi in shared["illum"].items():
                 grp = (key[1], frames_era.get(key[0], 0))
@@ -1769,8 +1814,82 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
             out["illum_hyper"] = {
                 f"{g[0]}/era{g[1]}": [np.round(h[0], 4).tolist(), np.round(h[1], 4).tolist()]
                 for g, h in hyper.items()
+                if g != "_order"
             }
     return out
+
+
+def _illum_joint_step(shared, schur_o, key, okeys, H, g, phi, mu, P, free, n, lsf, oh, lim):
+    """Joint Gauss-Newton step of an exposure's illumination kernel and its
+    per-order offsets (``lsf.illumination_per_order``). The offset of order
+    o has the prior N(nu_o, tau_o^2) (``oh``: learned per-order means and
+    per-coefficient widths). Returns (step of the kernel, its marginal
+    variance); the offsets are updated in ``shared["illum_order"]``."""
+    S = np.array(sorted(i for i in lsf.illumination_per_order if i < n and free[i]), int)
+    fi = np.flatnonzero(free)
+    nf, m, no = fi.size, S.size, len(okeys)
+    store = shared.setdefault("illum_order", {})
+    tau = np.resize(np.asarray(oh.get("tau", [lsf.tau_order_init]), float), n)
+    Q = np.diag(1.0 / np.maximum(tau[S], lsf.tau_floor) ** 2)
+    N = nf + m * no
+    A = np.zeros((N, N))
+    b = np.zeros(N)
+    A[:nf, :nf] = (H + P)[np.ix_(fi, fi)]
+    b[:nf] = (np.atleast_1d(g) - P @ (phi - mu))[fi]
+    for j, k in enumerate(okeys):
+        Ho, go = np.atleast_2d(schur_o[k][0]), np.atleast_1d(schur_o[k][1])
+        sl = slice(nf + j * m, nf + (j + 1) * m)
+        dl = store.get(k, np.zeros(n))
+        nu = oh.get("nu", {}).get(k[1:], np.zeros(n))
+        A[:nf, sl] = Ho[np.ix_(fi, S)]
+        A[sl, :nf] = Ho[np.ix_(S, fi)]
+        A[sl, sl] = Ho[np.ix_(S, S)] + Q
+        b[sl] = go[S] - Q @ (dl[S] - nu[S])
+    try:
+        x = np.linalg.solve(A, b)
+        Ainv_diag = np.diag(np.linalg.inv(A))
+    except np.linalg.LinAlgError:
+        return None, None
+    x = np.clip(x, -lim, lim)
+    d = np.zeros(n)
+    d[fi] = x[:nf]
+    var = np.zeros(n)
+    var[fi] = Ainv_diag[:nf]
+    ovar = shared.setdefault("illum_order_var", {})
+    for j, k in enumerate(okeys):
+        sl = slice(nf + j * m, nf + (j + 1) * m)
+        dl = np.array(store.get(k, np.zeros(n)), float)
+        dl[S] += x[sl]
+        store[k] = dl
+        v = np.zeros(n)
+        v[S] = Ainv_diag[sl]
+        ovar[k] = v
+    return d, var
+
+
+def _illum_order_em(shared, oh, lsf):
+    """EM update of the per-order offset prior: per (channel, order) mean
+    over the exposures (centred over the orders of each channel) and one
+    width per coefficient over all offsets."""
+    store = shared.get("illum_order", {})
+    if len(store) < 3:
+        return None
+    var = shared.get("illum_order_var", {})
+    by_co: dict = {}
+    for k in store:
+        by_co.setdefault(k[1:], []).append(k)
+    nu = {co: np.mean([store[k] for k in ks], axis=0) for co, ks in by_co.items()}
+    by_ch: dict = {}
+    for co in nu:
+        by_ch.setdefault(co[0], []).append(co)
+    for cos in by_ch.values():
+        c = np.mean([nu[co] for co in cos], axis=0)
+        for co in cos:
+            nu[co] = nu[co] - c
+    r2 = [(store[k] - nu[k[1:]]) ** 2 + var.get(k, np.zeros_like(store[k])) for k in store]
+    tau = np.sqrt(np.maximum(np.mean(r2, axis=0), lsf.tau_floor**2))
+    oh["nu"], oh["tau"] = nu, tau
+    return np.round(tau, 4).tolist()
 
 
 def _legendre(x, deg):
@@ -2474,6 +2593,9 @@ def _write_outputs(
             correction_group=str(bl["cgroup"][j]),
         )
         il = shared["illum"].get((fname, ch))
+        dl = shared.get("illum_order", {}).get((fname, ch, o))
+        if il is not None and dl is not None:
+            il = np.asarray(il, float) + dl
         r["illum"] = np.asarray(il if il is not None else [], float)
         for name, c in corrs.items():
             r[f"corr_{name}"] = c.get(fname, chans.index(ch))
