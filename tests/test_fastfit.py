@@ -17,7 +17,7 @@ from specfast.doppler.grid import gh_kernel, kernel_sigma_mps
 from specfast.doppler.library import GaussHermiteLSF, OpticsWavelength, SerialCTI
 
 
-def _rich_model(cti=False, illumination="gh", sampling="average", trend=False):
+def _rich_model(cti=False, illumination="gh", sampling="average", trend=False, along=False):
     """The synth scene with the optics wavelength, a GH LSF varying along the
     order with an illumination kernel, a telluric component and optional CTI."""
     sc = make_scene(seed=3)
@@ -53,8 +53,10 @@ def _rich_model(cti=False, illumination="gh", sampling="average", trend=False):
         illumination=illumination,
         basis=basis,
         basis_step_mps=250.0 if basis is not None else None,
-        hermite_orders=(2, 6),
+        hermite_orders=(3, 6) if illumination == "slit" else (2, 6),
         illum_trend=trend,
+        illum_along=along,
+        gauss_offsets=(-1.5, -0.5, 0.5, 1.5),
         x_lambda=0.4,
     )
     model = ForwardModel(
@@ -127,6 +129,63 @@ def test_illumination_trend_applies_linear_wavelength_dependence():
     assert np.allclose(kt, kf)
 
 
+def test_gaussians_perturbation_keeps_flux_and_centroid():
+    grid = make_scene(seed=3).model.grid
+    lsf = GaussHermiteLSF.for_grid(
+        grid, 2000.0, pixel_lo=0.0, pixel_hi=1.0, nnode=1, illumination="gaussians"
+    )
+    assert lsf.n_illum == 11
+    m = np.array([1500.0, 0, 0, 0, 0, 0])
+    k0 = lsf.kernels({"map": m, "illum": np.zeros(11)}, grid)[0]
+    a = np.zeros(11)
+    a[8] = 0.3  # move 30% of the flux to +1.5 sigma: a red shoulder
+    k = lsf.kernels({"map": m, "illum": a}, grid)[0]
+    u = np.arange(-lsf.half_width, lsf.half_width + 1)
+    assert abs(np.sum(u * k)) < 1e-9 and abs(np.sum(u * k0)) < 1e-9
+    assert np.sum(u**3 * k) > 0
+    assert k.sum() == pytest.approx(1.0)
+
+
+def test_illumination_along_order_varies_between_nodes():
+    grid = make_scene(seed=3).model.grid
+    kw = dict(pixel_lo=0.0, pixel_hi=1.0, nnode=3, illumination="hermite", hermite_orders=(2, 3))
+    la = GaussHermiteLSF.for_grid(grid, 2000.0, illum_along=True, **kw)
+    lf = GaussHermiteLSF.for_grid(grid, 2000.0, **kw)
+    assert la.n_illum == 4
+    m = np.array([1500.0, 0, 0, 0, 0, 0])
+    ka = la.kernels({"map": m, "illum": np.array([0.02, 0.01, 0.04, -0.02])}, grid)
+    # nodes u = -1/2, 0, +1/2: coefficients c + c_u u
+    for k, u in zip(ka, (-0.5, 0.0, 0.5), strict=True):
+        c = np.array([0.02 + 0.04 * u, 0.01 - 0.02 * u])
+        kf = lf.kernels({"map": m, "illum": c}, grid)[1]
+        assert np.allclose(k, kf)
+
+
+def test_slit_illumination_is_static_at_zero_and_convolves():
+    grid = make_scene(seed=3).model.grid
+    lsf = GaussHermiteLSF.for_grid(
+        grid,
+        2000.0,
+        pixel_lo=0.0,
+        pixel_hi=1.0,
+        nnode=1,
+        illumination="slit",
+        hermite_orders=(3, 6),
+    )
+    assert lsf.n_illum == 5
+    m = np.array([1500.0, 0, 0, 0, 0, 0])
+    k0 = lsf.kernels({"map": m, "illum": np.zeros(5)}, grid)[0]
+    ks = gh_kernel(1500.0, 0, 0, grid.step_mps, lsf.half_width)
+    assert np.allclose(k0, ks, atol=1e-6)
+    # a wider slit image widens the kernel; a skewed one gives a red tail
+    kw = lsf.kernels({"map": m, "illum": np.array([0.2, 0, 0, 0, 0])}, grid)[0]
+    assert kernel_sigma_mps(kw, grid.step_mps) > kernel_sigma_mps(k0, grid.step_mps)
+    kr = lsf.kernels({"map": m, "illum": np.array([0, 0.1, 0, 0, 0])}, grid)[0]
+    u = np.arange(-lsf.half_width, lsf.half_width + 1)
+    mu = np.sum(u * kr)
+    assert np.sum((u - mu) ** 3 * kr) > 0
+
+
 def test_hermite_orders_validated():
     grid = make_scene(seed=3).model.grid
     with pytest.raises(ValueError, match="hermite_orders"):
@@ -161,12 +220,23 @@ def test_node_lsf_constant_map_matches_single_kernel():
 
 @pytest.mark.parametrize("cti", [False, True])
 @pytest.mark.parametrize(
-    "illumination,trend", [("gh", False), ("basis", False), ("hermite", False), ("hermite", True)]
+    "illumination,trend,along",
+    [
+        ("gh", False, False),
+        ("gh", False, True),
+        ("basis", False, False),
+        ("hermite", False, False),
+        ("hermite", True, True),
+        ("gaussians", False, True),
+        ("slit", True, False),
+    ],
 )
 @pytest.mark.parametrize("sampling", ["average", "point"])
-def test_jacobian_matches_finite_differences(cti, illumination, trend, sampling):
-    model, p = _rich_model(cti=cti, illumination=illumination, sampling=sampling, trend=trend)
-    if illumination == "hermite":
+def test_jacobian_matches_finite_differences(cti, illumination, trend, along, sampling):
+    model, p = _rich_model(
+        cti=cti, illumination=illumination, sampling=sampling, trend=trend, along=along
+    )
+    if illumination in ("hermite", "gaussians", "slit"):
         p["lsf"]["illum"] = 0.02 * np.arange(1, model.lsf.n_illum + 1) / model.lsf.n_illum
     ctx = ExposureContext(z_bary=1e-5, airmass=1.2)
     free = [

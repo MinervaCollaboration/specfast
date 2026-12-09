@@ -969,6 +969,10 @@ class OrderWorker:
             basis_step_mps=bstep,
             hermite_orders=tuple(m.hermite_orders),
             illum_trend=m.illumination_trend,
+            illum_along=m.illumination_along_order,
+            gauss_offsets=tuple(m.gauss_offsets),
+            gauss_width=m.gauss_width,
+            slit_fraction=m.slit_fraction,
             x_lambda=float(
                 (0.5 * (grid.lnlam[0] + grid.lnlam[-1]) - np.log(m.illumination_ref_angstrom)) / 0.1
             ),
@@ -978,7 +982,7 @@ class OrderWorker:
         row[0] = float(np.sqrt(max(row[0] ** 2 - box, (0.5 * row[0]) ** 2)))
         p = {"map": row}
         if lsf.n_illum:
-            p["illum"] = np.zeros(lsf.n_illum)
+            p["illum"] = _illum_init(m, lsf.n_illum)
         return lsf, p
 
     # --------------------------------------------------------------- search
@@ -1673,6 +1677,13 @@ class _Pool:
 
 
 # ---------------------------------------------------------- shared steps
+def _illum_init(lsf_cfg, n: int) -> np.ndarray:
+    """Starting illumination coefficients (``illumination_init``, else zero)."""
+    if lsf_cfg.illumination_init is None:
+        return np.zeros(n)
+    return np.resize(np.array(lsf_cfg.illumination_init, float), n)
+
+
 def _shared_update(cfg, shared, schur, frames_era, hyper):
     """One Gauss-Newton step of each shared parameter group with its prior;
     updates the hierarchical illumination prior. Returns change summary."""
@@ -1701,16 +1712,22 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
         for key, (H, g) in schur["illum"].items():
             H = np.atleast_2d(H)
             n = H.shape[0]
-            phi = np.asarray(shared["illum"].get(key, np.zeros(n)), float)
+            phi = np.asarray(shared["illum"].get(key, _illum_init(lsf, n)), float)
             grp = (key[1], frames_era.get(key[0], 0))
-            mu, tau = hyper.get(grp, (np.zeros(n), np.resize(np.array(lsf.tau_init, float), n)))
+            mu, tau = hyper.get(
+                grp, (_illum_init(lsf, n), np.resize(np.array(lsf.tau_init, float), n))
+            )
             P = (
                 np.diag(1.0 / np.maximum(tau, lsf.tau_floor) ** 2)
                 if lsf.hierarchical
                 else np.zeros((n, n))
             )
+            free = np.ones(n, bool)
+            free[[i for i in lsf.illumination_hold if i < n]] = False
+            d = np.zeros(n)
             try:
-                d = np.linalg.solve(H + P, np.atleast_1d(g) - P @ (phi - mu))
+                A = (H + P)[np.ix_(free, free)]
+                d[free] = np.linalg.solve(A, (np.atleast_1d(g) - P @ (phi - mu))[free])
             except np.linalg.LinAlgError:
                 continue
             lim = lsf.illumination_max_step

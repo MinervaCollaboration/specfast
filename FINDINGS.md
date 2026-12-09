@@ -6853,3 +6853,47 @@ Gauss-Hermite map from the B stars.
   kernel).
 - **Open:** reduced chi2 ~9.4 with the fixed template (6.1 learned);
   per-order offsets rms 36 m/s. A better template should help.
+
+## 2026-12-09: HIRES tau Ceti round 2: what limits the slit-fed LSF model at ~5 m/s (PR #35; branch hires)
+
+Same 30 B5 iodine frames as above (photon limit 0.9 m/s per frame,
+median; 0.7-1.5). Baseline: `hermite` h2-h8 per exposure, fixed
+observed template. rms / robust sigma in m/s.
+- **Template:** an 18-frame, four-night template (S/N ~800-930 per
+  order) gives 5.3 / 4.5 (2022-only template: 6.0 / 6.7). Deconvolving
+  it with the engine's own LSF (static map along the order + the fitted
+  era-mean Hermite terms + pixel) instead of a single mid-order Gaussian:
+  **5.0 / 4.0**, chi2 -2.4%. The template width and the LSF width trade
+  against each other (the era-mean h2 moves from -0.069 to -0.087), so
+  the instrument width must come from the B-star map.
+- **The per-exposure asymmetry is large and real:** holding h3, h5, h7 at
+  their era means (`illumination_hold`) gives 58 / 28 and a worse fit.
+  A residual coupling remains in every model: v changes by ~3 m/s per
+  1-sigma of h3, h5, h7 (alternating sign, one asymmetric mode), about
+  5% of the frozen-asymmetry error.
+- **No gain:** h2-h12 (h9-h12 come out at zero); a linear wavelength
+  trend of the coefficients; `gaussians` (11 displaced Gaussians:
+  diverged, the set is nearly degenerate); learning the template
+  (`modify`: does not converge with 30 frames, a few frames 20-33 m/s
+  off); a stricter telluric mask (0.998: 8% of pixels instead of 3%;
+  same chi2 per pixel).
+- **Along-order dependence of the coefficients** (`illumination_along_order`):
+  chi2 -4.5% but the same rms; worth keeping in mind for the residual.
+- **`slit` (optics (x) slit image):** 7.0 with slit_fraction 0.7, 5.8 /
+  4.6 with the measured 0.82, chi2 +3% against the additive form. The
+  slit image width measured from ThAr through two deckers (B1, B5): 6.15
+  km/s full width mid-order for B5, falling ~3% blue to red along each
+  order (anamorphic); the optical sigma 1.0-1.3 km/s mid-order, 1.6-2.1
+  at the blue ends; f ~0.8-0.88 mid-order, 0.6-0.77 at the ends.
+- **Rotator:** all frames in vertical-angle mode (slit along the
+  parallactic angle): r(v, airmass) = 0.03 over airmass 1.2-2.9.
+- **Detector stitching:** the green CCD's flats show a fixed row pair
+  (-1%, +2.5% response) every 1024 rows (654, 1678, 2702, 3726) and at
+  2156, in 2010 and 2022. A flat-derived position correction
+  (`wavelength.distortion`) changes nothing (5.3 / 4.7, same chi2), and
+  the BERV dependence of the segment-velocity jump across each boundary
+  is consistent with zero (|slope| <= 0.7 +- 0.45 m/s per km/s). Not a
+  limit at 5 m/s.
+- **Order 12 (5890-5990 A)** is the worst order (31-46 m/s): the Na D
+  segment sits ~1 km/s off; mask the D cores. Order ends show static
+  segment-velocity trends of tens to hundreds of m/s.

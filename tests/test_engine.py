@@ -730,3 +730,36 @@ def test_fit_map_calibrates_the_lsf_from_featureless_targets(tmp_path):
     # the featureless target has no template: no separability rows
     sep = Table.read(out / "separability.tsv", format="ascii.tab")
     assert "B" not in set(np.asarray(sep["star"]).astype(str))
+
+
+def test_illumination_init_sets_start_and_cycles():
+    from specfast.doppler.engine import _illum_init
+    from specfast.doppler.runconfig import LsfModel
+
+    assert np.array_equal(_illum_init(LsfModel(), 3), np.zeros(3))
+    m = LsfModel(illumination="hermite", illumination_init=(0.1, -0.2))
+    assert np.allclose(_illum_init(m, 5), [0.1, -0.2, 0.1, -0.2, 0.1])
+
+
+def test_illumination_hold_keeps_held_coefficients_at_init():
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _shared_update
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_init=(0.0, 0.02, 0.0),
+        illumination_hold=(1,),
+        illumination_max_step=1.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    shared = {"illum": {}}
+    H = np.diag([4.0, 4.0, 4.0]) + 0.5
+    schur = {"illum": {("f1", 0): (H, np.array([1.0, 1.0, 1.0]))}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    assert phi[1] == 0.02
+    A = H[np.ix_([0, 2], [0, 2])]
+    assert np.allclose(phi[[0, 2]], np.linalg.solve(A, [1.0, 1.0]))

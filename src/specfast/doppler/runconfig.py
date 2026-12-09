@@ -212,11 +212,18 @@ class WavelengthModel:
 class LsfModel:
     model: Literal["gaussian", "gauss_hermite"] = "gauss_hermite"
     nnode: int = 5
-    illumination: Literal["none", "gh", "hermite", "basis"] = "none"
+    illumination: Literal["none", "gh", "hermite", "gaussians", "slit", "basis"] = "none"
     #: Gauss-Hermite orders (first, last) of the ``hermite`` illumination.
     hermite_orders: tuple[int, int] = (2, 8)
     #: Linear wavelength trend of every illumination coefficient (doubles them).
     illumination_trend: bool = False
+    #: Linear dependence of every illumination coefficient along the order.
+    illumination_along_order: bool = False
+    #: Centres and width [static sigma] of the ``gaussians`` illumination.
+    gauss_offsets: tuple[float, ...] = (-2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5)
+    gauss_width: float = 0.5
+    #: Fraction of the static width that is the slit image (``slit``).
+    slit_fraction: float = 0.7
     #: Reference wavelength of the trend [A] (x = ln(lambda/ref) / 0.1).
     illumination_ref_angstrom: float = 5500.0
     #: Largest change of an illumination coefficient per sweep (None: 3 for
@@ -232,6 +239,13 @@ class LsfModel:
     #: repeated cyclically to the number of coefficients).
     tau_init: tuple[float, ...] = (2.0, 2.0, 2.0)
     tau_floor: float = 1e-3
+    #: Starting value of every illumination coefficient and of its
+    #: hierarchical mean (None: zero), repeated cyclically like
+    #: ``tau_init``. With a tiny ``tau_init`` a coefficient is held near it.
+    illumination_init: tuple[float, ...] | None = None
+    #: Indices of illumination coefficients held at ``illumination_init``
+    #: (not fitted), e.g. to test whether a term carries signal or noise.
+    illumination_hold: tuple[int, ...] = ()
     #: The calibration (map or sigma table) was measured with a model that
     #: point-samples at pixel centres: remove the pixel-box variance.
     point_sampled_calibration: bool = False
