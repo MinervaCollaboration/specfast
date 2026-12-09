@@ -6823,3 +6823,47 @@ implementation is in `studies/chromatic2/`.
     adding more noise than it takes out.
   - neidsun C2's post hoc gain does not transfer to a held-out star.
 - Engine: 2 workers, run beside another 4-worker job; peak RSS 9.8 GB.
+
+## 2026-12-09: Correction to the 2026-11-27 all-stars entry: HD 16160 (GJ 105) is usable; its excess is a long-period companion
+
+The 2026-11-27 entry listed HD 16160 (GJ 105) as unusable, "80-110 m/s,
+cause unknown". That is wrong. GJ 105 has a published MINERVA RV result,
+and the excess is the star's long-period orbital motion, which the
+all-stars scoring did not model (it fitted long periods only for known
+planets).
+
+Check (testbed branch allstars, form B on x2-0.4, per-frame median over
+orders and telescopes, no telescope offsets or chain corrections, so the
+rms here is not comparable with the scored excesses):
+
+| star | N (nights) | rms about constant | quadratic | cubic | single sinusoid |
+|---|---|---|---|---|---|
+| HD 16160 | 329 (193) | 80.2 | 40.6 | **14.8** (nightly 16.4) | - |
+| HD 219834 | 88 (74) | 282.8 | 240.3 | 92.8 | **56.5** |
+| HD 97601 | 220 (53) | 90.3 | 74.8 | 74.2 | 74.2 |
+
+- **HD 16160:** yearly medians +440 (2017), +211, +138, +154 (2020),
+  +229 (2021), +564 m/s (2025): a smooth curve, minimum near 2019-20.
+  After a cubic in time the scatter is in line with other stars at this
+  raw stage. Usable; its model needs the companion's orbit, and the
+  published MINERVA orbit becomes a validation target.
+- **HD 219834:** a binary, as the old entry guessed, but not unusable. A
+  single sinusoid with semi-amplitude about 600 m/s takes the rms from
+  283 to 57 m/s. The 2.1-year span does not fix the period (periodogram
+  peaks near 250 and 720 d). Usable only with a fitted orbit; precision
+  well below the quiet stars.
+- **HD 97601:** stays unexplained. No trend or periodic term helps
+  (best 90 -> 74 m/s); the scatter is within each season. Keeps its flag,
+  cause unknown.
+
+What changes: the all-stars excesses for these stars were never usable
+as noise numbers, and no other result in that entry depended on them
+(they were excluded from the shared-term model). Future multi-star runs
+fit a long-period term per star before any exclusion.
+
+Astrometry note: the engine's barycentric correction takes coordinates
+and proper motion from the run's target configuration, not the frame
+headers. A target block without proper motion defaults to zero; for a
+star moving about 2 arcsec/yr that is an annual error of a few m/s
+within a decade of the catalogue epoch. Full-sample target configs must
+carry Gaia astrometry.
