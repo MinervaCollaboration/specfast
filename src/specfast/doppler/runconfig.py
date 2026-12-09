@@ -56,6 +56,16 @@ class InputsConfig:
     diag_suffix: str | None = None
     #: Keep frames whose name contains this string (e.g. the target name).
     name_contains: str | None = None
+    #: How frames are assigned to targets. ``coordinates``: by the pointing in
+    #: the frame header (the instrument's ``header.target_ra`` /
+    #: ``target_dec``), to the nearest target within ``match_radius_arcsec``
+    #: of its catalogue position (at the catalogue epoch or moved by proper
+    #: motion to the frame date); ``name_contains`` and ``frame_list`` only
+    #: narrow which targets a frame may belong to. A frame without header
+    #: coordinates goes to its one eligible target by name, if it has exactly
+    #: one (logged ``no_coordinates``). ``name``: by ``name_contains`` alone.
+    match: Literal["coordinates", "name"] = "coordinates"
+    match_radius_arcsec: float = 60.0
     #: Process at most this many frames (testing); None = all.
     limit: int | None = None
     #: Only frames whose UTC date is within [first_date, last_date].
@@ -90,8 +100,9 @@ class TargetConfig:
     telluric corrections, per-exposure water) are shared by all targets."""
 
     star: StarConfig
-    #: Frames whose name contains this string belong to the target.
-    name_contains: str
+    #: Only frames whose name contains this string may belong to the target
+    #: (None: any frame; with ``inputs.match: name`` it alone decides).
+    name_contains: str | None = None
     #: Template file (as ``calibrations.template``); None: featureless.
     template: str | None = None
     #: ``modify``/``infer``: template module; ``fixed``: the tabulated
@@ -397,10 +408,14 @@ class BlocksConfig:
     the whole order) and the order's template and zero point; each has a
     fine grid of its own (a slice of the order's grid). Needs
     ``wavelength.fit_perturbation: false``: a perturbation fitted per
-    sub-block would no longer be one wavelength solution per trace."""
+    sub-block would no longer be one wavelength solution per trace, unless
+    ``local_wavelength``: each sub-block then fits its own low-degree
+    perturbation (``wavelength.degree`` <= 2: a local offset and
+    dispersion), as chunk-based iodine codes do."""
 
     split: int = 1
     max_pixels: int | None = None
+    local_wavelength: bool = False
 
 
 @dataclass(frozen=True)
@@ -580,7 +595,13 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         raise ConfigError("model.blocks.max_pixels must be >= 50")
     if b.max_pixels is not None and b.split != 1:
         raise ConfigError("model.blocks: give split or max_pixels, not both")
-    if (b.split > 1 or b.max_pixels is not None) and m.wavelength.fit_perturbation:
+    if b.local_wavelength and m.wavelength.degree > 2:
+        raise ConfigError("model.blocks.local_wavelength needs wavelength.degree <= 2")
+    if (
+        (b.split > 1 or b.max_pixels is not None)
+        and m.wavelength.fit_perturbation
+        and not b.local_wavelength
+    ):
         raise ConfigError(
             "model.blocks: sub-order blocks need wavelength.fit_perturbation: false "
             "(one wavelength solution per trace)"

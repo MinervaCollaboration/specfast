@@ -933,6 +933,9 @@ class TemplateSolver:
         if i in self._ops:
             return self._ops[i]
         b, p = self.blocks[i], self.params[i]
+        e = b.model.ln_edges(p, b.ctx)
+        if not (np.all(np.isfinite(e)) and np.all(np.diff(e) > 0)):
+            raise ValueError(f"block {b.key} (order {b.order}): pixel edges not increasing")
         op = block_pixel_operator(b.model, p, b.ctx, include_cti=False)
         if self.cache_operators:
             self._ops[i] = op
@@ -1075,8 +1078,8 @@ class TemplateSolver:
         N = sp.csr_matrix((ntot, ntot))
         rhs = np.zeros(ntot)
         for i, (b, p) in enumerate(zip(self.blocks, self.params, strict=True)):
-            if b.order != o:
-                continue
+            if b.order != o or id(b) in self.excluded:
+                continue  # excluded blocks have zero weight
             m = b.model
             M = self._pixel_operator(i)
             fine = m.fine_spectrum(p, b.ctx)

@@ -844,3 +844,114 @@ def test_illumination_order_em_centres_means_over_orders():
     assert abs(nu.sum()) < 1e-12
     assert np.allclose(np.diff(nu), 0.1)
     assert tau[0] > 0.1
+
+
+def test_engine_chunks_with_local_wavelength_recover_velocities(tmp_path):
+    """Chunk mode (``blocks.local_wavelength``): sub-blocks each fit their
+    own wavelength offset and dispersion against the gas cell; the
+    exposure velocities stay close to the photon limit."""
+    cfg, v_true, zb = _world(tmp_path)
+    cfg["model"]["blocks"] = dict(split=3, local_wavelength=True)
+    cfg["model"]["wavelength"].update(degree=1, fit_perturbation=True)
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    assert len(t) == 2 * 3 * len(v_true)
+    e = Table.read(out / "exposures.fits")
+    for ch in ("A", "B"):
+        s = e[e["channel"] == ch]
+        s.sort("file")
+        v = np.asarray(s["v"], float)
+        err = np.asarray(s["v_err"], float)
+        resid = v - v_true - np.mean(v - v_true)
+        assert np.std(resid) < 2.5 * np.median(err), (ch, resid, np.median(err))
+
+
+def test_local_wavelength_needs_a_low_degree(tmp_path):
+    from specfast.config import ConfigError
+
+    cfg, _, _ = _world(tmp_path)
+    cfg["model"]["blocks"] = dict(split=3, local_wavelength=True)
+    cfg["model"]["wavelength"].update(degree=4, fit_perturbation=True)
+    with pytest.raises(ConfigError, match="degree <= 2"):
+        parse_run_config(cfg)
+
+
+def test_name_filter_warns_on_near_misses(tmp_path):
+    """A name filter that misses differently punctuated names of the same
+    target (e.g. "HD_217014" for "HD217014") warns, and a filter that
+    matches nothing warns; the frames returned are the literal matches."""
+    import types
+    import warnings as W
+
+    from specfast.doppler.engine import _frame_names
+
+    for n in ("HD217014.0001", "HD217014.0002", "HD_217014.0003", "hd-217014.0004", "HD9407.0005"):
+        (tmp_path / f"{n}.proc.fits").write_text("")
+    inp = types.SimpleNamespace(manifest=None, directory=str(tmp_path), suffix=".proc.fits")
+    cfg = types.SimpleNamespace(inputs=inp)
+    star = types.SimpleNamespace(name="51 Peg")
+    tg = types.SimpleNamespace(name_contains="HD217014", frame_list=None, star=star)
+    log: list = []
+    with W.catch_warnings(record=True) as rec:
+        W.simplefilter("always")
+        out = _frame_names(cfg, log, tg)
+    assert [n for n, _ in out] == ["HD217014.0001", "HD217014.0002"]
+    assert any("misses 2 frame(s)" in str(r.message) for r in rec)
+    assert ("", "", "", "name_near_miss", "51 Peg: 2") in log
+    # literal filter matching everything it should: no warning
+    tg2 = types.SimpleNamespace(name_contains="HD9407", frame_list=None, star=star)
+    with W.catch_warnings(record=True) as rec:
+        W.simplefilter("always")
+        assert len(_frame_names(cfg, [], tg2)) == 1
+    assert not rec
+
+
+def test_frames_match_targets_by_header_coordinates():
+    """Frames go to the target their header points at (proper motion
+    applied), per telescope channel; names only narrow the candidates."""
+    import types
+
+    from astropy.io import fits
+
+    from specfast.doppler.engine import _match_target
+    from specfast.doppler.runconfig import StarConfig
+
+    tau = StarConfig(
+        name="HD 10700",
+        ra_deg=26.017014,
+        dec_deg=-15.937479,
+        pmra_masyr=-1729.726,
+        pmdec_masyr=855.493,
+        epoch_jyear=2015.5,
+    )
+    other = StarConfig(name="HD 9407", ra_deg=23.6, dec_deg=68.7)
+    targets = [types.SimpleNamespace(star=tau), types.SimpleNamespace(star=other)]
+    # single-keyword (HIRES-style) pointing, 2019: tau Ceti has moved ~7"
+    hk1 = types.SimpleNamespace(target_ra=("RA",), target_dec=("DEC",))
+    h = fits.Header({"RA": "01:44:01.34", "DEC": "-15:55:56.7"})
+    log: list = []
+    assert _match_target(h, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f1", log) == (0, ())
+    # pointing far from every target: no frame
+    h2 = fits.Header({"RA": "05:00:00", "DEC": "+10:00:00"})
+    assert _match_target(h2, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f2", log)[0] is None
+    assert log[-1][3] == "no_target"
+    # per-telescope keywords: T2 on another target is skipped
+    hk4 = types.SimpleNamespace(target_ra=("TARGRA{t}",), target_dec=("TARGDEC{t}",))
+    h4 = fits.Header(
+        {
+            "TARGRA1": "01:44:04.1",
+            "TARGDEC1": "-15:56:15",
+            "TARGRA2": "01:34:24",
+            "TARGDEC2": "+68:42:00",
+            "TARGRA3": "01:44:04.1",
+            "TARGDEC3": "-15:56:15",
+        }
+    )
+    ti, skip = _match_target(
+        h4, hk4, ("T1", "T2", "T3", "T4"), targets, [0, 1], 2017.0, 60.0, "f3", log
+    )
+    assert (ti, skip) == (0, ("T2",))
+    # no header coordinates: the one eligible target by name, else none
+    h5 = fits.Header({})
+    assert _match_target(h5, hk1, ("S",), targets, [1], 2019.9, 60.0, "f4", log) == (1, ())
+    assert _match_target(h5, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f5", log)[0] is None
