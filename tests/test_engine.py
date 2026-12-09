@@ -955,3 +955,28 @@ def test_frames_match_targets_by_header_coordinates():
     h5 = fits.Header({})
     assert _match_target(h5, hk1, ("S",), targets, [1], 2019.9, 60.0, "f4", log) == (1, ())
     assert _match_target(h5, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f5", log)[0] is None
+
+
+def test_object_name_fallback_and_pointing_offsets():
+    """Without header coordinates the object name decides (punctuation and
+    case ignored; a bare catalogue number names its star); a frame named for
+    a target but pointed elsewhere is left out and logged."""
+    import types
+
+    from astropy.io import fits
+
+    from specfast.doppler.engine import _match_target
+    from specfast.doppler.runconfig import StarConfig
+
+    tau = StarConfig(name="HD 10700", ra_deg=26.017014, dec_deg=-15.937479)
+    eps = StarConfig(name="HD 22049", ra_deg=53.2327, dec_deg=-9.4583)
+    tg = [types.SimpleNamespace(star=tau), types.SimpleNamespace(star=eps)]
+    hk = types.SimpleNamespace(target_ra=("RA",), target_dec=("DEC",))
+    log: list = []
+    h = fits.Header({"OBJECT": "HD_10700"})
+    assert _match_target(h, hk, ("S",), tg, [0, 1], 2026.9, 60.0, "a", log) == (0, ())
+    h = fits.Header({"TARGNAME": "22049"})
+    assert _match_target(h, hk, ("S",), tg, [0, 1], 2026.9, 60.0, "b", log) == (1, ())
+    h = fits.Header({"OBJECT": "HD 10700", "RA": "01:44:10.0", "DEC": "-15:56:14.9"})
+    assert _match_target(h, hk, ("S",), tg, [0, 1], 2000.0, 60.0, "c", log)[0] is None
+    assert log[-1][3:] == ("pointing_offset", "HD 10700")

@@ -269,6 +269,29 @@ def _header_pointings(h, hk, chan_names) -> list:
     return out
 
 
+def _norm_name(x: str) -> str:
+    return "".join(c for c in str(x).lower() if c not in " _-")
+
+
+def _object_target(h, chan_names, targets, eligible):
+    """The eligible target the header's object name (``OBJECT{t}``,
+    ``OBJECT``, ``TARGNAME``) names, ignoring case, spaces, '_' and '-'
+    ("HD_10700" is "HD 10700"; a bare catalogue number "10700" names a star
+    whose name ends in it), if exactly one; else None."""
+    names = set()
+    for k in [f"OBJECT{t}" for t in range(1, len(chan_names) + 1)] + ["OBJECT", "TARGNAME"]:
+        v = h.get(k)
+        if v is not None and str(v).strip():
+            names.add(_norm_name(v))
+    hits = set()
+    for i in eligible:
+        sn = _norm_name(targets[i].star.name)
+        for n in names:
+            if n == sn or (n.isdigit() and sn.endswith(n) and not sn[-len(n) - 1].isdigit()):
+                hits.add(i)
+    return hits.pop() if len(hits) == 1 else None
+
+
 def _separation_arcsec(star, ra, dec, jyear) -> float:
     """Angular distance [arcsec] of (ra, dec) [deg] from the star: the smaller
     of its catalogue position and that position moved by proper motion to
@@ -292,12 +315,12 @@ def _match_target(h, hk, chan_names, targets, eligible, jyear, radius, name, log
     skipped. Without header coordinates, the one eligible target (by name)
     if there is exactly one. Returns (target index or None, skip channels)."""
     pts = _header_pointings(h, hk, chan_names) if hk.target_ra and hk.target_dec else []
+    by_object = _object_target(h, chan_names, targets, eligible)
     if not any(p is not None for p in pts):
-        if len(eligible) == 1:
-            log.append((name, "", "", "no_coordinates", targets[eligible[0]].star.name))
-            return eligible[0], ()
-        log.append((name, "", "", "no_coordinates", f"{len(eligible)} eligible targets"))
-        return None, ()
+        ti = by_object if by_object is not None else (eligible[0] if len(eligible) == 1 else None)
+        why = targets[ti].star.name if ti is not None else f"{len(eligible)} eligible targets"
+        log.append((name, "", "", "no_coordinates", why))
+        return ti, ()
     per_chan: list = []
     nearest = np.inf
     for p in pts:
@@ -314,6 +337,10 @@ def _match_target(h, hk, chan_names, targets, eligible, jyear, radius, name, log
     hits = [i for i in per_chan if i is not None and i >= 0]
     if not hits:
         log.append((name, "", "", "no_target", f"nearest {nearest:.0f} arcsec"))
+        if by_object is not None:
+            # named for a target but pointed elsewhere: a header typo or the
+            # wrong star; left out, and reported per target
+            log.append((name, "", "", "pointing_offset", targets[by_object].star.name))
         return None, ()
     ti = max(set(hits), key=hits.count)
     skip = tuple(chan_names[c] for c, i in enumerate(per_chan) if i is not None and i != ti)
@@ -412,6 +439,13 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
         date = datetime.date.fromisoformat(dobs[:10])
         if (d0 and date < d0) or (d1 and date > d1):
             continue
+        if instrument.is_excluded(date):
+            log.append((name, "", "", "excluded_window", str(date)))
+            continue
+        gas = header_value(h, hk.gas_cell_state)
+        if hk.gas_cell_in_value and str(gas).strip().lower() != hk.gas_cell_in_value.lower():
+            log.append((name, "", "", "gas_cell_out", str(gas)))
+            continue
         skip: tuple = ()
         if by_coords:
             ti, skip = _match_target(
@@ -427,13 +461,6 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             )
             if ti is None:
                 continue
-        if instrument.is_excluded(date):
-            log.append((name, "", "", "excluded_window", str(date)))
-            continue
-        gas = header_value(h, hk.gas_cell_state)
-        if hk.gas_cell_in_value and str(gas).strip().lower() != hk.gas_cell_in_value.lower():
-            log.append((name, "", "", "gas_cell_out", str(gas)))
-            continue
         try:
             exptime = float(header_value(h, hk.exptime or ("EXPTIME",), 0.0))
         except (TypeError, ValueError):
@@ -471,6 +498,16 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             )
         )
     if by_coords:
+        off: dict = {}
+        for r in log:
+            if r[3] == "pointing_offset":
+                off[r[4]] = off.get(r[4], 0) + 1
+        for star, n in sorted(off.items()):
+            warnings.warn(
+                f"target {star!r}: {n} frame(s) named for it point more than "
+                f"{inp.match_radius_arcsec:g} arcsec away (left out; log 'pointing_offset')",
+                stacklevel=2,
+            )
         got = {f.target for f in frames}
         for ti, tg in enumerate(targets):
             if ti not in got:
@@ -1371,6 +1408,15 @@ class OrderWorker:
             o, t = key[:2]
             idx = self.sol_index[key]
             sol.excluded = {id(self.blocks[o][i]) for i in idx if (o, i) in ex}
+            for j, i in enumerate(idx):
+                b = self.blocks[o][i]
+                if id(b) in sol.excluded:
+                    continue
+                e = b.model.ln_edges(sol.params[j], b.ctx)
+                if not (np.all(np.isfinite(e)) and np.all(np.diff(e) > 0)):
+                    # a wavelength solution gone astray (folded or NaN)
+                    sol.excluded.add(id(b))
+                    self.log.append((b.key[0], b.key[1], o, "bad_wavelength", "template step"))
             g = self.group(o, t)
             if sol.fixed_star:
                 # tabulated template: no template step and no zero points; the
