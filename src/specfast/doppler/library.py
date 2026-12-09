@@ -305,7 +305,8 @@ class GaussHermiteLSF:
     spectrograph the illumination (seeing, guiding offset, atmospheric
     dispersion) changes smoothly with wavelength. With ``illum_along``,
     every coefficient also gains a linear dependence on the position along
-    the order, ``c_u u`` (``u`` = -1/2 .. 1/2 across the block), appended
+    the order, ``c_u u`` (``u`` = -1/2 .. 1/2 across the block; with
+    ``illum_along_degree`` 2 also ``c_uu u**2``), appended
     after the trend coefficients: the camera's field-dependent response
     to a changed slit illumination.
 
@@ -332,6 +333,12 @@ class GaussHermiteLSF:
     illum_trend: bool = False
     #: Linear dependence of every illumination coefficient along the order.
     illum_along: bool = False
+    #: Polynomial degree of the along-order dependence (``u``, ``u**2``, ...).
+    illum_along_degree: int = 1
+    #: Remove the first moment of the ``hermite`` perturbation (odd terms
+    #: then change the shape only, not the centroid, which a velocity or a
+    #: wavelength shift would otherwise share with them).
+    illum_centroid_free: bool = False
     #: Centres and width [node sigma] of the ``gaussians`` illumination.
     gauss_offsets: tuple[float, ...] = (-2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5)
     gauss_width: float = 0.5
@@ -385,7 +392,8 @@ class GaussHermiteLSF:
 
     @property
     def n_illum(self) -> int:
-        return self.n_illum_base * (1 + int(self.illum_trend) + int(self.illum_along))
+        na = self.illum_along_degree if self.illum_along else 0
+        return self.n_illum_base * (1 + int(self.illum_trend) + na)
 
     @property
     def n_illum_base(self) -> int:
@@ -411,7 +419,9 @@ class GaussHermiteLSF:
         out = np.tile(c, (self.nodes.size, 1))
         if self.illum_along:
             j = nb * (1 + int(self.illum_trend))
-            out = out + self.nodes[:, None] * il[None, j : j + nb]
+            for d in range(1, self.illum_along_degree + 1):
+                k = j + (d - 1) * nb
+                out = out + self.nodes[:, None] ** d * il[None, k : k + nb]
         return out
 
     def parameters(self) -> tuple[ParameterSpec, ...]:
@@ -492,7 +502,8 @@ class GaussHermiteLSF:
 
     def _hermite_perturbation(self, h: np.ndarray, sigma_mps: float, step_mps: float) -> np.ndarray:
         """``G(y) sum_n h_n H_n(y) / sqrt(2^n n!)`` with ``G`` the unit-sum
-        sampled Gaussian of width ``sigma_mps``."""
+        sampled Gaussian of width ``sigma_mps`` (minus ``m y G / sum(y^2 G)``,
+        ``m`` its first moment, with ``illum_centroid_free``)."""
         y = np.arange(-self.half_width, self.half_width + 1) * (step_mps / max(sigma_mps, 1e-6))
         g = np.exp(-0.5 * y * y)
         g /= g.sum()
@@ -500,7 +511,10 @@ class GaussHermiteLSF:
         c = np.zeros(n1 + 1)
         for j, n in enumerate(range(n0, n1 + 1)):
             c[n] = h[j] / np.sqrt(2.0**n * math.factorial(n))
-        return g * np.polynomial.hermite.hermval(y, c)
+        out = g * np.polynomial.hermite.hermval(y, c)
+        if self.illum_centroid_free:
+            out = out - np.sum(y * out) * (y * g / np.sum(y * y * g))
+        return out
 
     def _slit_kernel(
         self, il: np.ndarray, sig: float, h3: float, h4: float, step_mps: float
