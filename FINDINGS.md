@@ -6867,3 +6867,32 @@ headers. A target block without proper motion defaults to zero; for a
 star moving about 2 arcsec/yr that is an annual error of a few m/s
 within a decade of the catalogue epoch. Full-sample target configs must
 carry Gaia astrometry.
+## 2026-12-08: HIRES tau Ceti: the slit-fed LSF needs a richer per-exposure kernel (Gauss-Hermite h2-h8); 20.8 -> 6.0 m/s (PR #35; branch hires)
+
+30 iodine frames of tau Ceti (B5 decker, 2010-2022), green CCD,
+14 orders; 8 B-star iodine frames as featureless targets; static
+Gauss-Hermite map from the B stars.
+- **Two-term illumination (`gh`: width, skew), learned template:**
+  rms 20.8 m/s; r(v, skew term) = -0.88, r(v, BERV) = -0.44. The
+  velocity leaks into the skew term.
+- **No illumination term:** 45.6 m/s, so the per-exposure LSF change is
+  real and large.
+- **Tellurics** (mask) and the **iodine atlas** (a second, higher-
+  resolution FTS scan) change the rms by < 1 m/s: not the limit here.
+- **`illumination: hermite`, h2-h8 per exposure** (new), fixed observed
+  template (three co-added template frames, deconvolved by the static
+  map): **6.0 m/s**, converged (largest last-sweep step 0.005).
+  - r(v, BERV) = -0.09. r(v, h_n) <= 0.47 in |r| (the odd terms h3, h5,
+    h7 at about 0.46; 30 points).
+  - Per-exposure std of h2..h8: 0.055, 0.039, 0.027, 0.022, 0.009,
+    0.008, 0.003. h8 is small, so no sign of a bimodal profile.
+  - Era means: h2 = -0.072, so the stars' profile is narrower than the
+    B-star map.
+- **Linear wavelength trend of every coefficient (`illumination_trend`):**
+  6.2 m/s; no gain on this data set.
+- **Template:** with the 2-term kernel a fixed observed template gives
+  12.4 m/s against the learned template's 20.8. With h2-h8, learned
+  11.0 vs fixed 7.5 (an earlier empirical-basis version of the same
+  kernel).
+- **Open:** reduced chi2 ~9.4 with the fixed template (6.1 learned);
+  per-order offsets rms 36 m/s. A better template should help.

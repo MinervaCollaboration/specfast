@@ -17,7 +17,7 @@ from specfast.doppler.grid import gh_kernel, kernel_sigma_mps
 from specfast.doppler.library import GaussHermiteLSF, OpticsWavelength, SerialCTI
 
 
-def _rich_model(cti=False, illumination="gh", sampling="average"):
+def _rich_model(cti=False, illumination="gh", sampling="average", trend=False):
     """The synth scene with the optics wavelength, a GH LSF varying along the
     order with an illumination kernel, a telluric component and optional CTI."""
     sc = make_scene(seed=3)
@@ -53,6 +53,9 @@ def _rich_model(cti=False, illumination="gh", sampling="average"):
         illumination=illumination,
         basis=basis,
         basis_step_mps=250.0 if basis is not None else None,
+        hermite_orders=(2, 6),
+        illum_trend=trend,
+        x_lambda=0.4,
     )
     model = ForwardModel(
         wavelength=wave,
@@ -85,6 +88,53 @@ def test_gh_kernel_reduces_to_gaussian_and_red_tail():
     assert np.sum(u * kr) > 0  # positive h3 = red tail
 
 
+def test_hermite_illumination_zero_is_static_and_h3_matches_gh_kernel():
+    """hermite coefficients are h_n in the gh_kernel convention: zero leaves
+    the static kernel, and h_3 alone reproduces gh_kernel's h3 (to the
+    renormalization)."""
+    grid = make_scene(seed=3).model.grid
+    lsf = GaussHermiteLSF.for_grid(
+        grid,
+        2000.0,
+        pixel_lo=0.0,
+        pixel_hi=1.0,
+        nnode=1,
+        illumination="hermite",
+        hermite_orders=(2, 5),
+    )
+    assert lsf.n_illum == 4
+    m = np.array([1500.0, 0, 0, 0, 0, 0])
+    k0 = lsf.kernels({"map": m, "illum": np.zeros(4)}, grid)[0]
+    assert np.allclose(k0, gh_kernel(1500.0, 0, 0, grid.step_mps, lsf.half_width))
+    k3 = lsf.kernels({"map": m, "illum": np.array([0, 0.03, 0, 0])}, grid)[0]
+    # gh_kernel clips a small negative lobe; this kernel keeps it
+    assert np.allclose(k3, gh_kernel(1500.0, 0.03, 0, grid.step_mps, lsf.half_width), atol=1e-4)
+    # even orders keep the kernel symmetric; the width term h_2 widens it
+    k2 = lsf.kernels({"map": m, "illum": np.array([0.05, 0, 0, 0])}, grid)[0]
+    assert np.allclose(k2, k2[::-1])
+    assert kernel_sigma_mps(k2, grid.step_mps) > kernel_sigma_mps(k0, grid.step_mps)
+
+
+def test_illumination_trend_applies_linear_wavelength_dependence():
+    grid = make_scene(seed=3).model.grid
+    kw = dict(pixel_lo=0.0, pixel_hi=1.0, nnode=1, illumination="hermite", hermite_orders=(2, 3))
+    lt = GaussHermiteLSF.for_grid(grid, 2000.0, illum_trend=True, x_lambda=0.5, **kw)
+    lf = GaussHermiteLSF.for_grid(grid, 2000.0, **kw)
+    assert lt.n_illum == 4 and lf.n_illum == 2
+    m = np.array([1500.0, 0, 0, 0, 0, 0])
+    kt = lt.kernels({"map": m, "illum": np.array([0.01, 0.02, 0.04, -0.02])}, grid)[0]
+    kf = lf.kernels({"map": m, "illum": np.array([0.03, 0.01])}, grid)[0]
+    assert np.allclose(kt, kf)
+
+
+def test_hermite_orders_validated():
+    grid = make_scene(seed=3).model.grid
+    with pytest.raises(ValueError, match="hermite_orders"):
+        GaussHermiteLSF.for_grid(
+            grid, 2000.0, pixel_lo=0.0, pixel_hi=1.0, illumination="hermite", hermite_orders=(1, 4)
+        )
+
+
 def test_optics_wavelength_plain_quadratic_without_base():
     w = OpticsWavelength(degree=2, x_center=100.0, x_scale=100.0)
     x = np.array([0.0, 100.0, 200.0])
@@ -110,10 +160,14 @@ def test_node_lsf_constant_map_matches_single_kernel():
 
 
 @pytest.mark.parametrize("cti", [False, True])
-@pytest.mark.parametrize("illumination", ["gh", "basis"])
+@pytest.mark.parametrize(
+    "illumination,trend", [("gh", False), ("basis", False), ("hermite", False), ("hermite", True)]
+)
 @pytest.mark.parametrize("sampling", ["average", "point"])
-def test_jacobian_matches_finite_differences(cti, illumination, sampling):
-    model, p = _rich_model(cti=cti, illumination=illumination, sampling=sampling)
+def test_jacobian_matches_finite_differences(cti, illumination, trend, sampling):
+    model, p = _rich_model(cti=cti, illumination=illumination, sampling=sampling, trend=trend)
+    if illumination == "hermite":
+        p["lsf"]["illum"] = 0.02 * np.arange(1, model.lsf.n_illum + 1) / model.lsf.n_illum
     ctx = ExposureContext(z_bary=1e-5, airmass=1.2)
     free = [
         ("star", "v"),
