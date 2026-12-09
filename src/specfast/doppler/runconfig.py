@@ -212,20 +212,67 @@ class WavelengthModel:
 class LsfModel:
     model: Literal["gaussian", "gauss_hermite"] = "gauss_hermite"
     nnode: int = 5
-    illumination: Literal["none", "gh", "basis"] = "none"
+    illumination: Literal["none", "gh", "hermite", "gaussians", "slit", "basis"] = "none"
+    #: Gauss-Hermite orders (first, last) of the ``hermite`` illumination.
+    hermite_orders: tuple[int, int] = (2, 8)
+    #: Linear wavelength trend of every illumination coefficient (doubles them).
+    illumination_trend: bool = False
+    #: Linear dependence of every illumination coefficient along the order.
+    illumination_along_order: bool = False
+    #: Polynomial degree of that dependence (2 adds ``u**2``: a change
+    #: concentrated at the order ends).
+    illumination_along_degree: int = 1
+    #: ``hermite``: the illumination change keeps the line centroid (odd
+    #: terms change the shape only; a centroid shift is left to the
+    #: velocity and wavelength terms). The odd Hermite terms otherwise move
+    #: the centroid (h3 = 0.02 shifts it by ~1.7% of the width).
+    illumination_centroid_free: bool = False
+    #: Centres and width [static sigma] of the ``gaussians`` illumination.
+    gauss_offsets: tuple[float, ...] = (-2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5)
+    gauss_width: float = 0.5
+    #: Fraction of the static width that is the slit image (``slit``).
+    slit_fraction: float = 0.7
+    #: Reference wavelength of the trend [A] (x = ln(lambda/ref) / 0.1).
+    illumination_ref_angstrom: float = 5500.0
+    #: Largest change of an illumination coefficient per sweep (None: 3 for
+    #: ``basis``, 0.05 otherwise).
+    illumination_max_step: float | None = None
     #: Hierarchical (channel, era) prior on the illumination kernel.
     hierarchical: bool = True
     #: False: the illumination kernel is per channel relative to the others
     #: (its mean over the channels of each exposure held at zero), so no
     #: exposure-common LSF change is fitted.
     exposure_common: bool = True
-    #: Initial prior widths (gh: [dw, dh3]; basis: per coefficient).
+    #: Initial prior widths (gh: [dw, dh3]; basis, hermite: per coefficient;
+    #: repeated cyclically to the number of coefficients).
     tau_init: tuple[float, ...] = (2.0, 2.0, 2.0)
     tau_floor: float = 1e-3
+    #: Starting value of every illumination coefficient and of its
+    #: hierarchical mean (None: zero), repeated cyclically like
+    #: ``tau_init``. With a tiny ``tau_init`` a coefficient is held near it.
+    illumination_init: tuple[float, ...] | None = None
+    #: Indices of illumination coefficients held at ``illumination_init``
+    #: (not fitted), e.g. to test whether a term carries signal or noise.
+    illumination_hold: tuple[int, ...] = ()
+    #: Indices of illumination coefficients that may differ between orders:
+    #: each (exposure, channel, order) gets an offset from the exposure's
+    #: kernel, under a normal prior with a learned per-order mean (zero mean
+    #: over the orders) and a learned width per coefficient (empty: off).
+    illumination_per_order: tuple[int, ...] = ()
+    #: Initial width of the per-order offsets.
+    tau_order_init: float = 0.02
     #: The calibration (map or sigma table) was measured with a model that
     #: point-samples at pixel centres: remove the pixel-box variance.
     point_sampled_calibration: bool = False
     nsigma: float = 6.0
+    #: Fit the LSF per block of the featureless (``flat``) targets, e.g.
+    #: B-star iodine frames run alongside a star (the run needs one target
+    #: with velocities): the static map row (``gauss_hermite``: s0, g, q, h3,
+    #: h3g, h4) or the width (``gaussian``) joins the block's free
+    #: parameters, and ``blocks.fits`` records it (``lsf_params``, NaN where held);
+    #: :func:`specfast.doppler.calib.lsf_map_from_blocks` turns a run into a
+    #: ``calibrations.lsf_map``.
+    fit_map: bool = False
 
 
 @dataclass(frozen=True)

@@ -6823,3 +6823,114 @@ implementation is in `studies/chromatic2/`.
     adding more noise than it takes out.
   - neidsun C2's post hoc gain does not transfer to a held-out star.
 - Engine: 2 workers, run beside another 4-worker job; peak RSS 9.8 GB.
+
+## 2026-12-08: HIRES tau Ceti: the slit-fed LSF needs a richer per-exposure kernel (Gauss-Hermite h2-h8); 20.8 -> 6.0 m/s (PR #35; branch hires)
+
+30 iodine frames of tau Ceti (B5 decker, 2010-2022), green CCD,
+14 orders; 8 B-star iodine frames as featureless targets; static
+Gauss-Hermite map from the B stars.
+- **Two-term illumination (`gh`: width, skew), learned template:**
+  rms 20.8 m/s; r(v, skew term) = -0.88, r(v, BERV) = -0.44. The
+  velocity leaks into the skew term.
+- **No illumination term:** 45.6 m/s, so the per-exposure LSF change is
+  real and large.
+- **Tellurics** (mask) and the **iodine atlas** (a second, higher-
+  resolution FTS scan) change the rms by < 1 m/s: not the limit here.
+- **`illumination: hermite`, h2-h8 per exposure** (new), fixed observed
+  template (three co-added template frames, deconvolved by the static
+  map): **6.0 m/s**, converged (largest last-sweep step 0.005).
+  - r(v, BERV) = -0.09. r(v, h_n) <= 0.47 in |r| (the odd terms h3, h5,
+    h7 at about 0.46; 30 points).
+  - Per-exposure std of h2..h8: 0.055, 0.039, 0.027, 0.022, 0.009,
+    0.008, 0.003. h8 is small, so no sign of a bimodal profile.
+  - Era means: h2 = -0.072, so the stars' profile is narrower than the
+    B-star map.
+- **Linear wavelength trend of every coefficient (`illumination_trend`):**
+  6.2 m/s; no gain on this data set.
+- **Template:** with the 2-term kernel a fixed observed template gives
+  12.4 m/s against the learned template's 20.8. With h2-h8, learned
+  11.0 vs fixed 7.5 (an earlier empirical-basis version of the same
+  kernel).
+- **Open:** reduced chi2 ~9.4 with the fixed template (6.1 learned);
+  per-order offsets rms 36 m/s. A better template should help.
+
+## 2026-12-09: HIRES tau Ceti round 2: what limits the slit-fed LSF model at ~5 m/s (PR #35; branch hires)
+
+Same 30 B5 iodine frames as above (photon limit 0.9 m/s per frame,
+median; 0.7-1.5). Baseline: `hermite` h2-h8 per exposure, fixed
+observed template. rms / robust sigma in m/s.
+- **Template:** an 18-frame, four-night template (S/N ~800-930 per
+  order) gives 5.3 / 4.5 (2022-only template: 6.0 / 6.7). Deconvolving
+  it with the engine's own LSF (static map along the order + the fitted
+  era-mean Hermite terms + pixel) instead of a single mid-order Gaussian:
+  **5.0 / 4.0**, chi2 -2.4%. The template width and the LSF width trade
+  against each other (the era-mean h2 moves from -0.069 to -0.087), so
+  the instrument width must come from the B-star map.
+- **The per-exposure asymmetry is large and real:** holding h3, h5, h7 at
+  their era means (`illumination_hold`) gives 58 / 28 and a worse fit.
+  A residual coupling remains in every model: v changes by ~3 m/s per
+  1-sigma of h3, h5, h7 (alternating sign, one asymmetric mode), about
+  5% of the frozen-asymmetry error.
+- **No gain:** h2-h12 (h9-h12 come out at zero); a linear wavelength
+  trend of the coefficients; `gaussians` (11 displaced Gaussians:
+  diverged, the set is nearly degenerate); learning the template
+  (`modify`: does not converge with 30 frames, a few frames 20-33 m/s
+  off); a stricter telluric mask (0.998: 8% of pixels instead of 3%;
+  same chi2 per pixel).
+- **Along-order dependence of the coefficients** (`illumination_along_order`):
+  chi2 -4.5% but the same rms; worth keeping in mind for the residual.
+- **`slit` (optics (x) slit image):** 7.0 with slit_fraction 0.7, 5.8 /
+  4.6 with the measured 0.82, chi2 +3% against the additive form. The
+  slit image width measured from ThAr through two deckers (B1, B5): 6.15
+  km/s full width mid-order for B5, falling ~3% blue to red along each
+  order (anamorphic); the optical sigma 1.0-1.3 km/s mid-order, 1.6-2.1
+  at the blue ends; f ~0.8-0.88 mid-order, 0.6-0.77 at the ends.
+- **Rotator:** all frames in vertical-angle mode (slit along the
+  parallactic angle): r(v, airmass) = 0.03 over airmass 1.2-2.9.
+- **Detector stitching:** the green CCD's flats show a fixed row pair
+  (-1%, +2.5% response) every 1024 rows (654, 1678, 2702, 3726) and at
+  2156, in 2010 and 2022. A flat-derived position correction
+  (`wavelength.distortion`) changes nothing (5.3 / 4.7, same chi2), and
+  the BERV dependence of the segment-velocity jump across each boundary
+  is consistent with zero (|slope| <= 0.7 +- 0.45 m/s per km/s). Not a
+  limit at 5 m/s.
+- **Order 12 (5890-5990 A)** is the worst order (31-46 m/s): the Na D
+  segment sits ~1 km/s off; mask the D cores. Order ends show static
+  segment-velocity trends of tens to hundreds of m/s.
+
+## 2026-12-09 HIRES tau Ceti, round 3: where the asymmetry coupling lives (branch hires)
+
+Same 30 frames and template as round 2 (best: 5.0 m/s rms, 4.0 robust).
+
+- **Per-order illumination offsets** (`illumination_per_order`, offsets
+  from the exposure kernel under a learned per-order mean and width):
+  5.2 / 4.1, chi2 -1.2%. The order-to-order variation within a frame is
+  small (0.003-0.008 against 0.02-0.05 frame to frame), only partly
+  smooth across orders (a quadratic in order explains 26-60%). The
+  illumination change is nearly common to all orders.
+- **Along the order it is not:** regressing per-segment velocities on
+  the frame's odd terms puts the coupling in the first quarter of every
+  order (the blue end: +15-44 m/s per sigma, 13 of 14 orders), where the
+  static LSF is ~1.8x wider than mid-order and the dispersion ~9%
+  coarser. Quadratic along-order coefficients
+  (`illumination_along_degree: 2`) remove that coupling and cut chi2 by
+  9% (the largest gain since the multi-epoch template), but the frame
+  velocities get worse (5.6 / 5.7).
+- **Flats show no vignetting there:** quartz flats at three echelle
+  settings show no throughput loss at the order starts relative to a
+  sinc^2 blaze (+4-9% excess in two settings, ~0 in the third); the
+  +-3% residual structure follows the blaze, not the detector. The blue
+  end is aberrated (broad LSF), not vignetted, as far as a lamp-filled
+  pupil can tell.
+- **The odd Hermite terms move the centroid** (h3 = 0.02: ~70 m/s for a
+  2 km/s sigma; h5, h7 similar). `illumination_centroid_free` removes
+  the first moment of the perturbation: 4.8 / 4.1 (from 5.0 / 4.0; same
+  chi2), with along-order 5.3 / 5.0. The correlation of v with the odd
+  terms stays (r ~0.5, not via BERV); decorrelating it out of sample
+  (leave-one-out) gives 4.4-4.6 m/s. The asymmetry coupling is ~2 m/s
+  in quadrature; the rest of the ~4.5 m/s is elsewhere (photon limit
+  ~1 m/s).
+- **Edge trim** (12 A more off each order end): 4.5 / 4.4, r(v, BERV)
+  halves; mixed.
+- Worst segments now: orders 11-13 near Na D (segment scatter 50-190
+  m/s against 20-30 elsewhere).

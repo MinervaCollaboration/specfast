@@ -310,6 +310,14 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             exptime = float(header_value(h, hk.exptime or ("EXPTIME",), 0.0))
         except (TypeError, ValueError):
             exptime = 0.0
+        mid = 0.5 * exptime
+        if hk.midpoint_offset_s:
+            try:
+                m = float(header_value(h, hk.midpoint_offset_s))
+                if 0.0 <= m <= max(exptime, 0.0):
+                    mid = m
+            except (TypeError, ValueError):
+                pass
         am = []
         for t in range(1, 5):
             try:
@@ -328,7 +336,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 date=date,
                 mjd_start=float(t0.mjd),
                 exptime=exptime,
-                mjd_mid=float(t0.mjd) + 0.5 * exptime / 86400.0,
+                mjd_mid=float(t0.mjd) + mid / 86400.0,
                 airmass=tuple(am),
                 target=ti,
             )
@@ -959,13 +967,24 @@ class OrderWorker:
             illumination=illum,
             basis=basis,
             basis_step_mps=bstep,
+            hermite_orders=tuple(m.hermite_orders),
+            illum_trend=m.illumination_trend,
+            illum_along=m.illumination_along_order,
+            illum_along_degree=m.illumination_along_degree,
+            illum_centroid_free=m.illumination_centroid_free,
+            gauss_offsets=tuple(m.gauss_offsets),
+            gauss_width=m.gauss_width,
+            slit_fraction=m.slit_fraction,
+            x_lambda=float(
+                (0.5 * (grid.lnlam[0] + grid.lnlam[-1]) - np.log(m.illumination_ref_angstrom)) / 0.1
+            ),
             name="lsf",
         )
         row = row.copy()
         row[0] = float(np.sqrt(max(row[0] ** 2 - box, (0.5 * row[0]) ** 2)))
         p = {"map": row}
         if lsf.n_illum:
-            p["illum"] = np.zeros(lsf.n_illum)
+            p["illum"] = _illum_init(m, lsf.n_illum)
         return lsf, p
 
     # --------------------------------------------------------------- search
@@ -1006,8 +1025,12 @@ class OrderWorker:
             sh.append(("lsf", "illum"))
         return sh
 
-    def _local_free(self, p):
+    def _local_free(self, p, flat=False):
         free = [lf for lf in LOCAL_FREE if lf[0] in p]
+        if self.cfg.model.lsf.fit_map and flat and "lsf" in p:
+            for name in ("map", "sigma"):
+                if name in p["lsf"]:
+                    free.append(("lsf", name))
         if not self.cfg.model.wavelength.fit_perturbation:
             free = [f for f in free if f != ("wavelength", "coeffs")]
         return free
@@ -1059,6 +1082,8 @@ class OrderWorker:
     def fit(self, shared, cold=False, want_schur=True):
         water = shared.get("water", {})
         illum = shared.get("illum", {})
+        illum_o = shared.get("illum_order", {})
+        per_order = bool(self.cfg.model.lsf.illumination_per_order)
         rows, schur = [], {}
         for o in self.orders:
             for i, (b, p) in enumerate(zip(self.blocks[o], self.params[o], strict=True)):
@@ -1066,9 +1091,11 @@ class OrderWorker:
                 if "telluric" in p and fname in water:
                     p["telluric"]["water"] = np.array([water[fname]])
                 if "illum" in p.get("lsf", {}) and b.key in illum:
-                    p["lsf"]["illum"] = np.array(illum[b.key], float)
-                free = self._local_free(p)
+                    il = np.array(illum[b.key], float)
+                    dl = illum_o.get((fname, ch, o))
+                    p["lsf"]["illum"] = il if dl is None else il + dl
                 flat = self.meta[o][i].get("flat", False)
+                free = self._local_free(p, flat)
                 if flat:
                     free = [f for f in free if f != ("star", "v")]
                 try:
@@ -1119,6 +1146,12 @@ class OrderWorker:
                         acc = schur.setdefault(name, {}).setdefault(gk, [0.0, 0.0])
                         acc[0] = acc[0] + H
                         acc[1] = acc[1] + g
+                        if name == "illum" and per_order:
+                            acc = schur.setdefault("illum_o", {}).setdefault(
+                                (fname, ch, o), [0.0, 0.0]
+                            )
+                            acc[0] = acc[0] + H
+                            acc[1] = acc[1] + g
         for sol in self.solvers.values():
             sol._sync()
         self.cold = set()
@@ -1253,7 +1286,7 @@ class OrderWorker:
             for i, (b, p, m) in enumerate(
                 zip(self.blocks[o], self.params[o], self.meta[o], strict=True)
             ):
-                free = self._local_free(p)
+                free = self._local_free(p, m.get("flat", False))
                 out = dict(order=o, index=i)
                 lam = b.model.wavelength.evaluate(p["wavelength"], b.model.pixels[[0, -1]], b.ctx)
                 out["l1"], out["l2"] = float(lam[0]), float(lam[1])
@@ -1337,8 +1370,10 @@ class OrderWorker:
         barycentric spread, the separability at the LSF resolution and the
         widest separable scale."""
         rows = []
+        targets = targets_of(self.cfg)
         for (o, t, tgl, cgl), sol in self.solvers.items():
-            if sol.fixed_star:
+            # featureless targets have no template to absorb anything
+            if sol.fixed_star or targets[t].mode == "flat":
                 continue
             # per solver: with template/correction groups, each solver's own
             # exposures are what separate its template from its correction
@@ -1654,6 +1689,13 @@ class _Pool:
 
 
 # ---------------------------------------------------------- shared steps
+def _illum_init(lsf_cfg, n: int) -> np.ndarray:
+    """Starting illumination coefficients (``illumination_init``, else zero)."""
+    if lsf_cfg.illumination_init is None:
+        return np.zeros(n)
+    return np.resize(np.array(lsf_cfg.illumination_init, float), n)
+
+
 def _shared_update(cfg, shared, schur, frames_era, hyper):
     """One Gauss-Newton step of each shared parameter group with its prior;
     updates the hierarchical illumination prior. Returns change summary."""
@@ -1679,27 +1721,67 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
     if "illum" in schur:
         lsf = cfg.model.lsf
         steps = []
+        by_frame: dict = {}
+        for k in schur.get("illum_o", {}) if lsf.illumination_per_order else ():
+            by_frame.setdefault(k[:2], []).append(k)
+        order_hyper = hyper.setdefault("_order", {})
         for key, (H, g) in schur["illum"].items():
             H = np.atleast_2d(H)
             n = H.shape[0]
-            phi = np.asarray(shared["illum"].get(key, np.zeros(n)), float)
+            phi = np.asarray(shared["illum"].get(key, _illum_init(lsf, n)), float)
             grp = (key[1], frames_era.get(key[0], 0))
-            mu, tau = hyper.get(grp, (np.zeros(n), np.resize(np.array(lsf.tau_init, float), n)))
+            mu, tau = hyper.get(
+                grp, (_illum_init(lsf, n), np.resize(np.array(lsf.tau_init, float), n))
+            )
             P = (
                 np.diag(1.0 / np.maximum(tau, lsf.tau_floor) ** 2)
                 if lsf.hierarchical
                 else np.zeros((n, n))
             )
-            try:
-                d = np.linalg.solve(H + P, np.atleast_1d(g) - P @ (phi - mu))
-            except np.linalg.LinAlgError:
-                continue
-            d = np.clip(d, -3.0, 3.0) if lsf.illumination == "basis" else np.clip(d, -0.05, 0.05)
+            free = np.ones(n, bool)
+            free[[i for i in lsf.illumination_hold if i < n]] = False
+            lim = lsf.illumination_max_step
+            if lim is None:
+                lim = 3.0 if lsf.illumination == "basis" else 0.05
+            okeys = [
+                k
+                for k in by_frame.get(key, [])
+                if np.atleast_2d(schur["illum_o"][k][0]).shape[0] == n
+            ]
+            if okeys:
+                d, var = _illum_joint_step(
+                    shared,
+                    schur["illum_o"],
+                    key,
+                    okeys,
+                    H,
+                    g,
+                    phi,
+                    mu,
+                    P,
+                    free,
+                    n,
+                    lsf,
+                    order_hyper,
+                    lim,
+                )
+                if d is None:
+                    continue
+            else:
+                d = np.zeros(n)
+                try:
+                    A = (H + P)[np.ix_(free, free)]
+                    d[free] = np.linalg.solve(A, (np.atleast_1d(g) - P @ (phi - mu))[free])
+                except np.linalg.LinAlgError:
+                    continue
+                d = np.clip(d, -lim, lim)
+                try:
+                    var = np.diag(np.linalg.inv(H + P))
+                except np.linalg.LinAlgError:
+                    var = None
             shared["illum"][key] = phi + d
-            try:
-                shared.setdefault("illum_var", {})[key] = np.diag(np.linalg.inv(H + P))
-            except np.linalg.LinAlgError:
-                pass
+            if var is not None:
+                shared.setdefault("illum_var", {})[key] = var
             steps.append(np.max(np.abs(d)))
         out["illum_max_step"] = float(max(steps)) if steps else 0.0
         if not lsf.exposure_common:
@@ -1712,6 +1794,8 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
                 for k in keys:
                     shared["illum"][k] = shared["illum"][k] - m
         if lsf.hierarchical:
+            if by_frame:
+                out["illum_order_hyper"] = _illum_order_em(shared, order_hyper, lsf)
             groups = {}
             for key, phi in shared["illum"].items():
                 grp = (key[1], frames_era.get(key[0], 0))
@@ -1730,8 +1814,82 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
             out["illum_hyper"] = {
                 f"{g[0]}/era{g[1]}": [np.round(h[0], 4).tolist(), np.round(h[1], 4).tolist()]
                 for g, h in hyper.items()
+                if g != "_order"
             }
     return out
+
+
+def _illum_joint_step(shared, schur_o, key, okeys, H, g, phi, mu, P, free, n, lsf, oh, lim):
+    """Joint Gauss-Newton step of an exposure's illumination kernel and its
+    per-order offsets (``lsf.illumination_per_order``). The offset of order
+    o has the prior N(nu_o, tau_o^2) (``oh``: learned per-order means and
+    per-coefficient widths). Returns (step of the kernel, its marginal
+    variance); the offsets are updated in ``shared["illum_order"]``."""
+    S = np.array(sorted(i for i in lsf.illumination_per_order if i < n and free[i]), int)
+    fi = np.flatnonzero(free)
+    nf, m, no = fi.size, S.size, len(okeys)
+    store = shared.setdefault("illum_order", {})
+    tau = np.resize(np.asarray(oh.get("tau", [lsf.tau_order_init]), float), n)
+    Q = np.diag(1.0 / np.maximum(tau[S], lsf.tau_floor) ** 2)
+    N = nf + m * no
+    A = np.zeros((N, N))
+    b = np.zeros(N)
+    A[:nf, :nf] = (H + P)[np.ix_(fi, fi)]
+    b[:nf] = (np.atleast_1d(g) - P @ (phi - mu))[fi]
+    for j, k in enumerate(okeys):
+        Ho, go = np.atleast_2d(schur_o[k][0]), np.atleast_1d(schur_o[k][1])
+        sl = slice(nf + j * m, nf + (j + 1) * m)
+        dl = store.get(k, np.zeros(n))
+        nu = oh.get("nu", {}).get(k[1:], np.zeros(n))
+        A[:nf, sl] = Ho[np.ix_(fi, S)]
+        A[sl, :nf] = Ho[np.ix_(S, fi)]
+        A[sl, sl] = Ho[np.ix_(S, S)] + Q
+        b[sl] = go[S] - Q @ (dl[S] - nu[S])
+    try:
+        x = np.linalg.solve(A, b)
+        Ainv_diag = np.diag(np.linalg.inv(A))
+    except np.linalg.LinAlgError:
+        return None, None
+    x = np.clip(x, -lim, lim)
+    d = np.zeros(n)
+    d[fi] = x[:nf]
+    var = np.zeros(n)
+    var[fi] = Ainv_diag[:nf]
+    ovar = shared.setdefault("illum_order_var", {})
+    for j, k in enumerate(okeys):
+        sl = slice(nf + j * m, nf + (j + 1) * m)
+        dl = np.array(store.get(k, np.zeros(n)), float)
+        dl[S] += x[sl]
+        store[k] = dl
+        v = np.zeros(n)
+        v[S] = Ainv_diag[sl]
+        ovar[k] = v
+    return d, var
+
+
+def _illum_order_em(shared, oh, lsf):
+    """EM update of the per-order offset prior: per (channel, order) mean
+    over the exposures (centred over the orders of each channel) and one
+    width per coefficient over all offsets."""
+    store = shared.get("illum_order", {})
+    if len(store) < 3:
+        return None
+    var = shared.get("illum_order_var", {})
+    by_co: dict = {}
+    for k in store:
+        by_co.setdefault(k[1:], []).append(k)
+    nu = {co: np.mean([store[k] for k in ks], axis=0) for co, ks in by_co.items()}
+    by_ch: dict = {}
+    for co in nu:
+        by_ch.setdefault(co[0], []).append(co)
+    for cos in by_ch.values():
+        c = np.mean([nu[co] for co in cos], axis=0)
+        for co in cos:
+            nu[co] = nu[co] - c
+    r2 = [(store[k] - nu[k[1:]]) ** 2 + var.get(k, np.zeros_like(store[k])) for k in store]
+    tau = np.sqrt(np.maximum(np.mean(r2, axis=0), lsf.tau_floor**2))
+    oh["nu"], oh["tau"] = nu, tau
+    return np.round(tau, 4).tolist()
 
 
 def _legendre(x, deg):
@@ -2435,12 +2593,19 @@ def _write_outputs(
             correction_group=str(bl["cgroup"][j]),
         )
         il = shared["illum"].get((fname, ch))
+        dl = shared.get("illum_order", {}).get((fname, ch, o))
+        if il is not None and dl is not None:
+            il = np.asarray(il, float) + dl
         r["illum"] = np.asarray(il if il is not None else [], float)
         for name, c in corrs.items():
             r[f"corr_{name}"] = c.get(fname, chans.index(ch))
         p = pj.get((o, i), {})
         prm = p.get("params", {})
         r["wave_coeffs"] = np.asarray(prm.get("wavelength", {}).get("coeffs", []), float)
+        # the LSF as fitted (lsf.fit_map, featureless targets); empty (NaN)
+        # where it was held at the calibration
+        lp = prm.get("lsf", {}) if cfg.model.lsf.fit_map and bool(bl["flat"][j]) else {}
+        r["lsf_params"] = np.asarray(lp.get("map", lp.get("sigma", [])), float)
         r["l1"], r["l2"] = p.get("l1", np.nan), p.get("l2", np.nan)
         pr = p.get("proj")
         if pr is not None:
@@ -2482,7 +2647,7 @@ def _write_outputs(
                 )
             )
     # uniform vector lengths
-    for col in ("illum", "wave_coeffs", "cov_local"):
+    for col in ("illum", "wave_coeffs", "lsf_params", "cov_local"):
         n = max((len(r.get(col, [])) for r in rows), default=0)
         for r in rows:
             a = np.asarray(r.get(col, []), float)

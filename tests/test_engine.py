@@ -693,3 +693,154 @@ def test_separability_warning_names_the_degenerate_star(tmp_path):
     (tmp_path / "progress.log").unlink()
     _check_separability(pc2, tmp_path, [row])
     assert "already fixed from iodine.correction_file" in (tmp_path / "progress.log").read_text()
+
+
+def test_fit_map_calibrates_the_lsf_from_featureless_targets(tmp_path):
+    from specfast.doppler.calib import LsfMap, lsf_map_from_blocks
+
+    cfg, _, _ = _multi_world(tmp_path, n_exp=4, err_scale=0.0)
+    # start from a map 13% too wide; the true widths are 1.5 / 1.6 km/s
+    wrong = tmp_path / "cal" / "lsfmap_wrong.npz"
+    z = dict(np.load(tmp_path / "cal" / "lsfmap.npz"))
+    z["s0_kms"] = np.array([1.7, 1.8])
+    np.savez(wrong, **z)
+    cfg["calibrations"] = dict(cfg["calibrations"], lsf_map=str(wrong))
+    cfg["model"] = dict(
+        cfg["model"],
+        lsf=dict(model="gauss_hermite", illumination="none", fit_map=True),
+        iodine=dict(learned_correction=False),
+    )
+    cfg["solver"] = dict(cfg["solver"], sweeps=2)
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    s0 = np.asarray(t["lsf_params"], float)[:, 0]
+    flat = np.asarray(t["target"]) == "B"
+    for ch, truth, start in (("A", 1500.0, 1700.0), ("B", 1600.0, 1800.0)):
+        c = np.asarray(t["channel"]) == ch
+        # featureless blocks: fitted to the truth; stellar blocks: held
+        # (not recorded)
+        assert np.all(np.abs(s0[flat & c] / truth - 1) < 0.02), s0[flat & c]
+        assert np.all(np.isnan(s0[~flat & c]))
+        assert start > truth
+    res = lsf_map_from_blocks(out / "blocks.fits", tmp_path / "lsfmap_fit.npz")
+    m = LsfMap(tmp_path / "lsfmap_fit.npz")
+    assert m.get(60000.0, "A", 0)[0] == pytest.approx(1500.0, rel=0.02)
+    assert m.get(60000.0, "B", 0)[0] == pytest.approx(1600.0, rel=0.02)
+    assert all(n > 0 for _, n in res.values())
+    # the featureless target has no template: no separability rows
+    sep = Table.read(out / "separability.tsv", format="ascii.tab")
+    assert "B" not in set(np.asarray(sep["star"]).astype(str))
+
+
+def test_illumination_init_sets_start_and_cycles():
+    from specfast.doppler.engine import _illum_init
+    from specfast.doppler.runconfig import LsfModel
+
+    assert np.array_equal(_illum_init(LsfModel(), 3), np.zeros(3))
+    m = LsfModel(illumination="hermite", illumination_init=(0.1, -0.2))
+    assert np.allclose(_illum_init(m, 5), [0.1, -0.2, 0.1, -0.2, 0.1])
+
+
+def test_illumination_hold_keeps_held_coefficients_at_init():
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _shared_update
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_init=(0.0, 0.02, 0.0),
+        illumination_hold=(1,),
+        illumination_max_step=1.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    shared = {"illum": {}}
+    H = np.diag([4.0, 4.0, 4.0]) + 0.5
+    schur = {"illum": {("f1", 0): (H, np.array([1.0, 1.0, 1.0]))}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    assert phi[1] == 0.02
+    A = H[np.ix_([0, 2], [0, 2])]
+    assert np.allclose(phi[[0, 2]], np.linalg.solve(A, [1.0, 1.0]))
+
+
+def _per_order_case(tau_order, per_order=(0, 2)):
+    from types import SimpleNamespace
+
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_per_order=per_order,
+        tau_order_init=tau_order,
+        illumination_max_step=10.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    rng = np.random.default_rng(3)
+    Ho, go = [], []
+    for _ in range(3):
+        a = rng.normal(size=(3, 3))
+        Ho.append(a @ a.T + 3 * np.eye(3))
+        go.append(rng.normal(size=3))
+    schur = {
+        "illum": {("f1", 0): (sum(Ho), sum(go))},
+        "illum_o": {("f1", 0, o): (Ho[o], go[o]) for o in range(3)},
+    }
+    return cfg, schur, Ho, go
+
+
+def test_illumination_per_order_joint_step_matches_direct_solve():
+    from specfast.doppler.engine import _shared_update
+
+    cfg, schur, Ho, go = _per_order_case(0.5)
+    shared = {"illum": {}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    dl = np.array([shared["illum_order"][("f1", 0, o)] for o in range(3)])
+    assert np.all(dl[:, 1] == 0.0)
+    # direct: minimise sum_o chi2_o(phi + delta_o) + |delta_o[S]|^2 / tau^2
+    S = [0, 2]
+    n, m = 3, 2
+    N = n + 3 * m
+    A, b = np.zeros((N, N)), np.zeros(N)
+    for o in range(3):
+        E = np.zeros((n, N))
+        E[:, :n] = np.eye(n)
+        for j, s in enumerate(S):
+            E[s, n + o * m + j] = 1.0
+        A += E.T @ Ho[o] @ E
+        b += E.T @ go[o]
+    A[n:, n:] += np.eye(3 * m) / 0.5**2
+    x = np.linalg.solve(A, b)
+    assert np.allclose(phi, x[:n])
+    assert np.allclose(dl[:, S].ravel(), x[n:])
+
+
+def test_illumination_per_order_tight_prior_reduces_to_common_kernel():
+    from specfast.doppler.engine import _shared_update
+
+    cfg, schur, Ho, go = _per_order_case(1e-6)
+    shared = {"illum": {}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    assert np.allclose(shared["illum"][("f1", 0)], np.linalg.solve(sum(Ho), sum(go)), atol=1e-6)
+    assert max(np.abs(v).max() for v in shared["illum_order"].values()) < 1e-5
+
+
+def test_illumination_order_em_centres_means_over_orders():
+    from specfast.doppler.engine import _illum_order_em
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(illumination="hermite", illumination_per_order=(0,))
+    store = {
+        (f, 0, o): np.array([0.1 * o + 0.01 * k, 0.0])
+        for k, f in enumerate(["a", "b", "c"])
+        for o in range(4)
+    }
+    oh = {}
+    tau = _illum_order_em({"illum_order": store}, oh, lsf)
+    nu = np.array([oh["nu"][(0, o)][0] for o in range(4)])
+    assert abs(nu.sum()) < 1e-12
+    assert np.allclose(np.diff(nu), 0.1)
+    assert tau[0] > 0.1
