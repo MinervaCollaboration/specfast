@@ -967,6 +967,11 @@ class OrderWorker:
             illumination=illum,
             basis=basis,
             basis_step_mps=bstep,
+            hermite_orders=tuple(m.hermite_orders),
+            illum_trend=m.illumination_trend,
+            x_lambda=float(
+                (0.5 * (grid.lnlam[0] + grid.lnlam[-1]) - np.log(m.illumination_ref_angstrom)) / 0.1
+            ),
             name="lsf",
         )
         row = row.copy()
@@ -1708,7 +1713,10 @@ def _shared_update(cfg, shared, schur, frames_era, hyper):
                 d = np.linalg.solve(H + P, np.atleast_1d(g) - P @ (phi - mu))
             except np.linalg.LinAlgError:
                 continue
-            d = np.clip(d, -3.0, 3.0) if lsf.illumination == "basis" else np.clip(d, -0.05, 0.05)
+            lim = lsf.illumination_max_step
+            if lim is None:
+                lim = 3.0 if lsf.illumination == "basis" else 0.05
+            d = np.clip(d, -lim, lim)
             shared["illum"][key] = phi + d
             try:
                 shared.setdefault("illum_var", {})[key] = np.diag(np.linalg.inv(H + P))

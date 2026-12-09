@@ -6,6 +6,7 @@ component's read-only static data. See :mod:`specfast.doppler.components`.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -270,7 +271,21 @@ class GaussHermiteLSF:
     - ``"basis"``: ``illum`` = coefficients of empirical zero-sum kernel
       perturbations ``basis`` (nk, L) on a velocity grid of ``basis_step_mps``
       (one unit = one standard deviation of the B-star scatter), added to
-      the static kernel and renormalized.
+      the static kernel and renormalized;
+    - ``"hermite"``: ``illum`` = Gauss-Hermite coefficients ``h_n`` for
+      ``n`` in ``hermite_orders`` (inclusive; ``n >= 2``, since ``n = 1`` is
+      a shift), in the convention of :func:`gh_kernel`: the node kernel gains
+      ``G(y) sum_n h_n H_n(y) / sqrt(2^n n!)`` with ``G`` the node's
+      Gaussian and ``y = u / sigma`` at the node's own width, then is
+      renormalized. A slit-fed spectrograph's per-exposure profile (seeing,
+      guiding, slit illumination) needs more freedom than ``gh``.
+
+    With ``illum_trend``, every coefficient gains a linear wavelength
+    dependence: ``illum`` = [c, c'] (twice as long) and the kernel uses
+    ``c + c' x`` with ``x = x_lambda`` the block's wavelength coordinate
+    (``ln(lambda / lambda_ref) / 0.1``, set by the caller). For a slit-fed
+    spectrograph the illumination (seeing, guiding offset, atmospheric
+    dispersion) changes smoothly with wavelength.
 
     ``illum`` is declared ``fixed``: the per-block fit leaves it alone and a
     shared-parameter step fits it across the orders of an exposure, under a
@@ -289,11 +304,23 @@ class GaussHermiteLSF:
     sig_ref_mps: float = 1500.0
     basis: np.ndarray | None = None
     basis_step_mps: float | None = None
+    #: Gauss-Hermite orders (first, last) of the ``hermite`` illumination.
+    hermite_orders: tuple[int, int] = (2, 8)
+    #: Linear wavelength trend of every illumination coefficient.
+    illum_trend: bool = False
+    #: Wavelength coordinate of the block (``illum_trend``).
+    x_lambda: float = 0.0
     name: str = "lsf"
 
     def __post_init__(self) -> None:
-        if self.illumination not in ("gh", "basis", "none"):
-            raise ValueError(f"illumination must be gh, basis or none, got {self.illumination!r}")
+        if self.illumination not in ("gh", "hermite", "basis", "none"):
+            raise ValueError(
+                f"illumination must be gh, hermite, basis or none, got {self.illumination!r}"
+            )
+        if self.illumination == "hermite":
+            n0, n1 = (int(v) for v in self.hermite_orders)
+            if not 2 <= n0 <= n1:
+                raise ValueError(f"hermite_orders must satisfy 2 <= first <= last, got {(n0, n1)}")
         if self.illumination == "basis":
             if self.basis is None or self.basis_step_mps is None:
                 raise ValueError("basis illumination needs basis and basis_step_mps")
@@ -316,11 +343,26 @@ class GaussHermiteLSF:
 
     @property
     def n_illum(self) -> int:
+        return self.n_illum_base * (2 if self.illum_trend and self.n_illum_base else 1)
+
+    @property
+    def n_illum_base(self) -> int:
+        """Illumination coefficients before the wavelength trend."""
         if self.illumination == "gh":
             return 2
+        if self.illumination == "hermite":
+            return int(self.hermite_orders[1]) - int(self.hermite_orders[0]) + 1
         if self.illumination == "basis":
             return int(self.basis.shape[0])
         return 0
+
+    def illum_at_block(self, params: Params) -> np.ndarray:
+        """The illumination coefficients at this block (trend applied)."""
+        il = np.asarray(params["illum"], dtype=np.float64)
+        nb = self.n_illum_base
+        if self.illum_trend:
+            return il[:nb] + il[nb:] * self.x_lambda
+        return il
 
     def parameters(self) -> tuple[ParameterSpec, ...]:
         specs = [
@@ -368,7 +410,7 @@ class GaussHermiteLSF:
         hh3 = h3 + h3g * u
         hh4 = np.full_like(u, h4)
         if self.illumination == "gh":
-            dw, dh = (float(v) for v in params["illum"])
+            dw, dh = (float(v) for v in self.illum_at_block(params))
             r = self.sig_ref_mps
             s2 = np.clip(sig * sig + 2.0 * dw * r * r, (0.2 * s0) ** 2, None)
             hh3 = hh3 + dh * (r / sig) ** 3
@@ -378,14 +420,30 @@ class GaussHermiteLSF:
     def kernels(self, params: Params, coords: LnGrid) -> list[np.ndarray]:
         """The normalized kernel at each node, on the fine grid."""
         sig, h3, h4 = self.node_shapes(params)
+        il = self.illum_at_block(params) if self.illumination in ("basis", "hermite") else None
         out = []
         for k in range(sig.size):
             ker = gh_kernel(sig[k], h3[k], h4[k], coords.step_mps, self.half_width)
             if self.illumination == "basis":
-                ker = ker + np.asarray(params["illum"], dtype=np.float64) @ self.basis
+                ker = ker + il @ self.basis
+                ker = ker / ker.sum()
+            elif self.illumination == "hermite":
+                ker = ker + self._hermite_perturbation(il, sig[k], coords.step_mps)
                 ker = ker / ker.sum()
             out.append(ker)
         return out
+
+    def _hermite_perturbation(self, h: np.ndarray, sigma_mps: float, step_mps: float) -> np.ndarray:
+        """``G(y) sum_n h_n H_n(y) / sqrt(2^n n!)`` with ``G`` the unit-sum
+        sampled Gaussian of width ``sigma_mps``."""
+        y = np.arange(-self.half_width, self.half_width + 1) * (step_mps / max(sigma_mps, 1e-6))
+        g = np.exp(-0.5 * y * y)
+        g /= g.sum()
+        n0, n1 = (int(v) for v in self.hermite_orders)
+        c = np.zeros(n1 + 1)
+        for j, n in enumerate(range(n0, n1 + 1)):
+            c[n] = h[j] / np.sqrt(2.0**n * math.factorial(n))
+        return g * np.polynomial.hermite.hermval(y, c)
 
     def evaluate(self, params: Params, coords: LnGrid, ctx: ExposureContext) -> np.ndarray:
         """The kernel at the middle node (a representative single kernel)."""
