@@ -693,3 +693,23 @@ def test_separability_warning_names_the_degenerate_star(tmp_path):
     (tmp_path / "progress.log").unlink()
     _check_separability(pc2, tmp_path, [row])
     assert "already fixed from iodine.correction_file" in (tmp_path / "progress.log").read_text()
+
+
+def test_sweep_change_faint_star_and_empty():
+    from specfast.doppler.engine import _sweep_change
+
+    # bright: only the velocities under 20 m/s count
+    prev = {(f"f{i}", "S"): (0.0, 5.0) for i in range(12)}
+    vel = {k: (0.1 * i, 5.0) for i, k in enumerate(sorted(prev))}
+    vel[("f0", "S")] = (100.0, 50.0)
+    r = _sweep_change(prev, vel, {}, {})
+    assert r["n_dv"] == 11 and r["dv_threshold_mps"] == 20.0 and r["dv_max"] < 1.0
+    # faint: no velocity under 20 m/s -> the better half by error
+    vel = {k: (0.0, 40.0 + i) for i, k in enumerate(sorted(prev))}
+    r = _sweep_change(prev, vel, {}, {})
+    assert r["n_dv"] == 6 and r["dv_threshold_mps"] > 20.0 and r["dv_p95"] == 0.0
+    # nothing comparable: no statistics, so no convergence
+    r = _sweep_change(prev, vel, {k: "gated" for k in prev}, {})
+    assert r == {"n_dv": 0, "dv_threshold_mps": 20.0}
+    nan = {k: (np.nan, np.nan) for k in prev}
+    assert "dv_p95" not in _sweep_change(prev, nan, {}, {})

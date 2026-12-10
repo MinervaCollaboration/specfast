@@ -1781,6 +1781,51 @@ def _berv_pattern(cfg, bl, vel, off):
     return f, coefs
 
 
+#: Velocity error [m/s] below which an (exposure, channel) velocity counts as
+#: well measured for the sweep-to-sweep convergence statistics.
+DV_ERROR_MPS = 20.0
+#: Fewer well-measured velocities than this (or than all candidates): the
+#: statistics use the better-measured half instead (faint stars).
+DV_MIN_N = 10
+
+
+def _sweep_change(prev: dict, vel: dict, gated, prev_gated) -> dict:
+    """Velocity change between two sweeps, over the well-measured
+    (exposure, channel) velocities: error (inflated by the block scatter)
+    under ``DV_ERROR_MPS``, gated in neither sweep, the median change
+    removed. When fewer than ``DV_MIN_N`` qualify (a faint star with no
+    channel that good), the threshold becomes the median error of the
+    candidates, so the better half is used; ``dv_threshold_mps`` records it.
+    No candidates: only ``n_dv = 0``; without ``dv_p95`` the sweep does not
+    count as converged."""
+    cand = [
+        k
+        for k in set(prev) & set(vel)
+        if k not in gated
+        and k not in prev_gated
+        and np.isfinite(vel[k][0])
+        and np.isfinite(vel[k][1])
+        and np.isfinite(prev[k][0])
+    ]
+    thr = DV_ERROR_MPS
+    common = sorted(k for k in cand if vel[k][1] < thr)
+    if len(common) < min(DV_MIN_N, len(cand)):
+        thr = float(np.median([vel[k][1] for k in cand]))
+        common = sorted(k for k in cand if vel[k][1] <= thr)
+    out = {"n_dv": len(common), "dv_threshold_mps": thr}
+    if not common:
+        return out
+    dv = np.array([vel[k][0] - prev[k][0] for k in common])
+    dv = dv - np.median(dv)
+    out.update(
+        dv_max=float(np.max(np.abs(dv))),
+        dv_p95=float(np.percentile(np.abs(dv), 95)),
+        dv_med=float(np.median(np.abs(dv))),
+        dv_rms=float(np.sqrt(np.mean(dv**2))),
+    )
+    return out
+
+
 def _usable(key, vel, gated) -> bool:
     return key in vel and key not in gated
 
@@ -2042,21 +2087,8 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             if gated:
                 rec["gated"] = {f"{k[0]}/{k[1]}": why for k, why in sorted(gated.items())[:20]}
             if prev is not None:
-                # well-measured (exposure, channel) velocities only (error,
-                # inflated by the block scatter, < 20 m/s; not gated)
-                common = sorted(
-                    k
-                    for k in set(prev) & set(vel)
-                    if vel[k][1] < 20.0 and k not in gated and k not in prev_gated
-                )
-                dv = np.array([vel[k][0] - prev[k][0] for k in common])
-                dv = dv - np.median(dv)
-                rec["dv_max"] = float(np.max(np.abs(dv)))
-                rec["dv_p95"] = float(np.percentile(np.abs(dv), 95))
-                rec["dv_med"] = float(np.median(np.abs(dv)))
-                rec["dv_rms"] = float(np.sqrt(np.mean(dv**2)))
-                rec["n_dv"] = len(common)
-                if conv["sweeps"] and "dv_rms" in conv["sweeps"][-1]:
+                rec.update(_sweep_change(prev, vel, gated, prev_gated))
+                if "dv_rms" in rec and conv["sweeps"] and "dv_rms" in conv["sweeps"][-1]:
                     rec["dv_ratio"] = rec["dv_rms"] / max(conv["sweeps"][-1]["dv_rms"], 1e-12)
             upd = _shared_update(cfg, shared, schur, frames_era, hyper)
             rec.update({k: v for k, v in upd.items() if k != "illum_hyper"})
