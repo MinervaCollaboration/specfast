@@ -1,0 +1,77 @@
+"""NRES -> .proc.fits for the Doppler engine (synthetic BANZAI-NRES files only)."""
+
+import numpy as np
+import pytest
+from astropy.io import fits
+
+from specfast.converters.kiwispec_proc import read_proc
+from specfast.converters.nres import NPIX, ORDERS
+from specfast.converters.nres_proc import SHAPE, SITES, write_nres_proc, write_proc_arrays
+from specfast.instrument import load_instrument
+from tests.test_nres import make_e92
+
+
+@pytest.mark.parametrize("sci", [0, 2])
+def test_write_nres_proc_round_trip(tmp_path, sci):
+    src = tmp_path / "x-e92-1d.fits"
+    rows = make_e92(src, sci_fibre=sci)
+    dest = write_nres_proc(src, tmp_path / "x.proc.fits", blaze=True)
+    with fits.open(dest) as hl:
+        assert hl[0].data.shape == SHAPE
+        assert hl[0].header["X2GAIN"] == 1.0
+        assert hl[0].header["SCIFIBER"] == sci
+        assert hl[2].data.dtype.kind == "f" and hl[2].data.dtype.itemsize == 8
+    spec = read_proc(dest, load_instrument("nres"))
+    a = spec.arms[0]
+    _, m, f, w, flux, unc, bz, mask = rows[1]  # first science-fibre row
+    i = m - ORDERS[0]
+    good = (mask == 0) & (w > 0)
+    np.testing.assert_allclose(a.flux[f, i][good], (flux / bz)[good], rtol=1e-6)
+    np.testing.assert_allclose(a.variance[f, i][good], (unc**2 / bz**2)[good], rtol=1e-5)
+    np.testing.assert_allclose(a.wavelength[f, i][good], w[good], rtol=0, atol=1e-9)
+    assert not np.isfinite(a.variance[f, i][~good]).any()
+    # orders with no trace stay masked
+    assert not np.isfinite(a.variance[f, 0]).any()
+
+
+def test_science_only_masks_other_fibres(tmp_path):
+    src = tmp_path / "x-e92-1d.fits"
+    make_e92(src, sci_fibre=2)
+    dest = write_nres_proc(src, tmp_path / "x.proc.fits", science_only=True)
+    with fits.open(dest) as hl:
+        good = hl["MASK"].data.astype(bool)
+    assert good[2].any() and not good[0].any() and not good[1].any()
+
+
+def test_write_proc_arrays_places_one_fibre(tmp_path):
+    orders = [80, 81]
+    w = np.vstack([np.linspace(5000, 5050, NPIX), np.linspace(5050, 5100, NPIX)])
+    f = np.full((2, NPIX), 100.0)
+    v = np.full((2, NPIX), 4.0)
+    g = np.ones((2, NPIX), bool)
+    g[0, 5] = False
+    bz = np.full((2, NPIX), 2.0)
+    dest = write_proc_arrays(
+        tmp_path / "y.proc.fits",
+        0,
+        orders,
+        f,
+        v,
+        w,
+        g,
+        {"DATE-OBS": "2021-01-01T00:00:00", "EXPTIME": 600.0, "AIRMASS": 1.2, "SITEID": "lsc"},
+        blaze_array=bz,
+    )
+    with fits.open(dest) as hl:
+        fl, iv, wv, mk = (hl[k].data for k in range(4))
+        h = hl[0].header
+        assert h["AIRMASS1"] == 1.2 and h["SITEID"] == "lsc"
+        assert (h["LATITUDE"], h["LONGITUD"], h["HEIGHT"]) == SITES["lsc"]
+        assert h["X2SITE"] == "nres_proc.SITES" and "SITES['lsc']" in str(h["HISTORY"])
+    i = 80 - ORDERS[0]
+    assert fl[0, i, 0] == pytest.approx(50.0) and iv[0, i, 0] == pytest.approx(1.0)
+    assert mk[0, i, 5] == 0 and mk[0, i, 6] == 1
+    assert mk.sum() == 2 * NPIX - 1
+    np.testing.assert_allclose(wv[0, i + 1], w[1])
+    with pytest.raises(ValueError):
+        write_proc_arrays(tmp_path / "z.proc.fits", 1 + 5, orders, f, v, w, g, {})
