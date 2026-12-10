@@ -148,3 +148,24 @@ def test_fixed_template_learns_and_applies_the_iodine_correction(tmp_path):
         assert col in e.colnames
     assert np.all(np.asarray(e["v_err"]) >= np.asarray(e["v_err_formal"]))
     assert (on / "era_steps.tsv").read_text().startswith("kind\tgroup\tera")
+
+
+def test_channel_gate_catches_a_shared_single_block_failure():
+    # every channel of one exposure rests on a single block and is equally
+    # far off: the differential test cannot see it and the one-block error
+    # is not inflated, so only the block-count gate catches it
+    rng = np.random.default_rng(3)
+    vel, nb = {}, {}
+    for e in range(10):
+        rv = rng.normal(0, 3.0)
+        for c in "ABCD":
+            vel[(f"f{e}", c)] = (rv + rng.normal(0, 2.0), 2.0)
+            nb[(f"f{e}", c)] = 18
+    for c in "ABCD":
+        vel[("f4", c)] = (45700.0, 2.0)
+        nb[("f4", c)] = 1
+    assert channel_gate(vel, SolverConfig()) == {}
+    gated = channel_gate(vel, SolverConfig(), nb)
+    assert set(gated) == {("f4", c) for c in "ABCD"}
+    assert all("blocks" in why for why in gated.values())
+    assert channel_gate(vel, SolverConfig(channel_min_block_frac=0), nb) == {}

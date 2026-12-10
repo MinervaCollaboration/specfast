@@ -412,6 +412,10 @@ class SolverConfig:
     #: (robust spread and its own error combined).
     channel_max_err_factor: float = 10.0
     channel_max_dev_sigma: float = 5.0
+    #: Also keep out a channel whose velocity rests on fewer than this
+    #: fraction of the median number of usable blocks of that channel's
+    #: velocities (0 = off).
+    channel_min_block_frac: float = 0.25
 
 
 @dataclass(frozen=True)
