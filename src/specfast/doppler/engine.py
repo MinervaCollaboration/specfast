@@ -70,6 +70,7 @@ import multiprocessing as mp
 import pickle
 import time
 import traceback
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1830,7 +1831,7 @@ def _usable(key, vel, gated) -> bool:
     return key in vel and key not in gated
 
 
-def channel_gate(vel, solver) -> dict:
+def channel_gate(vel, solver, nblocks=None) -> dict:
     """(exposure, channel) velocities kept out of the convergence metric and
     the template step, as {key: reason}. ``vel``: {(frame, channel): (v,
     error)} with the errors inflated by the block scatter
@@ -1844,11 +1845,27 @@ def channel_gate(vel, solver) -> dict:
       (robust spread of those differences, 1.4826 MAD) combined in
       quadrature with its own error. Needs an exposure with two channels or
       more and a channel seen in three exposures or more; with two channels
-      an inconsistent pair gates both.
+      an inconsistent pair gates both;
+    - ``blocks``: the velocity rests on fewer than
+      ``solver.channel_min_block_frac`` times the median number of usable
+      blocks of that channel's velocities (``nblocks``: {key: count}; not
+      applied without it). A velocity from one or two blocks has no
+      block scatter to inflate its error, and a shared failure (all
+      channels of an exposure equally wrong) escapes the differential test.
     """
     gated: dict = {}
     if not vel:
         return gated
+    fb = solver.channel_min_block_frac
+    if fb > 0 and nblocks:
+        bych: dict = {}
+        for k in vel:
+            bych.setdefault(k[1], []).append(nblocks.get(k, 0))
+        for k in vel:
+            nmin = fb * float(np.median(bych[k[1]]))
+            n = nblocks.get(k, 0)
+            if n < nmin:
+                gated[k] = f"blocks {n} < {fb:g} x median {nmin / fb:.3g}"
     fe = solver.channel_max_err_factor
     if fe > 0:
         med = float(np.median([s for _, s in vel.values()]))
@@ -2060,7 +2077,8 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             )
             vel_formal = vel
             vel = scatter_inflated(vel, scat)
-            gated = channel_gate(vel, cfg.solver)
+            nb_key = Counter(bl["key"][i] for i in np.where(ok)[0])
+            gated = channel_gate(vel, cfg.solver, nb_key)
             rec = dict(
                 sweep=sweep,
                 seconds=time.time() - t0,
