@@ -28,8 +28,13 @@ Two entry points:
 variance by its square, and masks pixels where the blaze is below
 ``blaze_floor`` of its order maximum; the engine's low-order continuum
 cannot follow NRES's full blaze shape across 4096 pixels. ``X2BLAZE``
-records the choice. ``AIRMASS`` is also written as ``AIRMASS1`` (the engine
-reads airmass per channel).
+records the choice. ``blaze_smooth`` (odd pixel count, default none) divides by
+a Savitzky-Golay-smoothed blaze (cubic over that window) instead of the raw one:
+the lamp flat's own pixel-scale structure (about 0.5% rms in the red, several
+percent in the blue NRES orders) is otherwise stamped into every frame as a
+fixed detector-frame pattern, which a data-learned template partly absorbs and
+which then pulls velocities toward the observed frame. ``AIRMASS`` is also
+written as ``AIRMASS1`` (the engine reads airmass per channel).
 
 BANZAI-NRES ``e92-1d`` headers carry ``SITEID`` but not the observatory's
 position, which the engine reads per frame (``LATITUDE``, ``LONGITUD``,
@@ -63,11 +68,39 @@ SITES = {
 }
 
 
-def _divide_blaze(flux, var, good, bz, floor):
+def smooth_blaze(bz, window):
+    """Savitzky-Golay (cubic) smoothing of each blaze row over ``window`` pixels;
+    non-finite or non-positive pixels are bridged by linear interpolation first
+    and stay non-finite in the result."""
+    from scipy.signal import savgol_filter
+
+    bz = np.array(bz, np.float64, copy=True)
+    out = np.full_like(bz, np.nan)
+    rows = bz.reshape(-1, bz.shape[-1])
+    res = out.reshape(-1, bz.shape[-1])
+    x = np.arange(bz.shape[-1])
+    for i, b in enumerate(rows):
+        ok = np.isfinite(b) & (b > 0)
+        if ok.sum() < window:
+            continue
+        filled = np.interp(x, x[ok], b[ok])
+        sm = savgol_filter(filled, window, 3, mode="interp")
+        res[i] = np.where(ok, sm, np.nan)
+    return out
+
+
+def _divide_blaze(flux, var, good, bz, floor, smooth=None):
+    if smooth:
+        bz = smooth_blaze(bz, smooth)
     peak = np.nanmax(np.where(np.isfinite(bz), bz, -np.inf), axis=-1, keepdims=True)
     good = good & np.isfinite(bz) & (bz > 0) & (bz >= floor * peak)
     bz = np.where(good, bz, 1.0)
     return flux / bz, var / bz**2, good
+
+
+def _blaze_note(floor, smooth):
+    sm = f", SG-smoothed {smooth} px" if smooth else ""
+    return f"lamp-flat blaze divided, floor {floor}{sm}"
 
 
 def complete_wavelength(wave, n_edge=200):
@@ -158,6 +191,7 @@ def write_nres_proc(
     overwrite: bool = False,
     blaze: bool = True,
     blaze_floor: float = 0.15,
+    blaze_smooth: int | None = None,
     wavelength: np.ndarray | None = None,
     wavelength_source: str | None = None,
     science_only: bool = False,
@@ -169,7 +203,9 @@ def write_nres_proc(
     good = (a.mask == 0) & np.isfinite(a.variance) & (a.variance > 0) & np.isfinite(a.wavelength)
     fl, va = a.flux, a.variance
     if blaze:
-        fl, va, good = _divide_blaze(fl, va, good, read_banzai_blaze(src), blaze_floor)
+        fl, va, good = _divide_blaze(
+            fl, va, good, read_banzai_blaze(src), blaze_floor, blaze_smooth
+        )
     prim = fits.getheader(src, 0)
     if science_only:
         sci = prim.get("SCIFIBER")
@@ -179,7 +215,7 @@ def write_nres_proc(
         keep[int(sci)] = True
         good &= keep[:, None, None]
     note = {
-        "X2BLAZE": (f"lamp-flat blaze divided, floor {blaze_floor}" if blaze else "none", "blaze"),
+        "X2BLAZE": (_blaze_note(blaze_floor, blaze_smooth) if blaze else "none", "blaze"),
         "X2WAVE": ((wavelength_source or a.wavelength_source)[:68], "wavelength source"),
         "X2SRC": (src.name[:68], "converted by specfast.converters.nres_proc"),
     }
@@ -197,6 +233,7 @@ def write_proc_arrays(
     header: dict | fits.Header,
     blaze_array: np.ndarray | None = None,
     blaze_floor: float = 0.15,
+    blaze_smooth: int | None = None,
     wavelength_source: str = "",
     source_name: str = "",
     overwrite: bool = False,
@@ -224,11 +261,13 @@ def write_proc_arrays(
         & (w > 0)
     )
     if blaze_array is not None:
-        f, v, g = _divide_blaze(f, v, g, np.asarray(blaze_array, np.float64), blaze_floor)
+        f, v, g = _divide_blaze(
+            f, v, g, np.asarray(blaze_array, np.float64), blaze_floor, blaze_smooth
+        )
     fl[fibre, idx], va[fibre, idx], wv[fibre, idx], gd[fibre, idx] = f, v, w, g
     note = {
         "X2BLAZE": (
-            f"lamp-flat blaze divided, floor {blaze_floor}" if blaze_array is not None else "none",
+            _blaze_note(blaze_floor, blaze_smooth) if blaze_array is not None else "none",
             "blaze",
         ),
         "X2WAVE": (wavelength_source[:68], "wavelength source"),

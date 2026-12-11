@@ -141,3 +141,33 @@ def test_complete_wavelength_is_continuous_for_a_non_polynomial_row():
     ok = np.isfinite(src) & (src > 0)
     assert np.all(np.diff(row) > 0)
     np.testing.assert_array_equal(row[ok], w[ok])
+
+
+def test_smoothed_blaze_keeps_the_flat_pixel_pattern_out_of_the_spectrum(tmp_path):
+    # the science frame sees the smooth blaze; the lamp flat adds its own pixel-scale structure
+    x = np.arange(NPIX)
+    smooth = 1.0 - ((x - NPIX / 2) / NPIX) ** 2
+    rng = np.random.default_rng(1)
+    flat = smooth * (1 + 0.03 * rng.standard_normal(NPIX))
+    w = np.linspace(4200, 4250, NPIX)[None]
+    f = (100.0 * smooth)[None]
+    args = (np.ones((1, NPIX)), w, np.ones((1, NPIX), bool), {"SITEID": "lsc"})
+    hdr = {}
+    for name, sm in (("raw", None), ("sg", 201)):
+        dest = write_proc_arrays(
+            tmp_path / f"{name}.proc.fits",
+            0,
+            [110],
+            f,
+            *args,
+            blaze_array=flat[None],
+            blaze_smooth=sm,
+        )
+        with fits.open(dest) as hl:
+            fl, mk = hl[0].data[0, 110 - ORDERS[0]], hl[3].data[0, 110 - ORDERS[0]]
+            hdr[name] = hl[0].header["X2BLAZE"]
+        inner = (mk == 1) & (x > 300) & (x < NPIX - 300)
+        hdr[name + "_rms"] = np.std(fl[inner] / 100.0 - 1)
+    assert hdr["raw_rms"] > 0.02  # the flat's pattern, stamped in
+    assert hdr["sg_rms"] < 0.004  # gone, apart from the smoothing's own noise
+    assert "SG-smoothed 201 px" in hdr["sg"] and "SG" not in hdr["raw"]
