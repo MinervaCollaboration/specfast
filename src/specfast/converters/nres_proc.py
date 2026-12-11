@@ -70,25 +70,36 @@ def _divide_blaze(flux, var, good, bz, floor):
     return flux / bz, var / bz**2, good
 
 
-def complete_wavelength(wave, degree=5):
+def complete_wavelength(wave, n_edge=200):
     """Fill every non-finite or non-positive pixel of each trace's wavelength row
-    with a polynomial in pixel fitted to the trace's valid pixels, so that a
-    trace with any valid wavelength has a complete, monotonic row (the engine
-    windows a trace by its first and last wavelength). Masked pixels keep their
-    MASK flag; rows with fewer than 4 * degree valid pixels stay 0."""
+    so that a trace with valid wavelengths has a complete, increasing row (the
+    engine windows a trace by its first and last wavelength). Valid pixels are
+    unchanged. Interior gaps: linear interpolation between valid neighbours.
+    Leading/trailing gaps: a quadratic in pixel fitted to the ``n_edge`` valid
+    pixels nearest that end, shifted to equal the end pixel exactly, so the row
+    is continuous there. Masked pixels keep their MASK flag; rows with fewer than
+    ``n_edge`` valid pixels stay 0."""
     wave = np.array(wave, dtype=np.float64, copy=True)
     flat = wave.reshape(-1, wave.shape[-1])
-    x = np.arange(flat.shape[-1])
-    xs = (x - x.mean()) / x.std()
+    x = np.arange(flat.shape[-1], dtype=float)
     for row in flat:
         ok = np.isfinite(row) & (row > 0)
         if ok.all():
             continue
-        if ok.sum() < 4 * degree:
+        if ok.sum() < n_edge:
             row[:] = 0.0
             continue
-        c = np.polynomial.polynomial.polyfit(xs[ok], row[ok], degree)
-        row[~ok] = np.polynomial.polynomial.polyval(xs[~ok], c)
+        xi, yi = x[ok], row[ok]
+        f, last = int(xi[0]), int(xi[-1])
+        inner = ~ok & (x > f) & (x < last)
+        row[inner] = np.interp(x[inner], xi, yi)
+        for sl, xe, ye, x0 in (
+            (slice(0, f), xi[:n_edge], yi[:n_edge], f),
+            (slice(last + 1, None), xi[-n_edge:], yi[-n_edge:], last),
+        ):
+            if x[sl].size:
+                c = np.polynomial.polynomial.polyfit(xe - x0, ye, 2)
+                row[sl] = row[x0] + np.polynomial.polynomial.polyval(x[sl] - x0, c) - c[0]
     return wave
 
 

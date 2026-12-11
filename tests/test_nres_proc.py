@@ -126,3 +126,18 @@ def test_wavelength_rows_are_complete_where_flux_is_masked(tmp_path):
     assert not np.isfinite(a.variance[2, 86 - ORDERS[0]][~good[0]]).any()
     # a trace with no wavelength stays empty
     assert np.all(a.wavelength[0, 0] == 0)
+
+
+def test_complete_wavelength_is_continuous_for_a_non_polynomial_row():
+    # a real solution is not a low-order polynomial over the order; the fill
+    # must not leave a step where the valid pixels end
+    from specfast.converters.nres_proc import complete_wavelength
+
+    x = np.arange(NPIX)
+    w = 5000 + 0.0125 * x + 1e-7 * x**2 + 0.02 * np.sin(x / 90.0)
+    src = np.where((x < 500) | (x > 4020), np.nan, w)
+    src[2000:2010] = 0.0  # an interior gap
+    row = complete_wavelength(src[None])[0]
+    ok = np.isfinite(src) & (src > 0)
+    assert np.all(np.diff(row) > 0)
+    np.testing.assert_array_equal(row[ok], w[ok])
