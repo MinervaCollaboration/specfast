@@ -6867,3 +6867,42 @@ headers. A target block without proper motion defaults to zero; for a
 star moving about 2 arcsec/yr that is an annual error of a few m/s
 within a decade of the catalogue epoch. Full-sample target configs must
 carry Gaia astrometry.
+
+## 2026-12-11: nres8 pre-lock engine test (train rows only): NRES engine velocities carry a common slope against BERV; lock on hold (branch nres8)
+
+The pre-lock check in `studies/nres8/README.md`: `prep.py --train-only` (587 train frames,
+28 standards, one `infer` target per star, orders m = 78-112, whole-order blocks, pipeline e12
+wavelengths without perturbation, fixed Gaussian LSF). The run converged to a fixed point in 7 of
+10 sweeps (at sweep 7: median change 0.003 m/s, 95th percentile 0.01 m/s). 571 of 587 frames got an
+exposure velocity; the others were gated for too few blocks. Separability warnings went to HD 23472,
+HD 15337, sigma Dra and HD 217107, which stay out of the primary metric as pre-registered.
+
+Comparison on the 319 train frames shared with bluew2 sample q (19 stars, 181 star-nights).
+Nightly means were fitted with star offsets plus era-cell zero-points:
+
+| | night-to-night rms (m/s) | with one common alpha * BERV term | alpha (m/s per km/s) |
+|---|---|---|---|
+| engine (E0) | 42.6 | 21.8 | -2.23 |
+| W | 15.6 | 15.6 | -0.05 |
+
+- The slope is negative for 15 of 19 stars. Per order it is near 0 in the red (about 6000 A) and
+  grows toward the blue: about -1 near 5000 A and -7 to -10 at 4200-4400 A, where line flux is low.
+  That is not tellurics.
+- The barycentric correction agrees with the header BARYCORR to 4.5 m/s rms and does not track the
+  residual.
+- Within-night scatter is similar (engine 19, W 15.5 m/s per frame). The excess lies between nights.
+- The hour-angle trend in engine minus W (corr 0.35) follows from this, because hour angle tracks
+  season, and so BERV, for each star.
+- Working reading, not yet tested: fixed detector-frame structure leaks into the inferred
+  templates. The likeliest source is the residual of blaze/lamp-flat division under a degree-2
+  continuum. It pulls velocities toward the observed frame, more strongly where line content is low.
+  `model.berv_pattern` cannot remove a common term, because it subtracts the order mean, and it is
+  disabled for multi-target runs.
+- Also seen: 254 blocks with |v| > 1e7 m/s flagged converged (195 of them HD 23472). They do not
+  reach the exposure velocities. `log.tsv` gives the reason `no_wavelength_start` for every block.
+  Both were reported to the core owner.
+
+What changes: the nres8 engine configuration is not final, so the PREREG does not lock. Its V-vs-W
+question would be dominated by this bias, not by the error model. The test rows stay untouched.
+The diagnosis and any fix are core questions. Only an input-side cause (converter blaze handling)
+would be fixed on the NRES side, and then this train-only test is rerun before the lock.

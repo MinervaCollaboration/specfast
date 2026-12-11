@@ -73,3 +73,8 @@ bluew2. Paired difference V - W. 7-day night-block bootstrap, 2000 draws, seed 0
 
 ## Deviations
 (none yet)
+
+## Pre-lock engine test (train rows only)
+2026-12-11: the run converged, but E0 shows a common slope against BERV (-2.2 m/s per km/s, growing toward
+the blue orders). Train night-to-night rms on the sample-q overlap is 42.6 m/s, against 15.6 m/s for W.
+See FINDINGS 2026-12-11. The configuration is not final, and the lock waits for the diagnosis.
