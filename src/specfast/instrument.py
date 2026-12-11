@@ -242,6 +242,13 @@ class HeaderKeywords:
     spectrograph_pressure: tuple[str, ...] = ()
     gas_cell_temperature: tuple[str, ...] = ()
     detector_temperature: tuple[str, ...] = ()
+    #: Observatory geodetic position written per frame [deg, deg, m]; used
+    #: (all three present) in place of the instrument-wide ``site``, for
+    #: instruments with units at several sites. ``site_name`` labels it.
+    site_latitude: tuple[str, ...] = ()
+    site_longitude: tuple[str, ...] = ()
+    site_height: tuple[str, ...] = ()
+    site_name: tuple[str, ...] = ()
     notes: str = ""
 
 

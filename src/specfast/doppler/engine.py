@@ -111,7 +111,7 @@ from specfast.doppler.template import (
     template_grid,
     velocity_scatter,
 )
-from specfast.instrument import Instrument, load_instrument
+from specfast.instrument import Instrument, Site, load_instrument
 from specfast.products import Mask
 from specfast.provenance import Provenance
 
@@ -136,6 +136,43 @@ class FrameInfo:
     airmass: tuple = (1.0, 1.0, 1.0, 1.0)
     #: Index of the frame's target (``targets_of(cfg)``).
     target: int = 0
+    #: Observatory of the frame: from the header's geodetic keywords when
+    #: the instrument names them, else the instrument-wide site.
+    site: Site | None = None
+
+
+def frame_site(h, instrument: Instrument) -> Site | None:
+    """The observatory of a frame with header ``h``: the header's geodetic
+    position (``header.site_latitude`` / ``site_longitude`` /
+    ``site_height``, all three needed) when present, else the
+    instrument-wide ``site`` (None if neither gives a position)."""
+    from specfast.converters.kiwispec_proc import header_value
+
+    hk = instrument.header
+    if hk.site_latitude and hk.site_longitude and hk.site_height:
+        try:
+            lat = float(header_value(h, hk.site_latitude))
+            lon = float(header_value(h, hk.site_longitude))
+            hgt = float(header_value(h, hk.site_height))
+        except (TypeError, ValueError):
+            lat = lon = hgt = np.nan
+        if np.isfinite([lat, lon, hgt]).all():
+            name = header_value(h, hk.site_name) if hk.site_name else None
+            return Site(
+                name=str(name).strip() if name is not None else f"{lat:.4f},{lon:.4f}",
+                latitude_deg=lat,
+                longitude_deg=lon,
+                height_m=hgt,
+            )
+    s = instrument.site
+    if s is None or s.latitude_deg is None or s.longitude_deg is None:
+        return None
+    return s
+
+
+def site_longitude(site: Site | None) -> float:
+    """East longitude [deg] for local-night numbering (0 if unknown)."""
+    return float(site.longitude_deg or 0.0) if site is not None else 0.0
 
 
 def targets_of(cfg: DopplerRunConfig) -> list[TargetConfig]:
@@ -317,6 +354,10 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 am.append(float(h.get(f"AIRMASS{t}", 1.0)))
             except (TypeError, ValueError):
                 am.append(1.0)
+        site = frame_site(h, instrument)
+        if site is None:
+            log.append((name, "", "", "no_site", "no header position and no instrument site"))
+            continue
         diag = None
         if inp.diag_suffix:
             dp = path[: -len(inp.suffix)] + inp.diag_suffix if path.endswith(inp.suffix) else None
@@ -332,6 +373,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 mjd_mid=float(t0.mjd) + 0.5 * exptime / 86400.0,
                 airmass=tuple(am),
                 target=ti,
+                site=site,
             )
         )
     if inp.limit:
@@ -343,9 +385,12 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 keep.append(f)
         frames = keep
     for ti, tg in enumerate(targets):
-        fs = [f for f in frames if f.target == ti]
-        if fs:
-            zb = provisional_z_bary(np.array([f.mjd_mid for f in fs]), tg.star, instrument.site)
+        bysite: dict = {}
+        for f in frames:
+            if f.target == ti:
+                bysite.setdefault(f.site, []).append(f)
+        for site, fs in bysite.items():
+            zb = provisional_z_bary(np.array([f.mjd_mid for f in fs]), tg.star, site)
             for f, z in zip(fs, zb, strict=True):
                 f.z_bary = float(z)
     return frames
@@ -1383,7 +1428,7 @@ class OrderWorker:
         ``correction``: the correction of a correction group, per target
         with a velocity (featureless targets constrain it directly)."""
         targets = targets_of(self.cfg)
-        lon = self.ins.site.longitude_deg or 0.0
+        lon_of = {f.name: site_longitude(f.site) for f in self.frames}
         rows = []
         for o in self.orders:
             sels: dict = {}
@@ -1397,12 +1442,15 @@ class OrderWorker:
                     sels.setdefault(("correction", t, cgl), []).append(key)
             for (kind, t, label), keys in sels.items():
                 sol = self.solvers[keys[0]]
-                zb, mjd = {}, {}
+                zb, night = {}, {}
                 for k in keys:
                     for i in self.sol_index[k]:
                         m = self.meta[o][i]
                         zb.setdefault(m["frame"], m["z_bary"])
-                        mjd.setdefault(m["frame"], m["mjd"])
+                        night.setdefault(
+                            m["frame"],
+                            int(np.floor(m["mjd"] + lon_of.get(m["frame"], 0.0) / 360.0 - 0.5)),
+                        )
                 flat = targets[t].mode == "flat"
                 row = dict(
                     order=o,
@@ -1410,7 +1458,7 @@ class OrderWorker:
                     target=targets[t].star.name,
                     group=label,
                     exposures=len(zb),
-                    nights=len({int(np.floor(x + lon / 360.0 - 0.5)) for x in mjd.values()}),
+                    nights=len(set(night.values())),
                     flat=flat,
                 )
                 if not flat:
@@ -2561,6 +2609,10 @@ def _write_outputs(
             tel=chans.index(ch),
             mjd_mid_utc=f.mjd_mid,
             z_bary_prov=f.z_bary,
+            site=f.site.name if f.site is not None else "",
+            site_lat_deg=f.site.latitude_deg if f.site is not None else np.nan,
+            site_lon_deg=f.site.longitude_deg if f.site is not None else np.nan,
+            site_height_m=(f.site.height_m or 0.0) if f.site is not None else np.nan,
             v=v,
             v_err=s,
             cz=float(C_MPS * measured_redshift(v, f.z_bary)),
@@ -2670,7 +2722,8 @@ def _apply_error_model(cfg, ins, out, frames) -> str:
         cfg.error_model.file,
         cfg.error_model.covariates_table,
         ra_deg={t.star.name: t.star.ra_deg for t in targets_of(cfg)},
-        longitude_deg=ins.site.longitude_deg or 0.0,
+        # hour angle needs one site; per-frame sites leave it to the table
+        longitude_deg=(ins.site.longitude_deg or 0.0) if ins.site is not None else None,
         era_of=lambda f, ch: era_label(ins, cfg, fdate[f], ch),
     )
 
@@ -2744,7 +2797,6 @@ def _write_era_steps(cfg, ins, out, fr, vel, tnames, gated):
     pairs and per-star gate counts are also reported in ``progress.log``."""
     from specfast.combine import era_steps, format_era_steps
 
-    lon = ins.site.longitude_deg or 0.0
     keys = [k for k in sorted(vel) if k[0] in fr]
     if not keys:
         return
@@ -2758,7 +2810,9 @@ def _write_era_steps(cfg, ins, out, fr, vel, tnames, gated):
         sigma=[vel[k][1] for k in keys],
         group=[k[1] for k in keys],
         # noon-to-noon local nights
-        night=np.floor(np.array([x.mjd_mid for x in f]) + lon / 360.0 - 0.5).astype(int),
+        night=np.floor(
+            np.array([x.mjd_mid + site_longitude(x.site) / 360.0 for x in f]) - 0.5
+        ).astype(int),
         gated=isg,
     )
     (out / "era_steps.tsv").write_text(format_era_steps(srows, prows))

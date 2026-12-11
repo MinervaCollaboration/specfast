@@ -713,3 +713,49 @@ def test_sweep_change_faint_star_and_empty():
     assert r == {"n_dv": 0, "dv_threshold_mps": 20.0}
     nan = {k: (np.nan, np.nan) for k in prev}
     assert "dv_p95" not in _sweep_change(prev, nan, {}, {})
+
+
+def test_per_frame_site_from_the_header(tmp_path):
+    # an instrument with units at several sites: no instrument-wide site,
+    # the observatory position read per frame from the header. Each frame's
+    # provisional barycentric correction uses its own site, and frames with
+    # no position are logged and left out
+    from specfast.doppler.engine import list_frames
+
+    cfg, _, _ = _world(tmp_path, n_exp=6)
+    ins_path = tmp_path / "synth.yaml"
+    text = ins_path.read_text()
+    site_line = next(ln for ln in text.splitlines() if ln.startswith("site:"))
+    text = text.replace(site_line, "site: null").replace(
+        "header:\n",
+        "header:\n  site_latitude: [LATITUDE]\n  site_longitude: [LONGITUD]\n"
+        "  site_height: [HEIGHT]\n  site_name: [SITEID]\n",
+    )
+    ins_path.write_text(text)
+    ins = load_instrument(ins_path)
+    assert ins.site is None
+    sites = [("north", 31.68, -110.88, 2316.0), ("south", -30.17, -70.80, 2198.0)]
+    files = sorted((tmp_path / "data").glob("*.proc.fits"))
+    for i, p in enumerate(files):
+        with fits.open(p, mode="update") as hl:
+            if i == len(files) - 1:
+                continue  # no position: left out
+            name, lat, lon, hgt = sites[i % 2]
+            hl[0].header.update(SITEID=name, LATITUDE=lat, LONGITUD=lon, HEIGHT=hgt)
+    log: list = []
+    frames = list_frames(parse_run_config(cfg), ins, log)
+    assert len(frames) == len(files) - 1
+    assert any(r[3] == "no_site" for r in log)
+    from specfast.doppler.runconfig import StarConfig
+    from specfast.instrument import Site
+
+    sc = StarConfig(**STAR)
+    for f in frames:
+        name, lat, lon, hgt = next(s for s in sites if s[0] == f.site.name)
+        want = provisional_z_bary(np.array([f.mjd_mid]), sc, Site(name, lat, lon, hgt))[0]
+        assert f.z_bary == pytest.approx(want, abs=1e-12)
+    # the two sites' corrections differ (diurnal term), so the site matters
+    f0 = frames[0]
+    other = Site(*sites[1]) if f0.site.name == "north" else Site(*sites[0])
+    alt = provisional_z_bary(np.array([f0.mjd_mid]), sc, other)[0]
+    assert abs(alt - f0.z_bary) * C_MPS > 50.0
