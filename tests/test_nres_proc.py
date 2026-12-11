@@ -98,3 +98,31 @@ def test_engine_takes_each_nres_frame_site_from_its_header(tmp_path):
         s = frame_site(fits.getheader(dest), inst)
         assert s is not None and s.name == code
         assert (s.latitude_deg, s.longitude_deg, s.height_m) == SITES[code]
+
+
+def test_wavelength_rows_are_complete_where_flux_is_masked(tmp_path):
+    # the engine windows a trace by its first and last wavelength, so masked
+    # edges (and pixels without a source wavelength) must still carry one
+    x = np.arange(NPIX)
+    w = 5000 + 0.0125 * x + 1e-7 * x**2
+    src_w = np.where((x < 300) | (x > 3900), np.nan, w)[None]
+    good = np.isfinite(src_w)
+    one = np.ones((1, NPIX))
+    dest = write_proc_arrays(
+        tmp_path / "z.proc.fits",
+        2,
+        [86],
+        100 * one,
+        one,
+        src_w,
+        good,
+        {"DATE-OBS": "2021-01-01T00:00:00", "EXPTIME": 600.0, "SITEID": "elp"},
+    )
+    a = read_proc(dest, load_instrument("nres")).arms[0]
+    row = a.wavelength[2, a.orders.index(86 - ORDERS[0])]
+    assert np.all(np.isfinite(row)) and np.all(np.diff(row) > 0)
+    np.testing.assert_allclose(row[good[0]], w[good[0]], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(row, w, rtol=0, atol=1e-6)  # smooth source: extrapolation exact
+    assert not np.isfinite(a.variance[2, 86 - ORDERS[0]][~good[0]]).any()
+    # a trace with no wavelength stays empty
+    assert np.all(a.wavelength[0, 0] == 0)

@@ -70,6 +70,28 @@ def _divide_blaze(flux, var, good, bz, floor):
     return flux / bz, var / bz**2, good
 
 
+def complete_wavelength(wave, degree=5):
+    """Fill every non-finite or non-positive pixel of each trace's wavelength row
+    with a polynomial in pixel fitted to the trace's valid pixels, so that a
+    trace with any valid wavelength has a complete, monotonic row (the engine
+    windows a trace by its first and last wavelength). Masked pixels keep their
+    MASK flag; rows with fewer than 4 * degree valid pixels stay 0."""
+    wave = np.array(wave, dtype=np.float64, copy=True)
+    flat = wave.reshape(-1, wave.shape[-1])
+    x = np.arange(flat.shape[-1])
+    xs = (x - x.mean()) / x.std()
+    for row in flat:
+        ok = np.isfinite(row) & (row > 0)
+        if ok.all():
+            continue
+        if ok.sum() < 4 * degree:
+            row[:] = 0.0
+            continue
+        c = np.polynomial.polynomial.polyfit(xs[ok], row[ok], degree)
+        row[~ok] = np.polynomial.polynomial.polyval(xs[~ok], c)
+    return wave
+
+
 def _write(dest, flux, var, wave, good, header, overwrite, note):
     with np.errstate(divide="ignore", invalid="ignore"):
         ivar = np.where(good, 1.0 / np.where(good, var, 1.0), 0.0)
@@ -109,7 +131,7 @@ def _write(dest, flux, var, wave, good, header, overwrite, note):
         [
             fits.PrimaryHDU(np.where(good, flux, 0.0).astype(np.float32), header=hdr),
             fits.ImageHDU(ivar.astype(np.float32), name="IVAR"),
-            fits.ImageHDU(np.where(good & np.isfinite(wave), wave, 0.0), name="WAVE"),
+            fits.ImageHDU(complete_wavelength(wave), name="WAVE"),
             fits.ImageHDU(good.astype(np.uint8), name="MASK"),
         ]
     )
