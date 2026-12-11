@@ -75,3 +75,26 @@ def test_write_proc_arrays_places_one_fibre(tmp_path):
     np.testing.assert_allclose(wv[0, i + 1], w[1])
     with pytest.raises(ValueError):
         write_proc_arrays(tmp_path / "z.proc.fits", 1 + 5, orders, f, v, w, g, {})
+
+
+def test_engine_takes_each_nres_frame_site_from_its_header(tmp_path):
+    from specfast.doppler.engine import frame_site
+
+    inst = load_instrument("nres")
+    assert inst.site is None  # four units, no instrument-wide site
+    w = np.linspace(5000, 5050, NPIX)[None]
+    one = np.ones((1, NPIX))
+    for code in ("lsc", "tlv"):
+        dest = write_proc_arrays(
+            tmp_path / f"{code}.proc.fits",
+            0,
+            [80],
+            100 * one,
+            one,
+            w,
+            one.astype(bool),
+            {"DATE-OBS": "2021-01-01T00:00:00", "EXPTIME": 600.0, "SITEID": code},
+        )
+        s = frame_site(fits.getheader(dest), inst)
+        assert s is not None and s.name == code
+        assert (s.latitude_deg, s.longitude_deg, s.height_m) == SITES[code]
