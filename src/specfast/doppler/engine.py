@@ -1637,7 +1637,8 @@ def _worker_main(conn, cfg, ins, frames, orders, wave_era=None):
     try:
         w = OrderWorker(cfg, ins, frames, orders, log, wave_era)
         w.build()
-        conn.send(("ok", sum(len(v) for v in w.blocks.values())))
+        skips = Counter(row[3] for row in log)
+        conn.send(("ok", (sum(len(v) for v in w.blocks.values()), skips)))
     except Exception:  # noqa: BLE001
         conn.send(("error", traceback.format_exc()))
         return
@@ -1667,12 +1668,15 @@ class _Pool:
             self.procs.append(pr)
             self.conns.append(a)
         self.nblocks = 0
+        #: Build-time log reasons over all workers (traces or blocks not built).
+        self.build_log: Counter = Counter()
         for c in self.conns:
             st, res = c.recv()
             if st != "ok":
                 self.close()
                 raise RuntimeError(f"worker failed to build:\n{res}")
-            self.nblocks += res
+            self.nblocks += res[0]
+            self.build_log.update(res[1])
 
     def call(self, cmd, **payload):
         for c in self.conns:
@@ -1974,7 +1978,14 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             warm = pickle.load(fh)
         drop_wave = _check_warm_wavelength(cfg, warm, out, log)
     pool = _Pool(cfg, ins, frames, sets, wave_era)
-    _progress(out, f"built {pool.nblocks} blocks ({time.time() - t_start:.0f} s)")
+    _progress(
+        out,
+        f"built {pool.nblocks} blocks ({time.time() - t_start:.0f} s)"
+        + _build_log_summary(pool.build_log),
+    )
+    if pool.nblocks == 0:
+        pool.close()
+        raise RuntimeError("built 0 blocks" + _build_log_summary(pool.build_log))
     cal = Calibrations.load(cfg)
     frames_era = {f.name: (cal.lsf_map.era(f.mjd_mid) if cal.lsf_map else 0) for f in frames}
     if grouped(cfg):
@@ -2352,6 +2363,13 @@ def _write_group_report(cfg, out, rows):
             )
             lines.append(f"correction\t*\t{group}\t{c['n']}\t\t\t\t\t\tWARNING {why}")
     (out / "groups.tsv").write_text("\n".join(lines) + "\n")
+
+
+def _build_log_summary(counts) -> str:
+    """``; build log: reason n, ...`` (most frequent first), or ``""``."""
+    if not counts:
+        return ""
+    return "; build log: " + ", ".join(f"{k} {n}" for k, n in counts.most_common())
 
 
 def _gate_failure(bl, max_frac) -> str:
