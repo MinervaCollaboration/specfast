@@ -6906,3 +6906,39 @@ What changes: the nres8 engine configuration is not final, so the PREREG does no
 question would be dominated by this bias, not by the error model. The test rows stay untouched.
 The diagnosis and any fix are core questions. Only an input-side cause (converter blaze handling)
 would be fixed on the NRES side, and then this train-only test is rerun before the lock.
+
+## 2026-12-11 (later): nres8 BERV slope: caused by the inferred-template build, a true fixed point, not the blaze (branch nres8)
+
+These follow-ups to the entry above used train rows only, the 10 bluest orders (idx 50-59, about
+4150-4700 A) and the same configuration. Slopes are in m/s per km/s.
+
+Each run was scored in two ways. Exposure level: inverse-variance means of block velocities over
+the 181 sample-q star-nights. Block level: per-(target, order) medians removed, BERV demeaned per
+target, blocks shared by both runs.
+
+| run | exposure alpha | block alpha (all common) | block alpha (PHOENIX-gate subset) |
+|---|---|---|---|
+| infer, raw blaze | -5.08 | -6.45 +- 0.40 | -3.36 +- 0.57 |
+| infer, blaze SG-smoothed 201 px | -5.07 | -6.20 +- 0.42 | -3.36 +- 0.60 |
+| same, warm-started +3 / +6 / +10 sweeps | -5.07 / -5.07 / -5.10 | -6.20 / -6.20 / -6.25 | -3.36 |
+| fixed PHOENIX-ACES (literature Teff/logg/[Fe/H]) | -0.35 | -2.64 +- 1.03 | -0.28 +- 0.70 |
+
+- **Not the blaze.** The cached lamp-flat blaze carries a fixed pixel pattern (0.6% rms in the red,
+  4.5% in the blue), but dividing by a smoothed blaze leaves alpha unchanged. The converter's
+  `blaze_smooth` option stays in but is not used.
+- **Not dispersion or barycentric.** The e12 and pipeline dispersions agree within 0.3 per mille;
+  explaining the slope would need 5-12 per mille. The barycentric correction matches the header to
+  4.5 m/s rms.
+- **It comes from the inferred-template build.** On the same blocks, a fixed external template
+  removes the slope that infer shows. The fixed-template residual on all blocks (-2.6 +- 1.0) is
+  attributed, provisionally, to mismatch noise (reduced chi2 about 70).
+- **A true fixed point.** Ten more warm-started sweeps move block velocities (median 0.02 m/s) but
+  not alpha. Also seen: the order-offset rms alternates 17.9 / 20.3 on alternate sweeps, a 2-cycle,
+  reported to the core owner.
+- The bluew2 W pipeline builds its templates from the same frames and wavelengths and shows no
+  slope (alpha -0.05). The effect is specific to how the engine's template is built, not unavoidable
+  for data-built templates.
+
+What changes: the core owner will build a learned observed-frame flux term, shared across exposures
+and targets. NRES tests it on this train set before nres8 locks. Until then the engine's NRES
+velocities are not used for science, and the TOI fits keep the W velocities.
