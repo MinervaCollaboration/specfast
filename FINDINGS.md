@@ -7065,3 +7065,53 @@ What changes:
   the other half's pattern; cells under 8 exposures untouched), with an uncorrected control. It targets the
   scatter; alpha is not expected to move.
 - nres8 stays unlocked, and the TOI fits keep the W velocities.
+
+## 2026-12-12 (night): nres8 BERV slope found: the engine's quadratic wavelength base; fixed by using the stored table (branch nres8)
+
+This resolves the BERV slope of the entries above. Same setup: train rows only, idx 50-59, cold, 10 sweeps, slopes
+in m/s per km/s, n2n over 181 star-nights.
+
+**Cause (found by the core owner).** With `wavelength.base: pipeline` and `fit_perturbation: false`, the engine
+did not use the stored per-frame wavelength row. It fitted a degree-2 polynomial (the default
+`wavelength.degree`) to that row across the whole block and used the polynomial as the frame's solution for the
+whole run. On a 4096-px NRES order, a quadratic misplaces pixels by several px, up to about 90 px in some blue
+orders and eras. A position error delta-x(x) that is fixed on the detector gives a pull of
+alpha(x) = -1000 * d(delta-x)/dx as the star moves across the pixels with BERV.
+
+**Why the earlier tests missed it.**
+- The simulation is generated with the same quadratic, so it is self-consistent and clean.
+- The pull is common to all stars and both fibres, and does not depend on the star's RV.
+- It depends on era, because the stored solutions differ in how far they are from a quadratic.
+- The earlier argument that a fixed detector-frame error "would show in the arcs" assumed the engine used the arc
+  solution. It did not.
+
+**Segment velocities showed the signature.** With 8 equal-pixel segments per block, alpha was negative mid-order
+and positive at the ends:
+
+| | s0 | s1 | s2 | s3 | s4 | s5 | s6 | s7 |
+|---|---|---|---|---|---|---|---|---|
+| alpha | +1.9 | +2.5 | -2.5 | -6.4 | -6.4 | -3.8 | +0.6 | +7.2 |
+
+It followed position along the order, not counts: chi2 64 for a quadratic in x against 92 for relative counts,
+over 128 cells. The predicted -1000 * d(delta-x)/dx per segment matched in shape and size (about -6 at the centre
+of idx 50, -10 against -12 measured at idx 59).
+
+| run (cold blue) | alpha | n2n | n2n after alpha |
+|---|---|---|---|
+| degree-2 base (before) | -5.07 | 125.8 m/s | 94.5 m/s |
+| `wavelength.degree: 8` | -0.19 | 31.2 m/s | 31.0 m/s |
+| stored table (core patch `wavelength.pipeline_table`) | -0.17 | 31.2 m/s | 31.1 m/s |
+
+- With the stored table, every order is within +-0.3. Per segment: +0.9 +0.1 -0.4 -0.0 -0.5 -0.5 -0.3 -2.8
+  (errors 0.2-1.3).
+- The last segment (high-pixel end, -2.8 +- 0.6) is the same with degree 8 and with the table. It is a separate,
+  small block-edge effect.
+- Most of the blue excess scatter was the same error. The scatter falls 3x. The W pipeline gives 15.6 m/s on the
+  same star-nights, so about 27 m/s in quadrature remains to explain.
+
+What changes:
+- The nres8 PREREG needs `wavelength.pipeline_table` (a core change, pending its PR). The lock waits for the merge.
+- The earlier "data carry it" entries stand as exclusions, but their conclusion is superseded: the slope came from
+  the engine's wavelength base, not the NRES data.
+- Next: the velocity-orthogonal static-pattern correction on the stored-table base, aimed at the remaining scatter.
+- The TOI fits keep the W velocities until nres8 is locked and run.
