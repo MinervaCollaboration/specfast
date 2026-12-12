@@ -6942,3 +6942,39 @@ target, blocks shared by both runs.
 What changes: the core owner will build a learned observed-frame flux term, shared across exposures
 and targets. NRES tests it on this train set before nres8 locks. Until then the engine's NRES
 velocities are not used for science, and the TOI fits keep the W velocities.
+
+## 2026-12-12: nres8 observed-frame term: learns real structure but does not remove the BERV slope (branch nres8)
+
+The core owner's learned observed-frame flux term (`model.observed`: one dtau(ln lambda_obs) per
+order, pooled over targets; node 1.5 km/s, prior and smoothness sigma 0.01, template gauge 30 km/s)
+was tested as a pre-merge patch on the setup of the entry above: train rows only, idx 50-59,
+inferred templates. There were two runs of 10 sweeps each: a cold start on the raw blaze, and a warm
+start from the converged SG-smoothed run with the term switched on.
+
+| run | exposure alpha | n2n rms (m/s) | minus alpha | block alpha (all common) | chi2 |
+|---|---|---|---|---|---|
+| infer, no term (warm3, reference) | -5.10 | 126.2 | 94.6 | -6.51 +- 0.43 | 151.52e6 |
+| infer + term, cold, raw blaze | -5.07 | 126.6 | 95.6 | -6.21 +- 0.42 | 148.17e6 (fewer data) |
+| infer + term, warm, smoothed blaze | -5.02 | 125.9 | 95.3 | -6.45 +- 0.43 | 150.57e6 |
+| fixed PHOENIX-ACES, no term | -0.35 | 144.5 | 144.4 | | |
+
+Per-order alpha is unchanged in every order (-4.5 at idx 50 to -12.2 at idx 59).
+
+- **The term is active and finds real structure.** Its dtau is pixel-scale structure with 0.5-1.0%
+  rms (peaks to 5%). It reproduces between the raw-blaze and smoothed-blaze runs, with correlation
+  0.44-0.75 per order. So it is a stable observed-frame pattern, and it does not come from the blaze
+  division. On the same data it lowers chi2 by 0.6%.
+- **It does not touch the velocities.** Exposure alpha, block alpha, per-order alpha and
+  night-to-night rms all stay at their no-term values to within noise.
+- **Likely reason: the template keeps the freedom.** The engine's own separability check flags
+  several standards as template-degenerate in all 10 orders: barycentric spread 2-3 km/s against
+  the 5.4 km/s LSF, separability 0.15-0.31. For those stars, the per-star inferred template can
+  carry the observed-frame structure as well as the shared term can. The term then takes only the
+  part that is common to all stars, and the fixed point that sets alpha survives.
+- **Next options (core owner's call):**
+  - learn the term with templates held fixed (external or strongly prior-tied), then freeze it and
+    infer templates;
+  - or tie the templates of low-separability stars to their prior, as the engine's warning
+    suggests.
+
+nres8 stays unlocked. The TOI fits keep the W velocities.
