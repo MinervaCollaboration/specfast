@@ -7019,3 +7019,49 @@ What changes:
 - The residuals show only what the converged model did not absorb. The next test injects the measured
   per-era pixel pattern (and, separately, the additive term) into the simulated data, then refits.
 - nres8 stays unlocked, and the TOI fits keep the W velocities.
+
+## 2026-12-12 (evening): nres8 BERV slope: pixel pattern, fill-in, ThAr leak and moonlight ruled out (branch nres8)
+
+These tests follow the entry above and use the same setup: train rows only, idx 50-59, slopes in m/s per km/s.
+Data: the constant-RV simulation from the converged infer model, with its seed-1 noise realization. Into it we
+injected structure measured from the real residuals, then refit cold with the same configuration as the clean
+simulation (alpha +0.05, n2n 5.6 m/s).
+
+| injection | alpha | n2n rms |
+|---|---|---|
+| none (clean simulation) | +0.05 | 5.6 m/s |
+| per-era pixel pattern x1 (median 15 ppt rms) | +0.00 (block level +0.02 +- 0.03) | 20.4 m/s |
+| per-era pixel pattern x3 | -0.11 (block level -0.03 +- 0.07) | 60.7 m/s |
+| additive fill-in x1 (per channel and order) | +0.05 | 5.8 m/s |
+
+- **The pixel pattern adds scatter, not slope.** n2n grows linearly with amplitude, after star and era-cell
+  offsets: a fixed pattern meets each star's spectrum differently. At x1 it accounts for at most about
+  20 of the 95 m/s blue excess. That is an upper bound, because the pattern estimated from small cells
+  carries stacked noise. Alpha stays within 0.2 even at x3.
+- **Additive fill-in does nothing** to alpha or to scatter. Correction to the entry above: its 1/SNR
+  scaling did not survive a per-(channel, order) fit. The fill-in is about constant per channel and order:
+  fibre0 about +17 ppt; fibre2 blue -30 to -4 ppt.
+- **Lag test.** Cross-correlating residuals between frames in the star frame and the detector frame:
+  - Once the star mix is controlled, there is no star-frame peak.
+  - The detector-frame component is weak (r below about 0.2; HIRES tau Ceti gives 0.2-0.55).
+  - One era cell shows an unexplained peak at +11 to +15 px that survives a 61-px high-pass.
+- **ThAr leak from the simultaneous-calibration fibre.** The ThAr spectrum was rebuilt for each frame from
+  its own fitted ThAr lines (487 frames).
+  - Regressing the residuals on it shows no lag-0 detection (fibre0 below 1.2 sigma within +-4 px).
+  - The linearized velocity pull per unit leak fraction has a 116 km/s frame-to-frame rms after star means,
+    but a BERV slope of only +168.
+  - A leak big enough to give alpha = -5 would have the wrong sign and add several km/s of scatter. The ThAr
+    lines do not track the stellar lines, so a leak adds scatter, not a slope.
+- **Moonlight or twilight is ruled out photometrically.** The training stars are V about 3-7. Full-moon sky
+  in a 2.6-arcsec fibre is about 16 mag, so the contaminating fraction is 1e-4 to 1e-5. Alpha = -5 would
+  need about 5e-3. The linear pull also holds only within about a line width of the observed-frame zero,
+  while these stars span tens of km/s.
+
+What changes:
+- Still open: what puts the common BERV slope into the real NRES spectra. Excluded so far: the engine, the
+  template, the observed-frame multiplicative term, seasonality, the wavelength inputs, the barycentric
+  inputs, the static era pattern, additive fill-in, ThAr leak and moonlight.
+- Next: a cross-validated static-pattern correction on the real data (each half of an era cell corrected with
+  the other half's pattern; cells under 8 exposures untouched), with an uncorrected control. It targets the
+  scatter; alpha is not expected to move.
+- nres8 stays unlocked, and the TOI fits keep the W velocities.
