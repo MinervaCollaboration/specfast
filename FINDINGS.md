@@ -7115,3 +7115,23 @@ What changes:
   the engine's wavelength base, not the NRES data.
 - Next: the velocity-orthogonal static-pattern correction on the stored-table base, aimed at the remaining scatter.
 - The TOI fits keep the W velocities until nres8 is locked and run.
+
+## 2026-12-12 (night, later): nres8: a velocity-orthogonal static-pattern correction does not reduce the remaining scatter (branch nres8)
+
+Run on the stored-table base: idx 50-59, cold, 10 sweeps. The cross-validated correction divides each half of
+an era cell by the pattern stacked from the other half. Cells with fewer than 8 exposures are left alone. In each
+64-px window the pattern's component along the model's fractional gradient is projected out first, so the
+correction cannot shift velocities. The raw stack would shift each frame by 0.016 px rms (about 30 m/s); the
+projected correction shifts nothing.
+
+| run | alpha | n2n after alpha |
+|---|---|---|
+| stored table | -0.17 | 31.1 m/s |
+| same data via the data round trip (control) | -0.17 | 31.1 m/s |
+| corrected (2948 of 5870 blocks, 8.3 ppt median) | -0.17 | 31.3 m/s |
+
+- The static pixel pattern is not the remaining excess over W (about 27 m/s in quadrature).
+- The 20 m/s from the earlier injection was an upper bound, inflated by noise stacked from small cells.
+- The correction is shelved.
+- The HIRES tau Ceti test of the same idea failed for a reason specific to the iodine cell: there, the model
+  gradient is dominated by iodine lines, so the projection removed the wrong direction.
