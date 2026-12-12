@@ -6978,3 +6978,44 @@ Per-order alpha is unchanged in every order (-4.5 at idx 50 to -12.2 at idx 59).
     suggests.
 
 nres8 stays unlocked. The TOI fits keep the W velocities.
+
+## 2026-12-12 (later): nres8 BERV slope: the engine is cleared; the NRES data carry it (branch nres8)
+
+These follow-ups to the observed-frame entry above used train rows only, idx 50-59. They ran on the core owner's
+pre-merge patches (observed-frame term, simulation mode, residual output). Slopes are in m/s per km/s.
+
+| test | result |
+|---|---|
+| observed term with `gauge: none` | exposure alpha -4.99 (gauge template -5.02; no term -5.10); dtau correlates 0.83-0.95 with the gauged one |
+| fixed PHOENIX + observed term (gate relaxed, chi2r weighting, 4 sweeps) | dtau 1-2% rms, chi2 -4.3%; correlation with the infer-learned dtau -0.04 to +0.23 (median 0.05); alpha -0.31 |
+| constant-RV simulation from the converged infer model, refit cold | alpha +0.05 (block level +0.01 +- 0.02); every order within +-0.1; n2n 5.6 m/s |
+| same, refit warm | identical |
+
+- **The engine does not create the slope.** On simulated data with the same frames, masks, blocks and
+  barycentric spread, both refits give alpha consistent with zero: the cold start and the converged fixed
+  point alike. The slope comes from something in the real spectra that the model does not contain.
+- **Not seasonal.** Across stars, BERV and day of year correlate only weakly (-0.19/-0.29). A common
+  annual term barely helps (rms 126 to 123 m/s, BIC worse). With both terms fitted, alpha stays at -4.95.
+- **Not the wavelength inputs.** Each frame's wavelengths carry its own simultaneous-ThAr drift and no
+  barycentric shift. The per-arc science-fibre offset, applied downstream as an RV correction, is 4.6 m/s
+  rms within era cells; fitting it changes the rms from 94.6 to 92.9.
+- **No shared observed-frame imprint.** The dtau learned against PHOENIX does not match the one learned
+  under infer. The infer-learned pattern belongs to how infer builds its templates, not to the detector.
+- **Residuals of the converged model** (fractional, 31-px high-pass):
+  - There is a static pixel-frame pattern, 3-19 ppt rms, larger toward the blue.
+  - Within one era its split halves correlate at r = 0.11-0.65. Between two eras that share stars, r is
+    -0.03 to +0.07. So the pattern is era-specific.
+  - A per-pixel BERV-dependent residual pattern does not reproduce (r about 0).
+- **Additive light in the line cores.**
+  - fibre0 lines are filled in at 1-3.5% of the continuum; fibre2 lines are over-deep in the blue.
+  - It scales with 1/SNR (r = 0.2-0.6).
+  - It is uncorrelated with BERV and with the velocity residual, so it improves line depths but not the
+    velocities.
+- **The excess scatter is blue-weighted.** After removing alpha, the engine's night-to-night rms is
+  39 m/s on idx 26-60 but 95 m/s on idx 50-59, against a simulated photon floor of 5.6 m/s. The W
+  pipeline gives 15.6 m/s on the same star-nights.
+
+What changes:
+- The residuals show only what the converged model did not absorb. The next test injects the measured
+  per-era pixel pattern (and, separately, the additive term) into the simulated data, then refits.
+- nres8 stays unlocked, and the TOI fits keep the W velocities.
