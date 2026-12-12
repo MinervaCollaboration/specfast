@@ -7135,3 +7135,27 @@ projected correction shifts nothing.
 - The correction is shelved.
 - The HIRES tau Ceti test of the same idea failed for a reason specific to the iodine cell: there, the model
   gradient is dominated by iodine lines, so the projection removed the wrong direction.
+
+## 2026-12-12 (night, latest): nres8: stored-table base on the full train range: n2n 18.5 m/s against W's 15.6 (branch nres8)
+
+Run on the stored-table base: idx 26-60, cold, 10 sweeps, 587 frames, 181 star-nights. The score is the
+night-to-night rms with star and era-cell offsets removed.
+
+| run | orders | alpha (m/s per km/s) | n2n after alpha |
+|---|---|---|---|
+| quadratic base (nres8_trainrun) | 26-60 | -2.86 | 39.3 m/s |
+| stored table | 26-60 | -0.04 | 18.5 m/s |
+| quadratic base | 26-49 | -1.74 | 19.7 m/s |
+| stored table | 26-49 | -0.03 | 16.2 m/s |
+| quadratic base | 50-59 | -5.08 | 90.1 m/s |
+| stored table | 50-59 | -0.16 | 31.1 m/s |
+
+- Every per-order alpha is now within +-0.5. Before the fix, alpha grew to -12 in the bluest orders.
+- The remaining excess over W is about 10 m/s in quadrature.
+- The red orders alone come close to W; the blue orders are noisier, as their per-order scatter predicts.
+- About 55% of the excess comes from two stars: HD 13421 (37.3 vs 28.8 m/s, 9 nights) and HD 45067 (33.8 vs
+  22.7 m/s, 8 nights).
+- The tlv|0|4 cell no longer stands out (20.8 vs 17.2 m/s), so its per-frame drift is not followed up.
+- HD 103095 does better than W (14.9 vs 27.7 m/s).
+- The nres8 pre-registration will use the stored table on idx 26-60. It is locked after the core pipeline_table
+  change merges.
