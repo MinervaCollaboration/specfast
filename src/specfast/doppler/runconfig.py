@@ -63,6 +63,10 @@ class InputsConfig:
     last_date: str | None = None
     #: Explicit frame-name list file (one name per line) restricting the run.
     frame_list: str | None = None
+    #: ``simulated.npz`` of a ``solver.simulate`` run: every block's data is
+    #: replaced by its simulated flux (blocks it lacks are dropped, logged).
+    #: Same frames, orders and block layout as the simulating run.
+    simulated_flux: str | None = None
 
 
 @dataclass(frozen=True)
@@ -298,6 +302,22 @@ class IodineModel:
 
 
 @dataclass(frozen=True)
+class ObservedModel:
+    #: Learn a static observed-frame factor exp(-dtau) per order, shared by
+    #: every exposure and target (``ObservedCorrection``): the term that
+    #: keeps observed-frame structure out of an inferred template on an
+    #: instrument without an iodine cell. Off by default.
+    enabled: bool = False
+    node_kms: float = 1.0
+    prior_sigma: float = 0.01
+    smooth_sigma: float = 0.01
+    #: ``template``: no component along the template's mean observed-frame
+    #: imprint or its derivative (as ``model.iodine.gauge``); ``none``.
+    gauge: Literal["none", "template"] = "template"
+    gauge_kms: float = 30.0
+
+
+@dataclass(frozen=True)
 class TelluricModel:
     #: ``modelled``: per-exposure water column times the cleaned atlas;
     #: ``mask``: static mask where the atlas is below ``mask_threshold``;
@@ -388,6 +408,7 @@ class ModelConfig:
     lsf: LsfModel = field(default_factory=LsfModel)
     iodine: IodineModel = field(default_factory=IodineModel)
     telluric: TelluricModel = field(default_factory=TelluricModel)
+    observed: ObservedModel = field(default_factory=ObservedModel)
     star: StarModel = field(default_factory=StarModel)
     cti: CtiModel = field(default_factory=CtiModel)
     detector_map: bool = False
@@ -409,6 +430,16 @@ class SolverConfig:
     #: coefficients (logged; those blocks get the cold search and fit),
     #: ``error`` refuses to start, ``keep`` loads them anyway.
     warm_start_wavelength: Literal["reset", "error", "keep"] = "reset"
+    #: Write ``simulated.npz`` and stop: from the warm state, every block's
+    #: model with the star at one constant velocity per (target, order) (the
+    #: median of its blocks'), plus Gaussian noise of the data's errors
+    #: (``simulate_noise``). A later run reads it with
+    #: ``inputs.simulated_flux``: data with the instrument model of the warm
+    #: state and no velocity signal, to test what the solver itself puts in.
+    #: The warm state's fractional residuals per block go to ``residuals.npz``.
+    simulate: bool = False
+    simulate_noise: bool = True
+    simulate_seed: int = 1
     max_iter_block: int = 30
     #: Blocks enter the template step only if converged, frac_rms below
     #: this, and their combined velocity within ``template_max_dev_mps`` of
@@ -518,6 +549,8 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         raise ConfigError("model.lsf: a Gaussian LSF has no illumination kernel")
     if m.star.mode != "fixed" and m.berv_pattern.enabled and m.berv_pattern.degree < 1:
         raise ConfigError("model.berv_pattern.degree must be >= 1")
+    if cfg.solver.simulate and not cfg.solver.warm_start:
+        raise ConfigError("solver.simulate: needs solver.warm_start (the model to simulate)")
     if cfg.targets and m.berv_pattern.enabled:
         raise ConfigError("berv_pattern is per order for one star; not with targets")
     if cfg.targets and len({t.star.name for t in cfg.targets}) != len(cfg.targets):
@@ -543,6 +576,15 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         or (m.iodine.learned_correction is None and all(x == "fixed" for x in modes))
     ):
         raise ConfigError("model.iodine.correction_groups: needs a learned iodine correction")
+    if m.observed.enabled:
+        if m.observed.node_kms <= 0 or m.observed.prior_sigma <= 0 or m.observed.smooth_sigma <= 0:
+            raise ConfigError("model.observed: node_kms, prior_sigma, smooth_sigma must be > 0")
+        if not m.iodine.learn and m.iodine.learned_correction is not False:
+            # one observatory step fits every learned term of an order
+            raise ConfigError(
+                "model.observed: learned with a fixed iodine correction (iodine.learn: "
+                "false) is not supported; set iodine.learned_correction: false"
+            )
     if m.star.template_groups != "none" and not any(x in ("modify", "infer") for x in modes):
         raise ConfigError("model.star.template_groups: no modify or infer target to group")
     b = m.blocks
