@@ -1,6 +1,6 @@
 # nres8: NRES through the Doppler engine, with the joint excess-variance error model (pre-registration)
 
-**Status: LOCKED 2026-12-12** (this commit). Both conditions are met: (a) the per-frame site keys are on
+**Status: LOCKED 2026-12-12** (the commit that adds this sentence; it supersedes the 74feeaf lock, see Deviations). Both conditions are met: (a) the per-frame site keys are on
 main (PR #42), and (b) the engine configuration below is final. The stored-table wavelength base is also
 on main (PR #44). No test-row velocity of any variant had been computed before the lock. The test frames
 were converted to `.proc.fits` (a fixed preprocessing step that reads no velocities) before it.
@@ -24,7 +24,8 @@ standards, compared with the current NRES baseline (bluew2 W: fixed blue weight 
   Savitzky-Golay smoothed over 201 px before it is divided (floor 0.15). Adopted on train rows only
   (FINDINGS 2026-12-11/12). Wavelengths: the frozen full2 E1+E2 ("e12") solutions, as in W. 1043 frames
   converted (704 train, 339 test; the 4 frames listed below have no e12 solution).
-- Engine: specfast at this lock commit (main 82a759a merged in: PRs #42, #44, #45), `instrument: nres`
+- Engine: specfast at this lock commit (main f48a32c merged in: PRs #42, #44, #45, #46; #46's
+  observed-frame term stays off, its default), `instrument: nres`
   (with per-frame site keys). Orders m = 78-112, engine order index 26-60 (the full2/toi1 RV orders).
   Wavelength `base: pipeline` with `pipeline_table: true` (the stored e12 wavelengths ARE the base
   curve; the earlier quadratic fit to them caused the BERV slope, FINDINGS 2026-12-12) and
@@ -99,6 +100,10 @@ replace the primary result. If it moves the result, that is reported, and nothin
 - 2026-12-12 (before lock, train rows only): the draft's `.proc.fits` used the unsmoothed blaze; the
   locked chain uses `blaze_smooth=201`, and the stored-table wavelength base (PR #44) replaces the fitted
   quadratic. Both were chosen while diagnosing the train-row BERV slope (below).
+- 2026-12-12: first locked at 74feeaf (main 82a759a). That run was stopped about 20 min in, before any
+  block finished, and its output was deleted unread. Relocked at main f48a32c, which adds PR #46. The
+  pre-lock train check ran on a build that included #46's change, so the relock puts the engine on the
+  code that was checked. The generated files and their hashes are unchanged.
 
 ## Pre-lock engine test (train rows only)
 - 2026-12-11: the run converged, but E0 shows a common slope against BERV (-2.2 m/s per km/s, growing
