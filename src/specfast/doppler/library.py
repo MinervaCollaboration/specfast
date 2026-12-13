@@ -705,6 +705,41 @@ class Telluric:
         return np.exp(-self.optical_depth(params, coords, ctx))
 
 
+@register("observed", "learned")
+@dataclass(frozen=True)
+class ObservedCorrection:
+    """A learned static factor in the observed frame, with no prior shape:
+
+        O = exp(-dtau(ln lambda_obs))
+
+    ``dtau`` lives on a node grid (``correction``) and is fitted by the
+    template solver from every exposure (and every target) of an order,
+    like the iodine and telluric corrections, but it is not tied to an
+    absorber: it takes whatever stays put in the observed frame (detector
+    and flat-field structure, unmodelled tellurics, instrument features)
+    while the stars move under it with their barycentric and systemic
+    velocities. Without it an inferred template takes that structure into
+    the stellar frame, and an exposure's velocity then depends on its
+    barycentric correction. Instruments with an iodine cell already learn
+    such a term (the iodine ``dtau``, scaled by ``k`` near one); this is the
+    term for those without one.
+    """
+
+    kind: ClassVar[str] = "spectrum"
+    frame: ClassVar[Frame] = Frame.OBSERVED
+    correction: LnGrid
+    name: str = "observed"
+
+    def parameters(self) -> tuple[ParameterSpec, ...]:
+        return (_correction_spec("dtau", self.correction, "observed-frame flux"),)
+
+    def learned_terms(self, params: Params, ctx: ExposureContext) -> tuple:
+        return (("dtau", self.correction, 1.0),)
+
+    def evaluate(self, params: Params, coords: np.ndarray, ctx: ExposureContext) -> np.ndarray:
+        return np.exp(-cubic_interpolate(params["dtau"], self.correction, coords))
+
+
 @register("cti", "serial")
 @dataclass(frozen=True)
 class SerialCTI:
