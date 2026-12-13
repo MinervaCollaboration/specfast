@@ -759,3 +759,18 @@ def test_per_frame_site_from_the_header(tmp_path):
     other = Site(*sites[1]) if f0.site.name == "north" else Site(*sites[0])
     alt = provisional_z_bary(np.array([f0.mjd_mid]), sc, other)[0]
     assert abs(alt - f0.z_bary) * C_MPS > 50.0
+
+
+def test_zero_blocks_names_the_build_reasons(tmp_path):
+    # a run whose every trace is skipped at build time stops there, saying
+    # why (counts per build-log reason), instead of failing later at the fit
+    # gates with a misleading message
+    cfg, _, _ = _world(tmp_path, n_exp=3)
+    files = sorted((tmp_path / "data").glob("*.proc.fits"))
+    for p in files:
+        with fits.open(p, mode="update") as hl:
+            hl[0].data = np.zeros_like(hl[0].data)  # no signal anywhere
+    with pytest.raises(RuntimeError, match=r"built 0 blocks; build log: no_signal \d+"):
+        run(parse_run_config(cfg))
+    prog = (tmp_path / "out" / "progress.log").read_text()
+    assert "built 0 blocks" in prog and "no_signal" in prog
