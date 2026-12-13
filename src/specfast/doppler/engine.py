@@ -534,6 +534,15 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 skip_channels=skip,
             )
         )
+    if by_coords and not frames:
+        why = Counter(r[3] for r in log)
+        raise ValueError(
+            "inputs.match: coordinates: no frame points within "
+            f"{inp.match_radius_arcsec:g} arcsec of any target ("
+            + ", ".join(f"{k} {v}" for k, v in sorted(why.items()))
+            + "); header coordinates of date rather than J2000, or the wrong "
+            "header keywords? (inputs.match: name matches by name alone)"
+        )
     if by_coords:
         off: dict = {}
         for r in log:
@@ -1065,6 +1074,16 @@ class OrderWorker:
                 self.log.append((fr.name, ch, o, "no_simulated_flux", f"pixels {q0}-{q1}"))
                 return None, None, None
             data = np.asarray(self.simulated[sk], float)
+            if data.size != q1 - q0 + 1:
+                # written for another block geometry (e.g. a whole trace,
+                # refit split): same first pixel, another range
+                self.log.append(
+                    (
+                        fr.name, ch, o, "simulated_flux_length",
+                        f"pixels {q0}-{q1}: {q1 - q0 + 1} px, simulated {data.size}",
+                    )
+                )  # fmt: skip
+                return None, None, None
         sig = r["sig"][q0 : q1 + 1].astype(float) * down
         lw = lam[q0 : q1 + 1]
         for lo_a, hi_a in targets[fr.target].mask_angstrom:
@@ -1220,6 +1239,16 @@ class OrderWorker:
         m = self.meta[o][i]
         b = self.blocks[o][i]
         return b.key if m.get("nsub", 1) == 1 else (*b.key, m["sub"])
+
+    def _state_span(self, o, i):
+        """What block i of order o's saved parameters belong to: its pixel
+        range (first, last) and whether its wavelength coefficients are in
+        the sub-block's own coordinate (``blocks.local_wavelength``). A
+        state key names another pixel range when ``split`` or
+        ``max_pixels`` changed."""
+        m = self.meta[o][i]
+        local = m.get("nsub", 1) > 1 and bool(self.cfg.model.blocks.local_wavelength)
+        return (int(m["p0"]), int(m["p1"]), local)
 
     def _load_correction(self, o, sol, grid, cgroup=ALL):
         """Start the learned iodine correction of order ``o`` (of correction
@@ -1830,6 +1859,7 @@ class OrderWorker:
         for o in self.orders:
             st[o] = dict(
                 keys=[self._state_key(o, i) for i in range(len(self.blocks[o]))],
+                spans=[self._state_span(o, i) for i in range(len(self.blocks[o]))],
                 params=[
                     {
                         c: {k: np.asarray(v) for k, v in d.items() if k != "flux"}
@@ -1848,6 +1878,11 @@ class OrderWorker:
                 if key[0] == o
             }
         return st
+
+    def warm_span_mismatch(self):
+        """Blocks whose saved state had another pixel range or wavelength
+        coordinate (set by ``load_state``)."""
+        return int(getattr(self, "span_mismatch", 0))
 
     def illum_sizes(self):
         """Numbers of illumination coefficients of this worker's blocks
@@ -1870,10 +1905,18 @@ class OrderWorker:
         build) wins. Returns the number of cold blocks."""
         self.cold = set()
         self.warm_templates = set()
+        self.span_mismatch = 0
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
+            spans = st[o].get("spans") if o in st else None
             for i, (b, p) in enumerate(zip(self.blocks[o], self.params[o], strict=True)):
                 j = idx.get(self._state_key(o, i))
+                if j is not None and spans is not None:
+                    if tuple(spans[j]) != self._state_span(o, i):
+                        # same key, another pixel range or coordinate:
+                        # its parameters do not apply (cold, searched)
+                        self.span_mismatch += 1
+                        j = None
                 if j is None or drop_wavelength:
                     self.cold.add(id(b))
                 if j is None:
@@ -2288,6 +2331,24 @@ def _group_offsets(off, per_chunk: bool) -> dict:
     return {g: (a[0] / a[1], float(1.0 / np.sqrt(a[1]))) for g, a in acc.items()}
 
 
+def _chunk_outliers(off, tol: float) -> set:
+    """Chunk zero-point keys (``group * 1000 + sub``) whose offset is more
+    than ``tol`` from the median offset of its group's chunks. The median
+    is not pulled by the outlier (an inverse-variance mean including it
+    was: with two chunks both or neither went). Groups of fewer than three
+    chunks are never cut: two that disagree cannot say which is off."""
+    by: dict = {}
+    for z, (d, _) in off.items():
+        by.setdefault(int(z) // 1000, []).append((z, d))
+    bad = set()
+    for rows in by.values():
+        if len(rows) < 3:
+            continue
+        med = float(np.median([d for _, d in rows]))
+        bad |= {z for z, d in rows if abs(d - med) > tol}
+    return bad
+
+
 def _berv_pattern(cfg, bl, vel, off):
     """Per-order smooth function of BERV on block residuals (per-(channel,
     order) constants profiled), with its mean over orders at each exposure
@@ -2531,6 +2592,15 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             )
         else:
             ncold = sum(pool.call("load_state", st=warm["workers"], drop_wavelength=drop_wave))
+            nspan = sum(pool.call("warm_span_mismatch"))
+            if nspan:
+                msg = (
+                    f"warm start: {nspan} blocks' saved state covers another pixel range "
+                    "or wavelength coordinate (blocks.split / max_pixels / "
+                    "local_wavelength changed); they start cold"
+                )
+                _progress(out, "WARNING " + msg)
+                log.append(("", "", "", "warm_start_span_reset", msg))
             if cfg.model.iodine.correction_file and learned_correction(cfg):
                 _progress(
                     out,
@@ -2651,14 +2721,11 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             if sub_zp:
                 # chunks whose zero point is far from their group's (a chunk
                 # wavelength solution gone astray): out, and combine again
-                gz = _group_offsets(off, True)
-                bad = {
-                    z
-                    for z, (d, _) in off.items()
-                    if abs(d - gz[int(z) // 1000][0]) > cfg.solver.template_max_dev_mps
-                }
+                bad = _chunk_outliers(off, cfg.solver.template_max_dev_mps)
                 if bad:
                     ok &= ~np.isin(bl["zkey"], list(bad))
+                    if not ok.any():
+                        raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
                     vel, off = combine_velocities(
                         bl["v"][ok],
                         bl["sv"][ok],
