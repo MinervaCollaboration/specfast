@@ -70,6 +70,7 @@ import multiprocessing as mp
 import pickle
 import time
 import traceback
+import warnings
 import zlib
 from collections import Counter
 from dataclasses import dataclass
@@ -141,6 +142,8 @@ class FrameInfo:
     #: Observatory of the frame: from the header's geodetic keywords when
     #: the instrument names them, else the instrument-wide site.
     site: Site | None = None
+    #: Channels whose header pointing is another target's (not fitted).
+    skip_channels: tuple = ()
 
 
 def frame_site(h, instrument: Instrument) -> Site | None:
@@ -185,7 +188,7 @@ def targets_of(cfg: DopplerRunConfig) -> list[TargetConfig]:
     return [
         TargetConfig(
             star=cfg.star,
-            name_contains=cfg.inputs.name_contains or "",
+            name_contains=cfg.inputs.name_contains,
             template=cfg.calibrations.template,
             mode=cfg.model.star.mode,
             frame_list=cfg.inputs.frame_list,
@@ -236,7 +239,8 @@ def exposure_group(cfg, ins, lsf_map, spec, date, mjd, channel) -> str:
 def _frame_names(cfg: DopplerRunConfig, log: list, target: TargetConfig):
     inp = cfg.inputs
     contains = target.name_contains
-    out = []
+    out: list = []
+    near: list = []
     if inp.manifest is not None:
         m = inp.manifest
         seen = {}
@@ -246,6 +250,8 @@ def _frame_names(cfg: DopplerRunConfig, log: list, target: TargetConfig):
                 continue
             name = f[m.name_column].strip()
             if contains and contains not in name:
+                if _near_match(contains, name):
+                    near.append(name)
                 continue
             seen[name] = (f[m.status_column].strip(), f[m.path_column].strip())
         for name, (status, rel) in seen.items():
@@ -261,12 +267,126 @@ def _frame_names(cfg: DopplerRunConfig, log: list, target: TargetConfig):
         for p in sorted(Path(inp.directory).rglob("*" + inp.suffix)):
             name = p.name[: -len(inp.suffix)]
             if contains and contains not in name:
+                if _near_match(contains, name):
+                    near.append(name)
                 continue
             out.append((name, str(p)))
+    if near and not target.frame_list:
+        warnings.warn(
+            f"target {target.star.name!r}: name_contains={contains!r} misses {len(near)} "
+            f"frame(s) that match it without '_', '-' and case (e.g. {sorted(near)[:3]}); "
+            "widen the filter or use a frame_list",
+            stacklevel=2,
+        )
+        log.append(("", "", "", "name_near_miss", f"{target.star.name}: {len(near)}"))
     if target.frame_list:
         keep = {ln.strip() for ln in Path(target.frame_list).read_text().splitlines() if ln.strip()}
         out = [x for x in out if CB.stem(x[0]) in keep]
     return sorted(out, key=lambda x: x[0])
+
+
+def _near_match(contains: str, name: str) -> bool:
+    """``contains`` is in ``name`` once '_', '-' and case are ignored (frame
+    names that differ between eras, e.g. "HD_217014" for "HD217014")."""
+
+    def norm(x: str) -> str:
+        return x.replace("_", "").replace("-", "").lower()
+
+    return norm(contains) in norm(name)
+
+
+def _header_pointings(h, hk, chan_names) -> list:
+    """(ra, dec) [deg] of the header pointing per channel (keywords with
+    ``{t}`` per telescope, t = 1..; others the same for every channel);
+    None where absent or unreadable."""
+    from specfast.converters.kiwispec_proc import header_value, parse_angle
+
+    out = []
+    for t in range(1, len(chan_names) + 1):
+        r = parse_angle(header_value(h, [k.format(t=t) for k in hk.target_ra]), hours=True)
+        d = parse_angle(header_value(h, [k.format(t=t) for k in hk.target_dec]), hours=False)
+        out.append((r, d) if r is not None and d is not None else None)
+    return out
+
+
+def _norm_name(x: str) -> str:
+    return "".join(c for c in str(x).lower() if c not in " _-")
+
+
+def _object_target(h, chan_names, targets, eligible):
+    """The eligible target the header's object name (``OBJECT{t}``,
+    ``OBJECT``, ``TARGNAME``) names, ignoring case, spaces, '_' and '-'
+    ("HD_10700" is "HD 10700"; a bare catalogue number "10700" names a star
+    whose name ends in it), if exactly one; else None."""
+    names = set()
+    for k in [f"OBJECT{t}" for t in range(1, len(chan_names) + 1)] + ["OBJECT", "TARGNAME"]:
+        v = h.get(k)
+        if v is not None and str(v).strip():
+            names.add(_norm_name(v))
+    hits = set()
+    for i in eligible:
+        sn = _norm_name(targets[i].star.name)
+        for n in names:
+            if n == sn or (n.isdigit() and sn.endswith(n) and not sn[-len(n) - 1].isdigit()):
+                hits.add(i)
+    return hits.pop() if len(hits) == 1 else None
+
+
+def _separation_arcsec(star, ra, dec, jyear) -> float:
+    """Angular distance [arcsec] of (ra, dec) [deg] from the star: the smaller
+    of its catalogue position and that position moved by proper motion to
+    ``jyear`` (headers carry either)."""
+    dt = jyear - star.epoch_jyear
+    cd = np.cos(np.radians(star.dec_deg))
+    best = np.inf
+    for k in (0.0, dt):
+        d0 = star.dec_deg + star.pmdec_masyr * k / 3.6e6
+        r0 = star.ra_deg + star.pmra_masyr * k / 3.6e6 / max(cd, 1e-6)
+        a1, a2, b1, b2 = map(np.radians, (r0, ra, d0, dec))
+        hav = np.sin((b2 - b1) / 2) ** 2 + np.cos(b1) * np.cos(b2) * np.sin((a2 - a1) / 2) ** 2
+        best = min(best, float(np.degrees(2 * np.arcsin(np.sqrt(min(hav, 1.0)))) * 3600.0))
+    return best
+
+
+def _match_target(h, hk, chan_names, targets, eligible, jyear, radius, name, log):
+    """Target of a frame from its header pointing: per channel, the nearest
+    eligible target within ``radius`` arcsec; the frame goes to the target
+    most channels point at, and channels pointing at another target are
+    skipped. Without header coordinates, the one eligible target (by name)
+    if there is exactly one. Returns (target index or None, skip channels)."""
+    pts = _header_pointings(h, hk, chan_names) if hk.target_ra and hk.target_dec else []
+    by_object = _object_target(h, chan_names, targets, eligible)
+    if not any(p is not None for p in pts):
+        ti = by_object if by_object is not None else (eligible[0] if len(eligible) == 1 else None)
+        why = targets[ti].star.name if ti is not None else f"{len(eligible)} eligible targets"
+        log.append((name, "", "", "no_coordinates", why))
+        return ti, ()
+    per_chan: list = []
+    nearest = np.inf
+    for p in pts:
+        if p is None:
+            per_chan.append(None)
+            continue
+        seps = [(_separation_arcsec(targets[i].star, p[0], p[1], jyear), i) for i in eligible]
+        sep, i = min(seps)
+        nearest = min(nearest, sep)
+        close = [j for s, j in seps if s <= radius]
+        if len(close) > 1:
+            log.append((name, "", "", "ambiguous_target", f"{len(close)} within {radius:g} arcsec"))
+        per_chan.append(i if sep <= radius else -1)
+    hits = [i for i in per_chan if i is not None and i >= 0]
+    if not hits:
+        log.append((name, "", "", "no_target", f"nearest {nearest:.0f} arcsec"))
+        if by_object is not None:
+            # named for a target but pointed elsewhere: a header typo or the
+            # wrong star; left out, and reported per target
+            log.append((name, "", "", "pointing_offset", targets[by_object].star.name))
+        return None, ()
+    ti = max(set(hits), key=hits.count)
+    skip = tuple(chan_names[c] for c, i in enumerate(per_chan) if i is not None and i != ti)
+    if skip:
+        log.append((name, ",".join(skip), "", "other_target", ""))
+    return ti, skip
 
 
 def provisional_z_bary(mjd_utc: np.ndarray, star, site) -> np.ndarray:
@@ -310,9 +430,28 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
     from specfast.converters.kiwispec_proc import header_value
 
     targets = targets_of(cfg)
+    by_coords = cfg.inputs.match == "coordinates"
     names, owner, seen = [], [], set()
+    eligible: dict = {}
     for ti, tg in enumerate(targets):
-        for name, path in _frame_names(cfg, log, tg):
+        found = _frame_names(cfg, log, tg)
+        if not found:
+            # a name filter that matches nothing is otherwise silent (frame
+            # names change between eras: e.g. "HD_nnn" for "HDnnn")
+            why = f"name_contains={tg.name_contains!r}" if tg.name_contains else "no filter"
+            if tg.frame_list:
+                why += f", frame_list={tg.frame_list}"
+            warnings.warn(f"target {tg.star.name!r}: no frames match ({why})", stacklevel=2)
+            log.append(("", "", "", "no_frames", tg.star.name))
+        for name, path in found:
+            if by_coords:
+                # the header pointing decides among the eligible targets
+                if name not in eligible:
+                    eligible[name] = []
+                    names.append((name, path))
+                    owner.append(None)
+                eligible[name].append(ti)
+                continue
             if name in seen:
                 log.append((name, "", "", "second_target", tg.star.name))
                 continue
@@ -320,6 +459,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             names.append((name, path))
             owner.append(ti)
     inp = cfg.inputs
+    chan_names = tuple(instrument.arms[0].channels)
     frames = []
     d0 = datetime.date.fromisoformat(inp.first_date) if inp.first_date else None
     d1 = datetime.date.fromisoformat(inp.last_date) if inp.last_date else None
@@ -346,6 +486,21 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
         if hk.gas_cell_in_value and str(gas).strip().lower() != hk.gas_cell_in_value.lower():
             log.append((name, "", "", "gas_cell_out", str(gas)))
             continue
+        skip: tuple = ()
+        if by_coords:
+            ti, skip = _match_target(
+                h,
+                hk,
+                chan_names,
+                targets,
+                eligible[name],
+                float(t0.jyear),
+                inp.match_radius_arcsec,
+                name,
+                log,
+            )
+            if ti is None:
+                continue
         try:
             exptime = float(header_value(h, hk.exptime or ("EXPTIME",), 0.0))
         except (TypeError, ValueError):
@@ -376,8 +531,38 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 airmass=tuple(am),
                 target=ti,
                 site=site,
+                skip_channels=skip,
             )
         )
+    if by_coords and not frames:
+        why = Counter(r[3] for r in log)
+        raise ValueError(
+            "inputs.match: coordinates: no frame points within "
+            f"{inp.match_radius_arcsec:g} arcsec of any target ("
+            + ", ".join(f"{k} {v}" for k, v in sorted(why.items()))
+            + "); header coordinates of date rather than J2000, or the wrong "
+            "header keywords? (inputs.match: name matches by name alone)"
+        )
+    if by_coords:
+        off: dict = {}
+        for r in log:
+            if r[3] == "pointing_offset":
+                off[r[4]] = off.get(r[4], 0) + 1
+        for star, n in sorted(off.items()):
+            warnings.warn(
+                f"target {star!r}: {n} frame(s) named for it point more than "
+                f"{inp.match_radius_arcsec:g} arcsec away (left out; log 'pointing_offset')",
+                stacklevel=2,
+            )
+        got = {f.target for f in frames}
+        for ti, tg in enumerate(targets):
+            if ti not in got:
+                warnings.warn(
+                    f"target {tg.star.name!r}: no frames point within "
+                    f"{inp.match_radius_arcsec:g} arcsec of it",
+                    stacklevel=2,
+                )
+                log.append(("", "", "", "no_frames", tg.star.name))
     if inp.limit:
         # at most ``limit`` frames per target
         keep, n = [], {}
@@ -569,6 +754,8 @@ class OrderWorker:
                     if self.ins.is_excluded(fr.date, ch) or _extra_excluded(cfg, fr.date, ch):
                         self.log.append((fr.name, ch, o, "channel_excluded", ""))
                         continue
+                    if ch in fr.skip_channels:
+                        continue  # pointed at another target (logged once)
                     mask = a.mask[cidx, io]
                     if np.any(mask & Mask.DARK_TRACE):
                         self.log.append((fr.name, ch, o, "dark_trace", ""))
@@ -851,6 +1038,17 @@ class OrderWorker:
         lam = r["init"][4]
         pixels = np.arange(q0, q1 + 1, dtype=float)
         sxc, shalf = (xc, half) if nsub == 1 else (0.5 * (q0 + q1), max(0.5 * (q1 - q0), 0.5))
+        if nsub > 1 and mcfg.blocks.local_wavelength:
+            # the sub-block's own perturbation, centred and scaled on it (in
+            # the trace's coordinate a low-degree perturbation over a short
+            # block is nearly degenerate), started at the same wavelengths
+            sub = dataclasses.replace(wave, x_center=sxc, x_scale=shalf)
+            c0 = ExposureContext(z_bary=0.0, airmass=1.0)
+            target = wave.evaluate({"coeffs": np.asarray(a0, float)}, pixels, c0) - sub.base_curve(
+                sub.distorted(pixels)
+            )
+            a0 = np.polynomial.polynomial.polyfit(sub.scaled(pixels), target, sub.degree)
+            wave = sub
         cont = PolynomialContinuum(
             degree=mcfg.continuum_degree, x_center=sxc, x_scale=shalf, name="continuum"
         )
@@ -876,6 +1074,16 @@ class OrderWorker:
                 self.log.append((fr.name, ch, o, "no_simulated_flux", f"pixels {q0}-{q1}"))
                 return None, None, None
             data = np.asarray(self.simulated[sk], float)
+            if data.size != q1 - q0 + 1:
+                # written for another block geometry (e.g. a whole trace,
+                # refit split): same first pixel, another range
+                self.log.append(
+                    (
+                        fr.name, ch, o, "simulated_flux_length",
+                        f"pixels {q0}-{q1}: {q1 - q0 + 1} px, simulated {data.size}",
+                    )
+                )  # fmt: skip
+                return None, None, None
         sig = r["sig"][q0 : q1 + 1].astype(float) * down
         lw = lam[q0 : q1 + 1]
         for lo_a, hi_a in targets[fr.target].mask_angstrom:
@@ -932,6 +1140,8 @@ class OrderWorker:
             z_bary=fr.z_bary,
             p0=q0,
             p1=q1,
+            trace_xc=xc,
+            trace_half=half,
             era_lsf=(self.cal.lsf_map.era(fr.mjd_mid) if self.cal.lsf_map else 0),
             target=fr.target,
             group=self.group(o, fr.target),
@@ -948,6 +1158,33 @@ class OrderWorker:
             ),
         )
         return b, p, mt
+
+    def _chunk_from_trace(self, o, i, sto, idx):
+        """Start a sub-block with its own wavelength perturbation
+        (``blocks.local_wavelength``) from a saved whole-trace state: the
+        trace's fitted wavelengths at the sub-block's pixels, re-expressed
+        in the sub-block's coordinate. The block stays cold (searched and
+        fitted in two stages, now from that start)."""
+        m, b, p = self.meta[o][i], self.blocks[o][i], self.params[o][i]
+        if m.get("nsub", 1) == 1 or not self.cfg.model.blocks.local_wavelength:
+            return
+        j = idx.get(b.key)
+        if j is None:
+            return
+        coeffs = sto["params"][j].get("wavelength", {}).get("coeffs")
+        if coeffs is None:
+            return
+        coeffs = np.asarray(coeffs, float)
+        w = b.model.wavelength
+        parent = dataclasses.replace(
+            w, degree=coeffs.size - 1, x_center=m["trace_xc"], x_scale=m["trace_half"]
+        )
+        c0 = ExposureContext(z_bary=0.0, airmass=1.0)
+        pix = b.model.pixels
+        target = parent.evaluate({"coeffs": coeffs}, pix, c0) - w.base_curve(w.distorted(pix))
+        p["wavelength"]["coeffs"] = np.polynomial.polynomial.polyfit(
+            w.scaled(pix), target, w.degree
+        )
 
     def residuals(self):
         """Each block's fractional residual at its warm-state parameters,
@@ -1002,6 +1239,16 @@ class OrderWorker:
         m = self.meta[o][i]
         b = self.blocks[o][i]
         return b.key if m.get("nsub", 1) == 1 else (*b.key, m["sub"])
+
+    def _state_span(self, o, i):
+        """What block i of order o's saved parameters belong to: its pixel
+        range (first, last) and whether its wavelength coefficients are in
+        the sub-block's own coordinate (``blocks.local_wavelength``). A
+        state key names another pixel range when ``split`` or
+        ``max_pixels`` changed."""
+        m = self.meta[o][i]
+        local = m.get("nsub", 1) > 1 and bool(self.cfg.model.blocks.local_wavelength)
+        return (int(m["p0"]), int(m["p1"]), local)
 
     def _load_correction(self, o, sol, grid, cgroup=ALL):
         """Start the learned iodine correction of order ``o`` (of correction
@@ -1318,6 +1565,15 @@ class OrderWorker:
             o, t = key[:2]
             idx = self.sol_index[key]
             sol.excluded = {id(self.blocks[o][i]) for i in idx if (o, i) in ex}
+            for j, i in enumerate(idx):
+                b = self.blocks[o][i]
+                if id(b) in sol.excluded:
+                    continue
+                e = b.model.ln_edges(sol.params[j], b.ctx)
+                if not (np.all(np.isfinite(e)) and np.all(np.diff(e) > 0)):
+                    # a wavelength solution gone astray (folded or NaN)
+                    sol.excluded.add(id(b))
+                    self.log.append((b.key[0], b.key[1], o, "bad_wavelength", "template step"))
             g = self.group(o, t)
             if sol.fixed_star:
                 # tabulated template: no template step and no zero points; the
@@ -1603,6 +1859,7 @@ class OrderWorker:
         for o in self.orders:
             st[o] = dict(
                 keys=[self._state_key(o, i) for i in range(len(self.blocks[o]))],
+                spans=[self._state_span(o, i) for i in range(len(self.blocks[o]))],
                 params=[
                     {
                         c: {k: np.asarray(v) for k, v in d.items() if k != "flux"}
@@ -1621,6 +1878,11 @@ class OrderWorker:
                 if key[0] == o
             }
         return st
+
+    def warm_span_mismatch(self):
+        """Blocks whose saved state had another pixel range or wavelength
+        coordinate (set by ``load_state``)."""
+        return int(getattr(self, "span_mismatch", 0))
 
     def illum_sizes(self):
         """Numbers of illumination coefficients of this worker's blocks
@@ -1643,13 +1905,23 @@ class OrderWorker:
         build) wins. Returns the number of cold blocks."""
         self.cold = set()
         self.warm_templates = set()
+        self.span_mismatch = 0
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
+            spans = st[o].get("spans") if o in st else None
             for i, (b, p) in enumerate(zip(self.blocks[o], self.params[o], strict=True)):
                 j = idx.get(self._state_key(o, i))
+                if j is not None and spans is not None:
+                    if tuple(spans[j]) != self._state_span(o, i):
+                        # same key, another pixel range or coordinate:
+                        # its parameters do not apply (cold, searched)
+                        self.span_mismatch += 1
+                        j = None
                 if j is None or drop_wavelength:
                     self.cold.add(id(b))
                 if j is None:
+                    if not drop_wavelength:
+                        self._chunk_from_trace(o, i, st[o], idx)
                     continue
                 for c, d in st[o]["params"][j].items():
                     if c == "wavelength" and drop_wavelength:
@@ -2044,6 +2316,39 @@ def _legendre(x, deg):
     )
 
 
+def _group_offsets(off, per_chunk: bool) -> dict:
+    """Zero-point increments per zero-point group from the fitted offsets:
+    the offsets themselves, or with per-chunk keys (``group * 1000 + sub``)
+    their inverse-variance mean over a group's chunks (the template's zero
+    point is per group; the chunk-to-chunk part stays with the chunks)."""
+    if not per_chunk:
+        return {int(o): (d, s) for o, (d, s) in off.items()}
+    acc: dict = {}
+    for z, (d, s) in off.items():
+        a = acc.setdefault(int(z) // 1000, [0.0, 0.0])
+        a[0] += d / s**2
+        a[1] += 1.0 / s**2
+    return {g: (a[0] / a[1], float(1.0 / np.sqrt(a[1]))) for g, a in acc.items()}
+
+
+def _chunk_outliers(off, tol: float) -> set:
+    """Chunk zero-point keys (``group * 1000 + sub``) whose offset is more
+    than ``tol`` from the median offset of its group's chunks. The median
+    is not pulled by the outlier (an inverse-variance mean including it
+    was: with two chunks both or neither went). Groups of fewer than three
+    chunks are never cut: two that disagree cannot say which is off."""
+    by: dict = {}
+    for z, (d, _) in off.items():
+        by.setdefault(int(z) // 1000, []).append((z, d))
+    bad = set()
+    for rows in by.values():
+        if len(rows) < 3:
+            continue
+        med = float(np.median([d for _, d in rows]))
+        bad |= {z for z, d in rows if abs(d - med) > tol}
+    return bad
+
+
 def _berv_pattern(cfg, bl, vel, off):
     """Per-order smooth function of BERV on block residuals (per-(channel,
     order) constants profiled), with its mean over orders at each exposure
@@ -2053,7 +2358,7 @@ def _berv_pattern(cfg, bl, vel, off):
     coefs = {}
     ok = np.isfinite(bl["v"]) & np.isfinite(bl["sv"]) & (bl["sv"] > 0)
     vk = np.array([vel[k][0] if k in vel else np.nan for k in bl["key"]])
-    dlt = np.array([off.get(o, (0.0, 0.0))[0] for o in bl["order"]])
+    dlt = np.array([off.get(z, (0.0, 0.0))[0] for z in bl.get("zkey", bl["order"])])
     r = bl["v"] - vk - dlt
     x = np.clip(bl["berv_kms"] / bp.scale_kms, -1.5, 1.5)
     for o in np.unique(bl["order"]):
@@ -2287,6 +2592,15 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             )
         else:
             ncold = sum(pool.call("load_state", st=warm["workers"], drop_wavelength=drop_wave))
+            nspan = sum(pool.call("warm_span_mismatch"))
+            if nspan:
+                msg = (
+                    f"warm start: {nspan} blocks' saved state covers another pixel range "
+                    "or wavelength coordinate (blocks.split / max_pixels / "
+                    "local_wavelength changed); they start cold"
+                )
+                _progress(out, "WARNING " + msg)
+                log.append(("", "", "", "warm_start_span_reset", msg))
             if cfg.model.iodine.correction_file and learned_correction(cfg):
                 _progress(
                     out,
@@ -2380,14 +2694,18 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             ok &= bl["conv"] & (bl["frac"] <= cfg.solver.template_max_frac_rms)
             if not ok.any():
                 raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
+            # zero-point keys: per order, or per chunk when each chunk has
+            # its own wavelength solution (its own velocity zero point)
+            sub_zp = cfg.model.blocks.local_wavelength
+            bl["zkey"] = bl["group"] * 1000 + bl["sub"] if sub_zp else bl["group"]
             # outlying blocks (failed fits, wrong minima): more than the
-            # tolerance from their order's median velocity
-            for o in np.unique(bl["group"]):
-                so = ok & (bl["group"] == o)
+            # tolerance from their zero-point group's median velocity
+            for o in np.unique(bl["zkey"]):
+                so = ok & (bl["zkey"] == o)
                 if so.any():
                     med = np.median(bl["v"][so])
                     ok &= ~(
-                        (bl["group"] == o)
+                        (bl["zkey"] == o)
                         & (np.abs(bl["v"] - med) > cfg.solver.template_max_dev_mps)
                     )
             if not ok.any():
@@ -2396,9 +2714,25 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 bl["v"][ok],
                 bl["sv"][ok],
                 [bl["key"][i] for i in np.where(ok)[0]],
-                bl["group"][ok],
+                bl["zkey"][ok],
                 fit_offsets=True,
             )
+            bad: set = set()
+            if sub_zp:
+                # chunks whose zero point is far from their group's (a chunk
+                # wavelength solution gone astray): out, and combine again
+                bad = _chunk_outliers(off, cfg.solver.template_max_dev_mps)
+                if bad:
+                    ok &= ~np.isin(bl["zkey"], list(bad))
+                    if not ok.any():
+                        raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
+                    vel, off = combine_velocities(
+                        bl["v"][ok],
+                        bl["sv"][ok],
+                        [bl["key"][i] for i in np.where(ok)[0]],
+                        bl["zkey"][ok],
+                        fit_offsets=True,
+                    )
             if cfg.model.berv_pattern.enabled:
                 f_berv, bcoef = _berv_pattern(cfg, bl, vel, off)
                 bl["v_berv_corr"] = bl["v"] - f_berv
@@ -2406,7 +2740,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                     bl["v_berv_corr"][ok],
                     bl["sv"][ok],
                     [bl["key"][i] for i in np.where(ok)[0]],
-                    bl["group"][ok],
+                    bl["zkey"][ok],
                     fit_offsets=True,
                 )
             # errors that reflect the block-to-block scatter, and the channel
@@ -2416,7 +2750,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 vb[ok],
                 bl["sv"][ok],
                 [bl["key"][i] for i in np.where(ok)[0]],
-                bl["group"][ok],
+                bl["zkey"][ok],
                 vel,
                 off,
             )
@@ -2433,6 +2767,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 ndata=int(np.nansum(bl["ndata"])),
                 converged_blocks=float(np.mean(bl["conv"])),
                 order_offsets_rms=float(np.std([d for d, _ in off.values()])),
+                chunks_dropped=len(bad),
             )
             # blocks the template / correction step uses this sweep. Their
             # chi2 and the changes of the set are logged because the total
@@ -2478,7 +2813,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                         fb = 0.0 if f_berv is None else f_berv[j]
                         block_v[(int(bl["order"][j]), int(bl["index"][j]))] = vel[k][0] + fb
                 if cfg.model.star.fit_zero_points:
-                    zpinc = {int(o): (d, s) for o, (d, s) in off.items()}
+                    zpinc = _group_offsets(off, sub_zp)
                 # featureless targets have no velocity: they stay in the
                 # observed-frame step while their fits converge and fit well
                 flat_ok = bl["flat"] & bl["conv"] & (bl["frac"] <= cfg.solver.template_max_frac_rms)
