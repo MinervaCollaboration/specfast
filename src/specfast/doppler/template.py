@@ -1095,11 +1095,14 @@ class TemplateSolver:
 
     def _gauge_rows(self, o, terms, grids, off) -> np.ndarray:
         """Constraint rows (unit vectors) for the template gauge of order
-        ``o``: per learned term, the template's mean observed-frame imprint
-        on the term's nodes (log flux, high-passed) and its derivative."""
-        cfg = self.config
+        ``o``: per learned term whose gauge is ``template``, the template's
+        mean observed-frame imprint on the term's nodes (log flux,
+        high-passed) and its derivative."""
         rows = []
         for t, a, z in zip(terms, off[:-1], off[1:], strict=True):
+            _, _, gauge, gauge_kms = observatory_settings(self.config, t[0])
+            if gauge != "template":
+                continue
             num = np.zeros(z - a)
             den = np.zeros(z - a)
             for b, p in zip(self.blocks, self.params, strict=True):
@@ -1113,7 +1116,7 @@ class TemplateSolver:
             ok = den > 0
             u = np.where(ok, num / np.where(ok, den, 1.0), 0.0)
             step_kms = grids[t].step * C_KMS
-            w = max(int(round(cfg.observatory_gauge_kms / step_kms)) | 1, 3)
+            w = max(int(round(gauge_kms / step_kms)) | 1, 3)
             kern = np.ones(w) / w
             norm = np.convolve(ok.astype(float), kern, mode="same")
             smooth = np.convolve(u, kern, mode="same") / np.where(norm > 0, norm, 1.0)
@@ -1371,6 +1374,20 @@ def _free(fit) -> set:
     return {(c, p) for c, p, _ in fit.layout.entries}
 
 
+def observatory_settings(cfg: TemplateConfig, component: str) -> tuple:
+    """(prior_sigma, smooth_sigma, gauge, gauge_kms) of a component's
+    learned terms: its ``observatory_terms`` entry, else the defaults."""
+    for name, prior, smooth, gauge, gauge_kms in cfg.observatory_terms:
+        if name == component:
+            return float(prior), float(smooth), gauge, float(gauge_kms)
+    return (
+        cfg.observatory_prior_sigma,
+        cfg.observatory_smooth_sigma,
+        cfg.observatory_gauge,
+        cfg.observatory_gauge_kms,
+    )
+
+
 def pooled_observatory_step(solvers, o, weights=None) -> dict:
     """One Gauss-Newton step for the learned observatory corrections of order
     ``o`` shared by several solvers (one per star): their normal equations
@@ -1399,17 +1416,11 @@ def pooled_observatory_step(solvers, o, weights=None) -> dict:
     for t in terms:
         n = grids[t].n
         D = second_difference(n)
-        regs.append(
-            sp.identity(n) / cfg.observatory_prior_sigma**2
-            + (D.T @ D) / cfg.observatory_smooth_sigma**2
-        )
+        prior, smooth, _, _ = observatory_settings(cfg, t[0])
+        regs.append(sp.identity(n) / prior**2 + (D.T @ D) / smooth**2)
     R = sp.block_diag(regs).tocsc()
     g = rhs - R @ cur
-    rows = [
-        s._gauge_rows(o, terms, grids, off)
-        for s in solvers
-        if s.config.observatory_gauge == "template"
-    ]
+    rows = [s._gauge_rows(o, terms, grids, off) for s in solvers]
     C = np.vstack(rows) if rows else np.zeros((0, ntot))
     if len(C):
         lu = scipy.sparse.linalg.splu((N + R).tocsc())
