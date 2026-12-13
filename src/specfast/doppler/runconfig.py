@@ -198,6 +198,13 @@ class WavelengthModel:
     #: search: for an instrument without a gas cell, whose velocity and
     #: wavelength zero point are degenerate within a block.
     fit_perturbation: bool = True
+    #: ``pipeline`` only. True: the product's stored wavelengths are the
+    #: base, a tabulated curve (exact; the perturbation starts at zero).
+    #: False: a polynomial of ``degree`` is fitted to them across the whole
+    #: window, which misplaces pixels badly when the window is a full order
+    #: (several px, even tens, on a 4k-px echelle order at degree 2) and
+    #: gives a barycentric-dependent velocity error with a learned template.
+    pipeline_table: bool = True
     #: ``optics``/``pipeline`` only (an era map holds the instrument's own).
     distortion: bool = True
     #: Apply the static position table S(p) (needs
@@ -560,6 +567,11 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
         if unknown or not o.shape_terms:
             raise ConfigError(f"outputs.shape_terms: unknown or empty {unknown}; know {DIAG_TERMS}")
     w = m.wavelength
+    if w.base == "pipeline" and w.pipeline_table and w.static_table:
+        raise ConfigError(
+            "model.wavelength: static_table needs pipeline_table false (the stored "
+            "pipeline wavelengths already hold the instrument's own positions)"
+        )
     if w.base == "era_map":
         e = w.era_map
         if w.static_table:

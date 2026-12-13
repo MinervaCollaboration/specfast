@@ -585,6 +585,8 @@ def wavelength_identity(cfg) -> dict:
             source=e.source,
             file=Path(e.file).name if e.file else None,
         )
+    if w.base == "pipeline":
+        ident["pipeline_table"] = bool(w.pipeline_table)
     return ident
 
 
@@ -606,4 +608,7 @@ def identity_mismatch(saved: dict | None, current: dict) -> list[str]:
     saved or inferred (a state without wavelength coefficients)."""
     if saved is None:
         return []
+    if saved.get("base") == "pipeline" and "pipeline_table" not in saved:
+        # saved before the tabulated base existed: a fitted polynomial
+        saved = {**saved, "pipeline_table": False}
     return sorted(k for k in saved if saved.get(k) != current.get(k))

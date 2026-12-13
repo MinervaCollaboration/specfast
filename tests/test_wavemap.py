@@ -178,6 +178,17 @@ def test_identity():
     assert WM.legacy_identity(st) == dict(base="optics", degree=2)
     with pytest.raises(ConfigError, match="static_table"):
         cfg(base="era_map", static_table=True)
+    # pipeline: tabulated base by default; a state from the fitted polynomial
+    # (saved before the flag, or inferred) must not warm-start it
+    assert b["pipeline_table"] is True
+    old_poly = {k: v for k, v in b.items() if k != "pipeline_table"}
+    assert WM.identity_mismatch(old_poly, b) == ["pipeline_table"]
+    assert WM.identity_mismatch(dict(base="pipeline", degree=2), b) == ["pipeline_table"]
+    e = WM.wavelength_identity(cfg(base="pipeline", pipeline_table=False))
+    assert WM.identity_mismatch(old_poly, e) == []
+    with pytest.raises(ConfigError, match="static_table"):
+        cfg(base="pipeline", static_table=True)
+    cfg(base="pipeline", static_table=True, pipeline_table=False)
     with pytest.raises(ConfigError, match="increasing"):
         cfg(base="era_map", era_map=dict(breaks=["2024-09-02", "2024-01-01"]))
     with pytest.raises(ConfigError, match="calibration_frames"):
