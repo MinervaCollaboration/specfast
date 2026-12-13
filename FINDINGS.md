@@ -6977,3 +6977,321 @@ Same 30 frames and template as round 2 (best: 5.0 m/s rms, 4.0 robust).
   halves; mixed.
 - Worst segments now: orders 11-13 near Na D (segment scatter 50-190
   m/s against 20-30 elsewhere).
+
+## 2026-12-11: nres8 pre-lock engine test (train rows only): NRES engine velocities carry a common slope against BERV; lock on hold (branch nres8)
+
+The pre-lock check in `studies/nres8/README.md`: `prep.py --train-only` (587 train frames,
+28 standards, one `infer` target per star, orders m = 78-112, whole-order blocks, pipeline e12
+wavelengths without perturbation, fixed Gaussian LSF). The run converged to a fixed point in 7 of
+10 sweeps (at sweep 7: median change 0.003 m/s, 95th percentile 0.01 m/s). 571 of 587 frames got an
+exposure velocity; the others were gated for too few blocks. Separability warnings went to HD 23472,
+HD 15337, sigma Dra and HD 217107, which stay out of the primary metric as pre-registered.
+
+Comparison on the 319 train frames shared with bluew2 sample q (19 stars, 181 star-nights).
+Nightly means were fitted with star offsets plus era-cell zero-points:
+
+| | night-to-night rms (m/s) | with one common alpha * BERV term | alpha (m/s per km/s) |
+|---|---|---|---|
+| engine (E0) | 42.6 | 21.8 | -2.23 |
+| W | 15.6 | 15.6 | -0.05 |
+
+- The slope is negative for 15 of 19 stars. Per order it is near 0 in the red (about 6000 A) and
+  grows toward the blue: about -1 near 5000 A and -7 to -10 at 4200-4400 A, where line flux is low.
+  That is not tellurics.
+- The barycentric correction agrees with the header BARYCORR to 4.5 m/s rms and does not track the
+  residual.
+- Within-night scatter is similar (engine 19, W 15.5 m/s per frame). The excess lies between nights.
+- The hour-angle trend in engine minus W (corr 0.35) follows from this, because hour angle tracks
+  season, and so BERV, for each star.
+- Working reading, not yet tested: fixed detector-frame structure leaks into the inferred
+  templates. The likeliest source is the residual of blaze/lamp-flat division under a degree-2
+  continuum. It pulls velocities toward the observed frame, more strongly where line content is low.
+  `model.berv_pattern` cannot remove a common term, because it subtracts the order mean, and it is
+  disabled for multi-target runs.
+- Also seen: 254 blocks with |v| > 1e7 m/s flagged converged (195 of them HD 23472). They do not
+  reach the exposure velocities. `log.tsv` gives the reason `no_wavelength_start` for every block.
+  Both were reported to the core owner.
+
+What changes: the nres8 engine configuration is not final, so the PREREG does not lock. Its V-vs-W
+question would be dominated by this bias, not by the error model. The test rows stay untouched.
+The diagnosis and any fix are core questions. Only an input-side cause (converter blaze handling)
+would be fixed on the NRES side, and then this train-only test is rerun before the lock.
+
+## 2026-12-11 (later): nres8 BERV slope: caused by the inferred-template build, a true fixed point, not the blaze (branch nres8)
+
+These follow-ups to the entry above used train rows only, the 10 bluest orders (idx 50-59, about
+4150-4700 A) and the same configuration. Slopes are in m/s per km/s.
+
+Each run was scored in two ways. Exposure level: inverse-variance means of block velocities over
+the 181 sample-q star-nights. Block level: per-(target, order) medians removed, BERV demeaned per
+target, blocks shared by both runs.
+
+| run | exposure alpha | block alpha (all common) | block alpha (PHOENIX-gate subset) |
+|---|---|---|---|
+| infer, raw blaze | -5.08 | -6.45 +- 0.40 | -3.36 +- 0.57 |
+| infer, blaze SG-smoothed 201 px | -5.07 | -6.20 +- 0.42 | -3.36 +- 0.60 |
+| same, warm-started +3 / +6 / +10 sweeps | -5.07 / -5.07 / -5.10 | -6.20 / -6.20 / -6.25 | -3.36 |
+| fixed PHOENIX-ACES (literature Teff/logg/[Fe/H]) | -0.35 | -2.64 +- 1.03 | -0.28 +- 0.70 |
+
+- **Not the blaze.** The cached lamp-flat blaze carries a fixed pixel pattern (0.6% rms in the red,
+  4.5% in the blue), but dividing by a smoothed blaze leaves alpha unchanged. The converter's
+  `blaze_smooth` option stays in but is not used.
+- **Not dispersion or barycentric.** The e12 and pipeline dispersions agree within 0.3 per mille;
+  explaining the slope would need 5-12 per mille. The barycentric correction matches the header to
+  4.5 m/s rms.
+- **It comes from the inferred-template build.** On the same blocks, a fixed external template
+  removes the slope that infer shows. The fixed-template residual on all blocks (-2.6 +- 1.0) is
+  attributed, provisionally, to mismatch noise (reduced chi2 about 70).
+- **A true fixed point.** Ten more warm-started sweeps move block velocities (median 0.02 m/s) but
+  not alpha. Also seen: the order-offset rms alternates 17.9 / 20.3 on alternate sweeps, a 2-cycle,
+  reported to the core owner.
+- The bluew2 W pipeline builds its templates from the same frames and wavelengths and shows no
+  slope (alpha -0.05). The effect is specific to how the engine's template is built, not unavoidable
+  for data-built templates.
+
+What changes: the core owner will build a learned observed-frame flux term, shared across exposures
+and targets. NRES tests it on this train set before nres8 locks. Until then the engine's NRES
+velocities are not used for science, and the TOI fits keep the W velocities.
+
+## 2026-12-12: nres8 observed-frame term: learns real structure but does not remove the BERV slope (branch nres8)
+
+The core owner's learned observed-frame flux term (`model.observed`: one dtau(ln lambda_obs) per
+order, pooled over targets; node 1.5 km/s, prior and smoothness sigma 0.01, template gauge 30 km/s)
+was tested as a pre-merge patch on the setup of the entry above: train rows only, idx 50-59,
+inferred templates. There were two runs of 10 sweeps each: a cold start on the raw blaze, and a warm
+start from the converged SG-smoothed run with the term switched on.
+
+| run | exposure alpha | n2n rms (m/s) | minus alpha | block alpha (all common) | chi2 |
+|---|---|---|---|---|---|
+| infer, no term (warm3, reference) | -5.10 | 126.2 | 94.6 | -6.51 +- 0.43 | 151.52e6 |
+| infer + term, cold, raw blaze | -5.07 | 126.6 | 95.6 | -6.21 +- 0.42 | 148.17e6 (fewer data) |
+| infer + term, warm, smoothed blaze | -5.02 | 125.9 | 95.3 | -6.45 +- 0.43 | 150.57e6 |
+| fixed PHOENIX-ACES, no term | -0.35 | 144.5 | 144.4 | | |
+
+Per-order alpha is unchanged in every order (-4.5 at idx 50 to -12.2 at idx 59).
+
+- **The term is active and finds real structure.** Its dtau is pixel-scale structure with 0.5-1.0%
+  rms (peaks to 5%). It reproduces between the raw-blaze and smoothed-blaze runs, with correlation
+  0.44-0.75 per order. So it is a stable observed-frame pattern, and it does not come from the blaze
+  division. On the same data it lowers chi2 by 0.6%.
+- **It does not touch the velocities.** Exposure alpha, block alpha, per-order alpha and
+  night-to-night rms all stay at their no-term values to within noise.
+- **Likely reason: the template keeps the freedom.** The engine's own separability check flags
+  several standards as template-degenerate in all 10 orders: barycentric spread 2-3 km/s against
+  the 5.4 km/s LSF, separability 0.15-0.31. For those stars, the per-star inferred template can
+  carry the observed-frame structure as well as the shared term can. The term then takes only the
+  part that is common to all stars, and the fixed point that sets alpha survives.
+- **Next options (core owner's call):**
+  - learn the term with templates held fixed (external or strongly prior-tied), then freeze it and
+    infer templates;
+  - or tie the templates of low-separability stars to their prior, as the engine's warning
+    suggests.
+
+nres8 stays unlocked. The TOI fits keep the W velocities.
+
+## 2026-12-12 (later): nres8 BERV slope: the engine is cleared; the NRES data carry it (branch nres8)
+
+These follow-ups to the observed-frame entry above used train rows only, idx 50-59. They ran on the core owner's
+pre-merge patches (observed-frame term, simulation mode, residual output). Slopes are in m/s per km/s.
+
+| test | result |
+|---|---|
+| observed term with `gauge: none` | exposure alpha -4.99 (gauge template -5.02; no term -5.10); dtau correlates 0.83-0.95 with the gauged one |
+| fixed PHOENIX + observed term (gate relaxed, chi2r weighting, 4 sweeps) | dtau 1-2% rms, chi2 -4.3%; correlation with the infer-learned dtau -0.04 to +0.23 (median 0.05); alpha -0.31 |
+| constant-RV simulation from the converged infer model, refit cold | alpha +0.05 (block level +0.01 +- 0.02); every order within +-0.1; n2n 5.6 m/s |
+| same, refit warm | identical |
+
+- **The engine does not create the slope.** On simulated data with the same frames, masks, blocks and
+  barycentric spread, both refits give alpha consistent with zero: the cold start and the converged fixed
+  point alike. The slope comes from something in the real spectra that the model does not contain.
+- **Not seasonal.** Across stars, BERV and day of year correlate only weakly (-0.19/-0.29). A common
+  annual term barely helps (rms 126 to 123 m/s, BIC worse). With both terms fitted, alpha stays at -4.95.
+- **Not the wavelength inputs.** Each frame's wavelengths carry its own simultaneous-ThAr drift and no
+  barycentric shift. The per-arc science-fibre offset, applied downstream as an RV correction, is 4.6 m/s
+  rms within era cells; fitting it changes the rms from 94.6 to 92.9.
+- **No shared observed-frame imprint.** The dtau learned against PHOENIX does not match the one learned
+  under infer. The infer-learned pattern belongs to how infer builds its templates, not to the detector.
+- **Residuals of the converged model** (fractional, 31-px high-pass):
+  - There is a static pixel-frame pattern, 3-19 ppt rms, larger toward the blue.
+  - Within one era its split halves correlate at r = 0.11-0.65. Between two eras that share stars, r is
+    -0.03 to +0.07. So the pattern is era-specific.
+  - A per-pixel BERV-dependent residual pattern does not reproduce (r about 0).
+- **Additive light in the line cores.**
+  - fibre0 lines are filled in at 1-3.5% of the continuum; fibre2 lines are over-deep in the blue.
+  - It scales with 1/SNR (r = 0.2-0.6).
+  - It is uncorrelated with BERV and with the velocity residual, so it improves line depths but not the
+    velocities.
+- **The excess scatter is blue-weighted.** After removing alpha, the engine's night-to-night rms is
+  39 m/s on idx 26-60 but 95 m/s on idx 50-59, against a simulated photon floor of 5.6 m/s. The W
+  pipeline gives 15.6 m/s on the same star-nights.
+
+What changes:
+- The residuals show only what the converged model did not absorb. The next test injects the measured
+  per-era pixel pattern (and, separately, the additive term) into the simulated data, then refits.
+- nres8 stays unlocked, and the TOI fits keep the W velocities.
+
+## 2026-12-12 (evening): nres8 BERV slope: pixel pattern, fill-in, ThAr leak and moonlight ruled out (branch nres8)
+
+These tests follow the entry above and use the same setup: train rows only, idx 50-59, slopes in m/s per km/s.
+Data: the constant-RV simulation from the converged infer model, with its seed-1 noise realization. Into it we
+injected structure measured from the real residuals, then refit cold with the same configuration as the clean
+simulation (alpha +0.05, n2n 5.6 m/s).
+
+| injection | alpha | n2n rms |
+|---|---|---|
+| none (clean simulation) | +0.05 | 5.6 m/s |
+| per-era pixel pattern x1 (median 15 ppt rms) | +0.00 (block level +0.02 +- 0.03) | 20.4 m/s |
+| per-era pixel pattern x3 | -0.11 (block level -0.03 +- 0.07) | 60.7 m/s |
+| additive fill-in x1 (per channel and order) | +0.05 | 5.8 m/s |
+
+- **The pixel pattern adds scatter, not slope.** n2n grows linearly with amplitude, after star and era-cell
+  offsets: a fixed pattern meets each star's spectrum differently. At x1 it accounts for at most about
+  20 of the 95 m/s blue excess. That is an upper bound, because the pattern estimated from small cells
+  carries stacked noise. Alpha stays within 0.2 even at x3.
+- **Additive fill-in does nothing** to alpha or to scatter. Correction to the entry above: its 1/SNR
+  scaling did not survive a per-(channel, order) fit. The fill-in is about constant per channel and order:
+  fibre0 about +17 ppt; fibre2 blue -30 to -4 ppt.
+- **Lag test.** Cross-correlating residuals between frames in the star frame and the detector frame:
+  - Once the star mix is controlled, there is no star-frame peak.
+  - The detector-frame component is weak (r below about 0.2; HIRES tau Ceti gives 0.2-0.55).
+  - One era cell shows an unexplained peak at +11 to +15 px that survives a 61-px high-pass.
+- **ThAr leak from the simultaneous-calibration fibre.** The ThAr spectrum was rebuilt for each frame from
+  its own fitted ThAr lines (487 frames).
+  - Regressing the residuals on it shows no lag-0 detection (fibre0 below 1.2 sigma within +-4 px).
+  - The linearized velocity pull per unit leak fraction has a 116 km/s frame-to-frame rms after star means,
+    but a BERV slope of only +168.
+  - A leak big enough to give alpha = -5 would have the wrong sign and add several km/s of scatter. The ThAr
+    lines do not track the stellar lines, so a leak adds scatter, not a slope.
+- **Moonlight or twilight is ruled out photometrically.** The training stars are V about 3-7. Full-moon sky
+  in a 2.6-arcsec fibre is about 16 mag, so the contaminating fraction is 1e-4 to 1e-5. Alpha = -5 would
+  need about 5e-3. The linear pull also holds only within about a line width of the observed-frame zero,
+  while these stars span tens of km/s.
+
+What changes:
+- Still open: what puts the common BERV slope into the real NRES spectra. Excluded so far: the engine, the
+  template, the observed-frame multiplicative term, seasonality, the wavelength inputs, the barycentric
+  inputs, the static era pattern, additive fill-in, ThAr leak and moonlight.
+- Next: a cross-validated static-pattern correction on the real data (each half of an era cell corrected with
+  the other half's pattern; cells under 8 exposures untouched), with an uncorrected control. It targets the
+  scatter; alpha is not expected to move.
+- nres8 stays unlocked, and the TOI fits keep the W velocities.
+
+## 2026-12-12 (night): nres8 BERV slope found: the engine's quadratic wavelength base; fixed by using the stored table (branch nres8)
+
+This resolves the BERV slope of the entries above. Same setup: train rows only, idx 50-59, cold, 10 sweeps, slopes
+in m/s per km/s, n2n over 181 star-nights.
+
+**Cause (found by the core owner).** With `wavelength.base: pipeline` and `fit_perturbation: false`, the engine
+did not use the stored per-frame wavelength row. It fitted a degree-2 polynomial (the default
+`wavelength.degree`) to that row across the whole block and used the polynomial as the frame's solution for the
+whole run. On a 4096-px NRES order, a quadratic misplaces pixels by several px, up to about 90 px in some blue
+orders and eras. A position error delta-x(x) that is fixed on the detector gives a pull of
+alpha(x) = -1000 * d(delta-x)/dx as the star moves across the pixels with BERV.
+
+**Why the earlier tests missed it.**
+- The simulation is generated with the same quadratic, so it is self-consistent and clean.
+- The pull is common to all stars and both fibres, and does not depend on the star's RV.
+- It depends on era, because the stored solutions differ in how far they are from a quadratic.
+- The earlier argument that a fixed detector-frame error "would show in the arcs" assumed the engine used the arc
+  solution. It did not.
+
+**Segment velocities showed the signature.** With 8 equal-pixel segments per block, alpha was negative mid-order
+and positive at the ends:
+
+| | s0 | s1 | s2 | s3 | s4 | s5 | s6 | s7 |
+|---|---|---|---|---|---|---|---|---|
+| alpha | +1.9 | +2.5 | -2.5 | -6.4 | -6.4 | -3.8 | +0.6 | +7.2 |
+
+It followed position along the order, not counts: chi2 64 for a quadratic in x against 92 for relative counts,
+over 128 cells. The predicted -1000 * d(delta-x)/dx per segment matched in shape and size (about -6 at the centre
+of idx 50, -10 against -12 measured at idx 59).
+
+| run (cold blue) | alpha | n2n | n2n after alpha |
+|---|---|---|---|
+| degree-2 base (before) | -5.07 | 125.8 m/s | 94.5 m/s |
+| `wavelength.degree: 8` | -0.19 | 31.2 m/s | 31.0 m/s |
+| stored table (core patch `wavelength.pipeline_table`) | -0.17 | 31.2 m/s | 31.1 m/s |
+
+- With the stored table, every order is within +-0.3. Per segment: +0.9 +0.1 -0.4 -0.0 -0.5 -0.5 -0.3 -2.8
+  (errors 0.2-1.3).
+- The last segment (high-pixel end, -2.8 +- 0.6) is the same with degree 8 and with the table. It is a separate,
+  small block-edge effect.
+- Most of the blue excess scatter was the same error. The scatter falls 3x. The W pipeline gives 15.6 m/s on the
+  same star-nights, so about 27 m/s in quadrature remains to explain.
+
+What changes:
+- The nres8 PREREG needs `wavelength.pipeline_table` (a core change, pending its PR). The lock waits for the merge.
+- The earlier "data carry it" entries stand as exclusions, but their conclusion is superseded: the slope came from
+  the engine's wavelength base, not the NRES data.
+- Next: the velocity-orthogonal static-pattern correction on the stored-table base, aimed at the remaining scatter.
+- The TOI fits keep the W velocities until nres8 is locked and run.
+
+## 2026-12-12 (night, later): nres8: a velocity-orthogonal static-pattern correction does not reduce the remaining scatter (branch nres8)
+
+Run on the stored-table base: idx 50-59, cold, 10 sweeps. The cross-validated correction divides each half of
+an era cell by the pattern stacked from the other half. Cells with fewer than 8 exposures are left alone. In each
+64-px window the pattern's component along the model's fractional gradient is projected out first, so the
+correction cannot shift velocities. The raw stack would shift each frame by 0.016 px rms (about 30 m/s); the
+projected correction shifts nothing.
+
+| run | alpha | n2n after alpha |
+|---|---|---|
+| stored table | -0.17 | 31.1 m/s |
+| same data via the data round trip (control) | -0.17 | 31.1 m/s |
+| corrected (2948 of 5870 blocks, 8.3 ppt median) | -0.17 | 31.3 m/s |
+
+- The static pixel pattern is not the remaining excess over W (about 27 m/s in quadrature).
+- The 20 m/s from the earlier injection was an upper bound, inflated by noise stacked from small cells.
+- The correction is shelved.
+- The HIRES tau Ceti test of the same idea failed for a reason specific to the iodine cell: there, the model
+  gradient is dominated by iodine lines, so the projection removed the wrong direction.
+
+## 2026-12-12 (night, latest): nres8: stored-table base on the full train range: n2n 18.5 m/s against W's 15.6 (branch nres8)
+
+Run on the stored-table base: idx 26-60, cold, 10 sweeps, 587 frames, 181 star-nights. The score is the
+night-to-night rms with star and era-cell offsets removed.
+
+| run | orders | alpha (m/s per km/s) | n2n after alpha |
+|---|---|---|---|
+| quadratic base (nres8_trainrun) | 26-60 | -2.86 | 39.3 m/s |
+| stored table | 26-60 | -0.04 | 18.5 m/s |
+| quadratic base | 26-49 | -1.74 | 19.7 m/s |
+| stored table | 26-49 | -0.03 | 16.2 m/s |
+| quadratic base | 50-59 | -5.08 | 90.1 m/s |
+| stored table | 50-59 | -0.16 | 31.1 m/s |
+
+- Every per-order alpha is now within +-0.5. Before the fix, alpha grew to -12 in the bluest orders.
+- The remaining excess over W is about 10 m/s in quadrature.
+- The red orders alone come close to W; the blue orders are noisier, as their per-order scatter predicts.
+- About 55% of the excess comes from two stars: HD 13421 (37.3 vs 28.8 m/s, 9 nights) and HD 45067 (33.8 vs
+  22.7 m/s, 8 nights).
+- The tlv|0|4 cell no longer stands out (20.8 vs 17.2 m/s), so its per-frame drift is not followed up.
+- HD 103095 does better than W (14.9 vs 27.7 m/s).
+- The nres8 pre-registration will use the stored table on idx 26-60. It is locked after the core pipeline_table
+  change merges.
+
+## 2026-12-13: nres8 result: the engine plus the joint error model does not beat bluew2 W on held-out NRES standards (branch nres8)
+
+nres8 was locked at 9ba0972 (main f48a32c): stored-table wavelength base, sg201 blaze, orders idx 26-60, a
+cold inferred template per star. The error model was fitted on train blocks only (order, era cell, Teff
+bin, hour angle to degree 2, log S/N; fit_on night). Primary metric: test night-to-night rms, paired with
+W, 7-day block bootstrap. sigma Dra was excluded by the pre-declared separability rule.
+
+| | test n2n (60 frames, 34 star-nights) | minus W [95% CI] |
+|---|---|---|
+| W | 13.05 m/s | |
+| E0 engine | 15.54 | +2.50 (boot +1.32 [-0.22, +5.49]) |
+| V engine + error model | 14.63 | +1.58 (boot +1.05 [-1.44, +2.29]) |
+
+- **Verdict: do not adopt V.**
+- The error model helps the engine a little (V - E0 -0.9 m/s), but not enough to overtake W. The train rows
+  show the same ordering: E0 18.75, V 18.56, W 15.93 m/s.
+- **Edge sensitivity** (buffer 15 A per order end, pre-declared): V - W +1.76 m/s. The edge systematic does
+  not drive the result.
+- **Design flaw:** 55 of the 115 test frames with W sit in era cells with no train blocks. V is undefined
+  there, so the paired metric used only 60 frames. Post hoc and labelled: E0 against W on all 115 is +3.0
+  m/s (boot +1.6 [-0.4, +4.0]).
+- **What this means:** after the BERV fix, the engine's NRES velocities are within about 2-3 m/s of the
+  pipeline-weighted W, but not better. The TOI fits keep W. A future error-model study must handle unseen
+  era cells by design, for example by pooling cells by site and fibre or by giving a cell-free fallback,
+  and must pre-register that choice.
