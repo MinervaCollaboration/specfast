@@ -825,3 +825,161 @@ def test_fit_map_calibrates_the_lsf_from_featureless_targets(tmp_path):
     # the featureless target has no template: no separability rows
     sep = Table.read(out / "separability.tsv", format="ascii.tab")
     assert "B" not in set(np.asarray(sep["star"]).astype(str))
+
+
+def test_illumination_init_sets_start_and_cycles():
+    from specfast.doppler.engine import _illum_init
+    from specfast.doppler.runconfig import LsfModel
+
+    assert np.array_equal(_illum_init(LsfModel(), 3), np.zeros(3))
+    m = LsfModel(illumination="hermite", illumination_init=(0.1, -0.2))
+    assert np.allclose(_illum_init(m, 5), [0.1, -0.2, 0.1, -0.2, 0.1])
+
+
+def test_illumination_hold_keeps_held_coefficients_at_init():
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _shared_update
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_init=(0.0, 0.02, 0.0),
+        illumination_hold=(1,),
+        illumination_max_step=1.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    shared = {"illum": {}}
+    H = np.diag([4.0, 4.0, 4.0]) + 0.5
+    schur = {"illum": {("f1", 0): (H, np.array([1.0, 1.0, 1.0]))}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    assert phi[1] == 0.02
+    A = H[np.ix_([0, 2], [0, 2])]
+    assert np.allclose(phi[[0, 2]], np.linalg.solve(A, [1.0, 1.0]))
+
+
+def _per_order_case(tau_order, per_order=(0, 2)):
+    from types import SimpleNamespace
+
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_per_order=per_order,
+        tau_order_init=tau_order,
+        illumination_max_step=10.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    rng = np.random.default_rng(3)
+    Ho, go = [], []
+    for _ in range(3):
+        a = rng.normal(size=(3, 3))
+        Ho.append(a @ a.T + 3 * np.eye(3))
+        go.append(rng.normal(size=3))
+    schur = {
+        "illum": {("f1", 0): (sum(Ho), sum(go))},
+        "illum_o": {("f1", 0, o): (Ho[o], go[o]) for o in range(3)},
+    }
+    return cfg, schur, Ho, go
+
+
+def test_illumination_per_order_joint_step_matches_direct_solve():
+    from specfast.doppler.engine import _shared_update
+
+    cfg, schur, Ho, go = _per_order_case(0.5)
+    shared = {"illum": {}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    dl = np.array([shared["illum_order"][("f1", 0, o)] for o in range(3)])
+    assert np.all(dl[:, 1] == 0.0)
+    # direct: minimise sum_o chi2_o(phi + delta_o) + |delta_o[S]|^2 / tau^2
+    S = [0, 2]
+    n, m = 3, 2
+    N = n + 3 * m
+    A, b = np.zeros((N, N)), np.zeros(N)
+    for o in range(3):
+        E = np.zeros((n, N))
+        E[:, :n] = np.eye(n)
+        for j, s in enumerate(S):
+            E[s, n + o * m + j] = 1.0
+        A += E.T @ Ho[o] @ E
+        b += E.T @ go[o]
+    A[n:, n:] += np.eye(3 * m) / 0.5**2
+    x = np.linalg.solve(A, b)
+    assert np.allclose(phi, x[:n])
+    assert np.allclose(dl[:, S].ravel(), x[n:])
+
+
+def test_illumination_per_order_tight_prior_reduces_to_common_kernel():
+    from specfast.doppler.engine import _shared_update
+
+    cfg, schur, Ho, go = _per_order_case(1e-6)
+    shared = {"illum": {}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    assert np.allclose(shared["illum"][("f1", 0)], np.linalg.solve(sum(Ho), sum(go)), atol=1e-6)
+    assert max(np.abs(v).max() for v in shared["illum_order"].values()) < 1e-5
+
+
+def test_illumination_order_em_centres_means_over_orders():
+    from specfast.doppler.engine import _illum_order_em
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(illumination="hermite", illumination_per_order=(0,))
+    store = {
+        (f, 0, o): np.array([0.1 * o + 0.01 * k, 0.0])
+        for k, f in enumerate(["a", "b", "c"])
+        for o in range(4)
+    }
+    oh = {}
+    tau = _illum_order_em({"illum_order": store}, oh, lsf)
+    nu = np.array([oh["nu"][(0, o)][0] for o in range(4)])
+    assert abs(nu.sum()) < 1e-12
+    assert np.allclose(np.diff(nu), 0.1)
+    assert tau[0] > 0.1
+
+
+def test_warm_illumination_of_another_shape_is_dropped(tmp_path):
+    # a warm state saved with another illumination kernel (e.g. a trend
+    # toggled: 2 -> 4 coefficients) or with per-order offsets that this run
+    # no longer fits: the misfitting terms are dropped and logged, not
+    # broadcast into the new kernel
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _check_warm_illumination
+
+    def cfg(per_order):
+        return SimpleNamespace(
+            model=SimpleNamespace(lsf=SimpleNamespace(illumination_per_order=per_order))
+        )
+
+    def state():
+        shared = {
+            "illum": {("a", "S"): np.zeros(2), ("b", "S"): np.zeros(4)},
+            "illum_var": {("a", "S"): np.ones(2)},
+            "illum_order": {("a", "S", 3): np.zeros(2)},
+            "illum_order_var": {("a", "S", 3): np.ones(2)},
+        }
+        hyper = {("S", 0): (np.zeros(2), np.ones(2)), "_order": {"nu": {}, "tau": {}}}
+        return shared, hyper
+
+    (tmp_path / "out").mkdir()
+    out, log = tmp_path / "out", []
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg([3]), shared, hyper, {0, 4}, out, log)
+    assert list(shared["illum"]) == [("b", "S")]
+    assert not shared["illum_var"] and not shared["illum_order"]
+    assert set(hyper) == {"_order"} and n == 5
+    assert log[-1][3] == "warm_start_illum_reset"
+    # per-order offsets switched off: all of them go, kernels of the right size stay
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg(None), shared, hyper, {2}, out, log)
+    assert "illum_order" not in shared and "illum_order_var" not in shared
+    assert "_order" not in hyper and len(shared["illum"]) == 1 and n == 4
+    # nothing to drop: no message
+    shared, hyper = state()
+    log.clear()
+    shared["illum"].pop(("b", "S"))
+    assert _check_warm_illumination(cfg([3]), shared, hyper, {2}, out, log) == 0 and not log
