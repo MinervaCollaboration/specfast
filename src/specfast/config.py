@@ -112,6 +112,11 @@ class TemplateConfig:
     observatory_gauge: Literal["none", "template"] = "none"
     #: High-pass width [km/s] of the imprint used by the template gauge.
     observatory_gauge_kms: float = 30.0
+    #: Per-component settings that replace the four above for that
+    #: component's learned terms: (component name, prior_sigma, smooth_sigma,
+    #: gauge, gauge_kms), e.g. an ``ObservedCorrection`` learned beside an
+    #: iodine correction under its own priors.
+    observatory_terms: tuple[tuple[str, float, float, str, float], ...] = ()
     #: Fit the detector maps (default: fixed calibration), with these priors.
     fit_detector: bool = False
     detector_dx_sigma_px: float = 0.002

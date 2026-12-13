@@ -71,6 +71,7 @@ import pickle
 import time
 import traceback
 import warnings
+import zlib
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -91,6 +92,7 @@ from specfast.doppler.library import (
     GaussianLSF,
     GriddedTemplate,
     IodineCell,
+    ObservedCorrection,
     OpticsWavelength,
     PolynomialContinuum,
     SerialCTI,
@@ -647,6 +649,8 @@ class OrderWorker:
         #: (order, target) -> the template group whose template the other
         #: groups' templates are gauged to (``infer`` with template groups).
         self.tref: dict = {}
+        #: Simulated fluxes replacing the data (``inputs.simulated_flux``).
+        self.simulated = np.load(cfg.inputs.simulated_flux) if cfg.inputs.simulated_flux else None
 
     def group(self, o, t):
         """Zero-point group of (order, target): the order for one star."""
@@ -832,6 +836,13 @@ class OrderWorker:
                     supersample=mcfg.iodine.supersample,
                 )
             )
+        if mcfg.observed.enabled:
+            factors.append(
+                ObservedCorrection(
+                    correction=LnGrid.covering(np.exp(lo), np.exp(hi), mcfg.observed.node_kms, 0.0),
+                    name="observed",
+                )
+            )
         tel_mask_fn = None
         if self.cal.telluric is not None and mcfg.telluric.model != "none":
             tln_, ttr = _cut(self.cal.telluric.lnlam, self.cal.telluric.transmission, lo, hi, 1.0)
@@ -941,7 +952,9 @@ class OrderWorker:
         self.params[o] = [
             {c: {k: np.array(v, float) for k, v in d.items()} for c, d in p.items()} for p in params
         ]
-        learned = iod is not None and iod.correction is not None
+        learned_iod = iod is not None and iod.correction is not None
+        observed = mcfg.observed
+        learned = learned_iod or observed.enabled
         for ti, tg in enumerate(targets):
             # one solver per (template group, correction group) cell: a
             # single cell (all, all) unless terms are learned per group
@@ -959,11 +972,20 @@ class OrderWorker:
                 prior_sigma=mcfg.star.prior_sigma,
                 smooth_sigma=mcfg.star.smooth_sigma,
                 fit_zero_points=mcfg.star.fit_zero_points,
-                learn_observatory=learned and mcfg.iodine.learn,
+                learn_observatory=(learned_iod and mcfg.iodine.learn) or observed.enabled,
                 observatory_prior_sigma=mcfg.iodine.prior_sigma,
                 observatory_smooth_sigma=mcfg.iodine.smooth_sigma,
                 observatory_gauge=mcfg.iodine.gauge,
                 observatory_gauge_kms=mcfg.iodine.gauge_kms,
+                observatory_terms=(
+                    (
+                        "observed",
+                        observed.prior_sigma,
+                        observed.smooth_sigma,
+                        observed.gauge,
+                        observed.gauge_kms,
+                    ),
+                ),
             )
             for (tgl, cgl), idx in cells.items():
                 sol = TemplateSolver(
@@ -974,7 +996,7 @@ class OrderWorker:
                     cache_operators=False,
                     fixed_star=fixed,
                 )
-                if mcfg.iodine.correction_file and learned:
+                if mcfg.iodine.correction_file and learned_iod:
                     self._load_correction(o, sol, iod.correction, cgl)
                 self.solvers[(o, ti, tgl, cgl)] = sol
                 self.sol_index[(o, ti, tgl, cgl)] = idx
@@ -1037,6 +1059,12 @@ class OrderWorker:
             sampling=mcfg.sampling,
         )
         data = r["flux"][q0 : q1 + 1].astype(float)
+        if self.simulated is not None:
+            sk = _sim_key(fr.name, ch, o, q0)
+            if sk not in self.simulated.files:
+                self.log.append((fr.name, ch, o, "no_simulated_flux", f"pixels {q0}-{q1}"))
+                return None, None, None
+            data = np.asarray(self.simulated[sk], float)
         sig = r["sig"][q0 : q1 + 1].astype(float) * down
         lw = lam[q0 : q1 + 1]
         for lo_a, hi_a in targets[fr.target].mask_angstrom:
@@ -1062,6 +1090,9 @@ class OrderWorker:
             p["iodine"] = {"k": np.array([1.0])}
             if iod.correction is not None:
                 p["iodine"]["dtau"] = np.zeros(iod.correction.n)
+        for f in factors:
+            if f.name == "observed":
+                p["observed"] = {"dtau": np.zeros(f.correction.n)}
         if any(f.name == "telluric" for f in factors):
             p["telluric"] = {"water": np.array([1.0])}
         if cti is not None:
@@ -1135,6 +1166,53 @@ class OrderWorker:
         p["wavelength"]["coeffs"] = np.polynomial.polynomial.polyfit(
             w.scaled(pix), target, w.degree
         )
+
+    def residuals(self):
+        """Each block's fractional residual at its warm-state parameters,
+        (data - model) / model in pixel order, NaN where masked:
+        {key: (p0, residual)} (written beside ``simulated.npz``)."""
+        out = {}
+        for o in self.orders:
+            for b, p, m in zip(self.blocks[o], self.params[o], self.meta[o], strict=True):
+                model = np.asarray(b.model.evaluate(p, b.ctx), float)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    r = np.where(np.isfinite(b.sigma), b.data / model - 1.0, np.nan)
+                out[_sim_key(m["frame"], m["ch"], o, m["p0"])] = r.astype(np.float32)
+        return out
+
+    def block_data(self):
+        """Each block's data as fitted: {key: flux} (``data.npz``; read back
+        with ``inputs.simulated_flux``, e.g. after a correction)."""
+        return {
+            _sim_key(m["frame"], m["ch"], o, m["p0"]): np.asarray(b.data, float)
+            for o in self.orders
+            for b, m in zip(self.blocks[o], self.meta[o], strict=True)
+        }
+
+    def simulate(self, seed=1, noise=True):
+        """Each block's model at one constant star velocity per (target,
+        order), the median of its blocks', plus Gaussian noise of the data's
+        errors (masked pixels noiseless): {key: flux} (``solver.simulate``)."""
+        out = {}
+        for o in self.orders:
+            vs: dict = {}
+            for p, m in zip(self.params[o], self.meta[o], strict=True):
+                v = float(p["star"]["v"][0])
+                if np.isfinite(v) and not m.get("flat", False):
+                    vs.setdefault(m["target"], []).append(v)
+            v0 = {t: float(np.median(x)) for t, x in vs.items()}
+            for b, p, m in zip(self.blocks[o], self.params[o], self.meta[o], strict=True):
+                q = {c: dict(d) for c, d in p.items()}
+                if m["target"] in v0:
+                    q["star"]["v"] = np.array([v0[m["target"]]])
+                flux = np.asarray(b.model.evaluate(q, b.ctx), float)
+                key = _sim_key(m["frame"], m["ch"], o, m["p0"])
+                if noise:
+                    rng = np.random.default_rng([seed, zlib.crc32(key.encode())])
+                    s = np.where(np.isfinite(b.sigma), b.sigma, 0.0)
+                    flux = flux + rng.normal(0.0, 1.0, flux.size) * s
+                out[key] = flux
+        return out
 
     def _state_key(self, o, i):
         """The key of block i of order o in a saved state: (frame, channel),
@@ -2464,6 +2542,27 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 }
                 pool.call("search", shifts=med, half_range=3.0, step=0.25, only_cold=True)
             _progress(out, f"warm start: {ncold} blocks without saved state (searched, cold fit)")
+        if cfg.solver.simulate:
+            sims: dict = {}
+            for s in pool.call(
+                "simulate", seed=cfg.solver.simulate_seed, noise=cfg.solver.simulate_noise
+            ):
+                sims.update(s)
+            np.savez_compressed(out / "simulated.npz", **sims)
+            res: dict = {}
+            for r in pool.call("residuals"):
+                res.update(r)
+            np.savez_compressed(out / "residuals.npz", **res)
+            dat: dict = {}
+            for r in pool.call("block_data"):
+                dat.update(r)
+            np.savez_compressed(out / "data.npz", **dat)
+            _progress(
+                out,
+                f"simulated {len(sims)} blocks: simulated.npz, and the warm state's "
+                "fractional residuals: residuals.npz (no sweeps)",
+            )
+            return out
         _check_separability(cfg, out, [r for rs in pool.call("separability") for r in rs])
         if cfg.model.iodine.correction_file and not learned_correction(cfg):
             _progress(
@@ -2486,8 +2585,10 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                     "warm-start from a converged run with whole-order blocks",
                 )
         prev, prev_gated, prev_use = None, {}, None
-        templ = any(t.mode != "fixed" for t in targets_of(cfg)) or (
-            learned_correction(cfg) and cfg.calibrations.iodine_atlas is not None
+        templ = (
+            any(t.mode != "fixed" for t in targets_of(cfg))
+            or (learned_correction(cfg) and cfg.calibrations.iodine_atlas is not None)
+            or cfg.model.observed.enabled
         )
         f_berv = None
         for sweep in range(1, cfg.solver.sweeps + 1):
@@ -2701,6 +2802,11 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         json.dump(conv, fh, indent=1, default=float)
     _progress(out, f"done ({time.time() - t_start:.0f} s)")
     return out
+
+
+def _sim_key(frame, channel, order, p0) -> str:
+    """Key of a block in ``simulated.npz``."""
+    return f"{frame}|{channel}|{order}|{int(p0)}"
 
 
 def _group_alignment(cfg, ins, cal, frames) -> list[str]:
