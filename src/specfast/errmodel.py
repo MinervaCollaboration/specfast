@@ -38,6 +38,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -111,6 +112,12 @@ class CovariateSpec:
     #: standard deviation, stored with the model).
     center: float | None = None
     scale: float | None = None
+    #: Categorical only: what a level absent from the training rows gets
+    #: when the model is applied. ``nan`` (default: no prediction, or an
+    #: error with ``strict``), ``reference`` (the reference level, i.e. no
+    #: offset) or ``mean`` (the mean ``log s^2`` offset over the fitted
+    #: levels). A fallback warns with the count of rows it filled.
+    unseen: str = "nan"
 
 
 @dataclass(frozen=True)
@@ -139,6 +146,10 @@ class ErrorModelConfig:
     clip: float | None = 5.0
     #: ``reml`` (default) or ``ml`` (biased low; for comparison only).
     method: str = "reml"
+    #: Floor on the excess variance [m^2/s^2]: ``s^2 = floor + exp(X c)``.
+    #: Keeps a sparse level from running to the zero-variance boundary
+    #: (and so from taking unbounded weight). 0: no floor.
+    s2_floor: float = 0.0
     #: Columns that define one combined exposure velocity in
     #: :func:`combine_exposures` (default: file and channel if present).
     combine_by: tuple[str, ...] | None = None
@@ -172,6 +183,12 @@ def _spec(item: Any) -> CovariateSpec:
     s = CovariateSpec(**d)
     if s.kind not in ("categorical", "continuous"):
         raise ConfigError(f"error_model.covariates: {s.name}: kind {s.kind!r}")
+    if s.unseen not in ("nan", "reference", "mean"):
+        raise ConfigError(
+            f"error_model.covariates: {s.name}: unseen nan, reference or mean, got {s.unseen!r}"
+        )
+    if s.unseen != "nan" and s.kind != "categorical":
+        raise ConfigError(f"error_model.covariates: {s.name}: unseen is for categorical only")
     if s.transform not in ("none", "log", "abs"):
         raise ConfigError(f"error_model.covariates: {s.name}: transform {s.transform!r}")
     if s.kind == "continuous" and not (1 <= s.degree <= 4 and len(s.column) == 1):
@@ -201,6 +218,8 @@ def parse_config(data: dict | None = None, **overrides) -> ErrorModelConfig:
         raise ConfigError(f"error_model.method: reml or ml, got {cfg.method!r}")
     if not isinstance(cfg.fit_on, str) or not cfg.fit_on:
         raise ConfigError("error_model.fit_on: a mode or a column name")
+    if not (np.isfinite(cfg.s2_floor) and cfg.s2_floor >= 0):
+        raise ConfigError("error_model.s2_floor must be >= 0")
     if cfg.clip is not None and cfg.clip <= 0:
         raise ConfigError("error_model.clip must be > 0 (or null)")
     names = [c.name for c in cfg.covariates]
@@ -310,6 +329,41 @@ def _offset_columns(cfg: ErrorModelConfig, cols: dict) -> list[str]:
     return names
 
 
+def _key_labels(cols: dict, names) -> np.ndarray:
+    """Join-key labels that agree across dtypes: integral numbers print as
+    integers (a night stored as 20261212 and as 20261212.0 match), other
+    floats with ``repr``, strings stripped."""
+    missing = [c for c in names if c not in cols]
+    if missing:
+        raise KeyError(f"join: column(s) {missing} not in the table")
+    parts = []
+    for c in names:
+        a = np.asarray(cols[c])
+        if a.dtype.kind == "f":
+            fin = np.isfinite(a)
+            integral = fin & (a == np.round(a))
+            out = np.where(fin, a.astype(str), "nan").astype(object)
+            out[integral] = [str(int(v)) for v in a[integral]]
+            parts.append(out.astype(str))
+        elif a.dtype.kind in "iub":
+            parts.append(a.astype(np.int64).astype(str))
+        else:
+            t = np.char.strip(a.astype(str))
+            # numeric-looking strings: normalise "20261212.0" -> "20261212"
+            norm = []
+            for v in t.tolist():
+                try:
+                    f = float(v)
+                    norm.append(str(int(f)) if np.isfinite(f) and f == round(f) else v)
+                except ValueError:
+                    norm.append(v)
+            parts.append(np.asarray(norm, dtype=str))
+    lab = parts[0]
+    for p in parts[1:]:
+        lab = np.char.add(np.char.add(lab, "|"), p)
+    return lab
+
+
 def join_columns(table, extra, keys=None, columns=None) -> dict[str, np.ndarray]:
     """Columns of ``extra`` (another table: per exposure, per block, ...)
     attached to the rows of ``table`` by the join keys present in both
@@ -320,8 +374,8 @@ def join_columns(table, extra, keys=None, columns=None) -> dict[str, np.ndarray]
     keys = [k for k in (keys or JOIN_KEYS) if k in cols and k in ext]
     if not keys:
         raise KeyError(f"join: no shared key column among {list(keys or JOIN_KEYS)}")
-    kt = _labels(cols, keys, "join")
-    ke = _labels(ext, keys, "join")
+    kt = _key_labels(cols, keys)
+    ke = _key_labels(ext, keys)
     pos = {k: i for i, k in enumerate(ke)}
     if len(pos) != ke.size:
         raise ValueError(f"join: keys {keys} are not unique in the side table")
@@ -408,10 +462,13 @@ def _encode(cfg: ErrorModelConfig, cols: dict, rows: np.ndarray) -> list[dict]:
     return enc
 
 
-def _design(cfg: ErrorModelConfig, enc: list[dict], cols: dict, strict: bool = True):
+def _design(
+    cfg: ErrorModelConfig, enc: list[dict], cols: dict, strict: bool = True, warn: bool = True
+):
     """Design matrix of ``log s^2`` (intercept first) and its column names.
     Rows with a non-finite continuous covariate get NaN; an unseen
-    categorical level raises (``strict``) or gives NaN."""
+    categorical level takes the covariate's ``unseen`` fallback, else raises
+    (``strict``) or gives NaN."""
     n = len(next(iter(cols.values())))
     blocks, names = [np.ones((n, 1))], ["intercept"]
     for s, e in zip(cfg.covariates, enc, strict=True):
@@ -420,13 +477,27 @@ def _design(cfg: ErrorModelConfig, enc: list[dict], cols: dict, strict: bool = T
             lv = e["levels"]
             pos = {v: i for i, v in enumerate(lv)}
             ix = np.array([pos.get(v, -1) for v in x.tolist()], dtype=int)
-            if strict and (ix < 0).any():
-                bad = sorted(set(x[ix < 0].tolist()))[:10]
+            unseen = getattr(s, "unseen", "nan")
+            miss = ix < 0
+            if miss.any() and unseen == "nan" and strict:
+                bad = sorted(set(x[miss].tolist()))[:10]
                 raise ValueError(f"covariate {s.name}: level(s) {bad} not in the fit ({lv})")
             m = np.zeros((n, max(len(lv) - 1, 0)))
             ok = ix > 0
             m[np.where(ok)[0], ix[ok] - 1] = 1.0
-            m[ix < 0] = np.nan
+            if miss.any():
+                if unseen == "nan":
+                    m[miss] = np.nan
+                else:
+                    if unseen == "mean" and len(lv) > 0:
+                        m[miss] = 1.0 / len(lv)
+                    if warn:
+                        bad = sorted(set(x[miss].tolist()))
+                        warnings.warn(
+                            f"covariate {s.name}: {int(miss.sum())} row(s) at level(s) "
+                            f"{bad[:10]} not in the fit take the {unseen} fallback",
+                            stacklevel=3,
+                        )
             blocks.append(m)
             names += [f"{s.name}[{v}]" for v in lv[1:]]
         else:
@@ -531,17 +602,18 @@ class _Linear:
         return out
 
 
-def _variance(theta, sig2, X, fit_scale):
+def _variance(theta, sig2, X, fit_scale, floor=0.0):
+    """Total variance, ``a`` and the free part ``exp(X c)`` of ``s^2``."""
     if fit_scale:
         a, c = np.exp(theta[0]), theta[1:]
     else:
         a, c = 1.0, theta
     s2 = np.exp(np.clip(X @ c, -60.0, 60.0))
-    return a * sig2 + s2, a, s2
+    return a * sig2 + floor + s2, a, s2
 
 
-def _objective(theta, y, sig2, X, lin, fit_scale, reml):
-    var, a, s2 = _variance(theta, sig2, X, fit_scale)
+def _objective(theta, y, sig2, X, lin, fit_scale, reml, floor=0.0):
+    var, a, s2 = _variance(theta, sig2, X, fit_scale, floor)
     sol = lin.solve(y, var, leverage=True)
     r, h = sol["r"], sol["h"]
     nll = 0.5 * (np.sum(np.log(var)) + np.sum(r * r / var) + (sol["logdet"] if reml else 0.0))
@@ -600,7 +672,8 @@ class ErrorModel:
 
     def excess_variance(self, table, strict: bool = True) -> np.ndarray:
         """``s^2(z_b)`` [m^2/s^2] per row."""
-        return np.exp(np.clip(self.design(table, strict) @ self.coef, -60.0, 60.0))
+        floor = getattr(self.config, "s2_floor", 0.0)
+        return floor + np.exp(np.clip(self.design(table, strict) @ self.coef, -60.0, 60.0))
 
     def predict(self, table, strict: bool = True) -> np.ndarray:
         """``var_b = a sigma_b^2 + s^2(z_b)`` [m^2/s^2] for every row (NaN
@@ -749,7 +822,7 @@ def fit(
         raise ValueError(f"mask: expected {n} booleans, got shape {train.shape}")
     ok = train & _usable(cols, cfg)
     enc = _encode(cfg, cols, ok)
-    X, names_c = _design(cfg, enc, cols, strict=False)
+    X, names_c = _design(cfg, enc, cols, strict=False, warn=False)
     ok &= np.all(np.isfinite(X), axis=1)
     units = unit_labels(cols, cfg.fit_on, cfg.longitude_deg)
     groups = _labels(cols, _offset_columns(cfg, cols), "offsets")
@@ -773,13 +846,13 @@ def fit(
         res = minimize(
             _objective,
             theta,
-            args=(y, sig2, Xk, lin, fit_scale, reml),
+            args=(y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor),
             jac=True,
             method="L-BFGS-B",
             options=dict(maxiter=2000, ftol=1e-12, gtol=1e-7),
         )
         theta = res.x
-        nll, _, sol, var = _objective(theta, y, sig2, Xk, lin, fit_scale, reml)
+        nll, _, sol, var = _objective(theta, y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor)
         if cfg.clip is None or it == 5:
             break
         h = sol["h"]
@@ -790,7 +863,7 @@ def fit(
             break
         keep[idx[bad]] = False
         n_clip_total += int(bad.sum())
-    H = _hessian(theta, (y, sig2, Xk, lin, fit_scale, reml))
+    H = _hessian(theta, (y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor))
     try:
         cov = np.linalg.inv(H)
         if not np.all(np.isfinite(cov)) or np.any(np.diag(cov) < 0):
