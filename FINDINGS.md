@@ -7159,3 +7159,29 @@ night-to-night rms with star and era-cell offsets removed.
 - HD 103095 does better than W (14.9 vs 27.7 m/s).
 - The nres8 pre-registration will use the stored table on idx 26-60. It is locked after the core pipeline_table
   change merges.
+
+## 2026-12-13: nres8 result: the engine plus the joint error model does not beat bluew2 W on held-out NRES standards (branch nres8)
+
+nres8 was locked at 9ba0972 (main f48a32c): stored-table wavelength base, sg201 blaze, orders idx 26-60, a
+cold inferred template per star. The error model was fitted on train blocks only (order, era cell, Teff
+bin, hour angle to degree 2, log S/N; fit_on night). Primary metric: test night-to-night rms, paired with
+W, 7-day block bootstrap. sigma Dra was excluded by the pre-declared separability rule.
+
+| | test n2n (60 frames, 34 star-nights) | minus W [95% CI] |
+|---|---|---|
+| W | 13.05 m/s | |
+| E0 engine | 15.54 | +2.50 (boot +1.32 [-0.22, +5.49]) |
+| V engine + error model | 14.63 | +1.58 (boot +1.05 [-1.44, +2.29]) |
+
+- **Verdict: do not adopt V.**
+- The error model helps the engine a little (V - E0 -0.9 m/s), but not enough to overtake W. The train rows
+  show the same ordering: E0 18.75, V 18.56, W 15.93 m/s.
+- **Edge sensitivity** (buffer 15 A per order end, pre-declared): V - W +1.76 m/s. The edge systematic does
+  not drive the result.
+- **Design flaw:** 55 of the 115 test frames with W sit in era cells with no train blocks. V is undefined
+  there, so the paired metric used only 60 frames. Post hoc and labelled: E0 against W on all 115 is +3.0
+  m/s (boot +1.6 [-0.4, +4.0]).
+- **What this means:** after the BERV fix, the engine's NRES velocities are within about 2-3 m/s of the
+  pipeline-weighted W, but not better. The TOI fits keep W. A future error-model study must handle unseen
+  era cells by design, for example by pooling cells by site and fibre or by giving a cell-free fallback,
+  and must pre-register that choice.
