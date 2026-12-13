@@ -1075,3 +1075,137 @@ def test_object_name_fallback_and_pointing_offsets():
     h = fits.Header({"OBJECT": "HD 10700", "RA": "01:44:10.0", "DEC": "-15:56:14.9"})
     assert _match_target(h, hk, ("S",), tg, [0, 1], 2000.0, 60.0, "c", log)[0] is None
     assert log[-1][3:] == ("pointing_offset", "HD 10700")
+
+
+def test_warm_illumination_of_another_shape_is_dropped(tmp_path):
+    # a warm state saved with another illumination kernel (e.g. a trend
+    # toggled: 2 -> 4 coefficients) or with per-order offsets that this run
+    # no longer fits: the misfitting terms are dropped and logged, not
+    # broadcast into the new kernel
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _check_warm_illumination
+
+    def cfg(per_order):
+        return SimpleNamespace(
+            model=SimpleNamespace(lsf=SimpleNamespace(illumination_per_order=per_order))
+        )
+
+    def state():
+        shared = {
+            "illum": {("a", "S"): np.zeros(2), ("b", "S"): np.zeros(4)},
+            "illum_var": {("a", "S"): np.ones(2)},
+            "illum_order": {("a", "S", 3): np.zeros(2)},
+            "illum_order_var": {("a", "S", 3): np.ones(2)},
+        }
+        hyper = {("S", 0): (np.zeros(2), np.ones(2)), "_order": {"nu": {}, "tau": {}}}
+        return shared, hyper
+
+    (tmp_path / "out").mkdir()
+    out, log = tmp_path / "out", []
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg([3]), shared, hyper, {0, 4}, out, log)
+    assert list(shared["illum"]) == [("b", "S")]
+    assert not shared["illum_var"] and not shared["illum_order"]
+    assert set(hyper) == {"_order"} and n == 5
+    assert log[-1][3] == "warm_start_illum_reset"
+    # per-order offsets switched off: all of them go, kernels of the right size stay
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg(None), shared, hyper, {2}, out, log)
+    assert "illum_order" not in shared and "illum_order_var" not in shared
+    assert "_order" not in hyper and len(shared["illum"]) == 1 and n == 4
+    # nothing to drop: no message
+    shared, hyper = state()
+    log.clear()
+    shared["illum"].pop(("b", "S"))
+    assert _check_warm_illumination(cfg([3]), shared, hyper, {2}, out, log) == 0 and not log
+
+
+def test_coordinate_match_is_opt_in_and_fails_loudly(tmp_path):
+    # inputs.match defaults to name (the behaviour before coordinate
+    # matching); with coordinates and every pointing far from the target
+    # (e.g. header coordinates of date, not J2000), the run stops with the
+    # reasons instead of fitting nothing
+    from specfast.doppler.engine import list_frames
+
+    cfg, _, _ = _world(tmp_path, n_exp=4)
+    rc = parse_run_config(cfg)
+    assert rc.inputs.match == "name"
+    ins_path = tmp_path / "synth.yaml"
+    ins_path.write_text(
+        ins_path.read_text().replace(
+            "header:\n", "header:\n  target_ra: [RA]\n  target_dec: [DEC]\n"
+        )
+    )
+    for p in sorted((tmp_path / "data").glob("*.proc.fits")):
+        with fits.open(p, mode="update") as hl:
+            hl[0].header.update(RA="05:00:00", DEC="+10:00:00")
+    ins = load_instrument(ins_path)
+    assert len(list_frames(rc, ins, [])) == 4  # by name: unaffected
+    cfg["inputs"] = {**cfg.get("inputs", {}), "match": "coordinates"}
+    with pytest.raises(ValueError, match="no frame points within 60 arcsec.*no_target 4"):
+        list_frames(parse_run_config(cfg), ins, [])
+
+
+def test_chunk_outliers_leave_one_out():
+    # a chunk's zero point is compared with its group's median: one astray
+    # chunk out of four (or three) is cut, its neighbours are not; two
+    # chunks that disagree are both kept (no way to tell which is off)
+    from specfast.doppler.engine import _chunk_outliers
+
+    off = {1000: (0.0, 1.0), 1001: (1.0, 1.0), 1002: (-1.0, 1.0), 1003: (400.0, 1.0)}
+    assert _chunk_outliers(off, 100.0) == {1003}
+    assert _chunk_outliers({2000: (0.0, 1.0), 2001: (400.0, 1.0)}, 100.0) == set()
+    assert _chunk_outliers({**off, 2000: (5.0, 1.0)}, 100.0) == {1003}
+    three = {1000: (0.0, 1.0), 1001: (1.0, 1.0), 1003: (400.0, 1.0)}
+    assert _chunk_outliers(three, 100.0) == {1003}
+
+
+def _chunked(cfg, split, out):
+    c = dict(cfg, output=str(out))
+    c["model"] = dict(cfg["model"], blocks=dict(split=split, local_wavelength=True))
+    c["model"]["wavelength"] = dict(cfg["model"]["wavelength"], degree=1, fit_perturbation=True)
+    return c
+
+
+def test_warm_start_across_a_chunk_geometry_change(tmp_path):
+    # a state saved at split 3 and read at split 2: keys (frame, ch, 0..1)
+    # exist in both but name other pixel ranges; those blocks start cold
+    # (searched) instead of taking another range's coefficients
+    cfg, v_true, _ = _world(tmp_path, n_exp=4)
+    cfg["solver"] = dict(cfg["solver"], sweeps=2)
+    first = run(parse_run_config(_chunked(cfg, 3, tmp_path / "s3")))
+    second = _chunked(cfg, 2, tmp_path / "s2")
+    second["solver"] = dict(cfg["solver"], warm_start=str(first / "state.pkl"))
+    out = run(parse_run_config(second))
+    log = (out / "progress.log").read_text()
+    assert "16 blocks' saved state covers another pixel range" in log
+    assert "warm start: 16 blocks without saved state" in log
+    # the same geometry warm-starts as before
+    third = _chunked(cfg, 3, tmp_path / "s3b")
+    third["solver"] = dict(cfg["solver"], warm_start=str(first / "state.pkl"))
+    log = (run(parse_run_config(third)) / "progress.log").read_text()
+    assert "another pixel range" not in log and "warm start: 0 blocks" in log
+
+
+def test_simulated_flux_of_another_block_length_is_dropped(tmp_path):
+    # simulated.npz written for whole traces, refit in chunks: sub-block 0
+    # shares the trace's first pixel (same key) but not its length, so it
+    # is dropped with a reason rather than fitted with whole-trace data
+    cfg, _, _ = _world(tmp_path, n_exp=3)
+    cfg["solver"] = dict(cfg["solver"], sweeps=1)
+    first = run(parse_run_config(dict(cfg, output=str(tmp_path / "first"))))
+    warm = dict(cfg["solver"], warm_start=str(first / "state.pkl"))
+    sim = run(
+        parse_run_config(
+            dict(
+                cfg,
+                output=str(tmp_path / "sim"),
+                solver=dict(warm, simulate=True, simulate_noise=False),
+            )
+        )
+    )
+    refit = _chunked(cfg, 2, tmp_path / "refit")
+    refit["inputs"] = dict(cfg["inputs"], simulated_flux=str(sim / "simulated.npz"))
+    with pytest.raises(RuntimeError, match="built 0 blocks.*simulated_flux_length 6"):
+        run(parse_run_config(refit))

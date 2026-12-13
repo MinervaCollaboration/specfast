@@ -63,8 +63,11 @@ class InputsConfig:
     #: motion to the frame date); ``name_contains`` and ``frame_list`` only
     #: narrow which targets a frame may belong to. A frame without header
     #: coordinates goes to its one eligible target by name, if it has exactly
-    #: one (logged ``no_coordinates``). ``name``: by ``name_contains`` alone.
-    match: Literal["coordinates", "name"] = "coordinates"
+    #: one (logged ``no_coordinates``). ``name`` (default): by
+    #: ``name_contains`` / ``frame_list`` alone, as before coordinate
+    #: matching existed. Coordinates are not precessed: they must be J2000
+    #: (ICRS) in the header, as the run fails when no frame matches.
+    match: Literal["coordinates", "name"] = "name"
     match_radius_arcsec: float = 60.0
     #: Process at most this many frames (testing); None = all.
     limit: int | None = None
