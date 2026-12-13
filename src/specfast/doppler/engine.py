@@ -1849,6 +1849,17 @@ class OrderWorker:
             }
         return st
 
+    def illum_sizes(self):
+        """Numbers of illumination coefficients of this worker's blocks
+        (0: an LSF without an illumination kernel)."""
+        return sorted(
+            {
+                int(getattr(b.model.lsf, "n_illum", 0) or 0)
+                for o in self.orders
+                for b in self.blocks[o]
+            }
+        )
+
     def load_state(self, st, drop_wavelength=False):
         """Warm start from a saved state; blocks without a saved state stay
         cold (``self.cold``) and get the wavelength search and the two-stage
@@ -2530,6 +2541,9 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             for f in frames:
                 shared.setdefault("water", {}).setdefault(f.name, 1.0)
             hyper = warm.get("hyper", {})
+            _check_warm_illumination(
+                cfg, shared, hyper, set().union(*pool.call("illum_sizes")), out, log
+            )
             if ncold:
                 res = pool.call("search", only_cold=True)
                 per = {}
@@ -2981,6 +2995,56 @@ def _check_warm_wavelength(cfg, warm, out, log) -> bool:
     _progress(out, "WARNING " + msg + "; per-block wavelength coefficients dropped")
     log.append(("", "", "", "warm_start_wavelength_reset", msg))
     return True
+
+
+def _check_warm_illumination(cfg, shared, hyper, sizes, out, log) -> int:
+    """Drop the warm state's illumination terms that do not fit this run:
+    kernels, their variances and hierarchical priors whose length is not one
+    of this run's block sizes (``sizes``; e.g. ``illumination_trend`` or
+    ``illumination_along_order`` toggled), and the per-order offsets when
+    ``illumination_per_order`` is now off (nothing would update them) or of
+    another length. Dropped terms restart from ``illumination_init``.
+    Returns the number dropped (logged)."""
+    ok = {int(n) for n in sizes if n}
+    per_order = bool(cfg.model.lsf.illumination_per_order)
+    counts: dict = {}
+
+    def prune(d, name, keep):
+        if not d:
+            return
+        for k in [k for k, v in d.items() if not keep(k, v)]:
+            del d[k]
+            counts[name] = counts.get(name, 0) + 1
+
+    def sized(_k, v):
+        return np.size(v) in ok
+
+    prune(shared.get("illum"), "illum", sized)
+    prune(shared.get("illum_var"), "illum_var", sized)
+    prune(hyper, "hyper", lambda k, v: k == "_order" or np.size(v[0]) in ok)
+    if per_order:
+        prune(shared.get("illum_order"), "illum_order", sized)
+        prune(shared.get("illum_order_var"), "illum_order_var", sized)
+    else:
+        for name in ("illum_order", "illum_order_var"):
+            n = len(shared.pop(name, None) or {})
+            if n:
+                counts[name] = n
+        if hyper.pop("_order", None):
+            counts["hyper_order"] = 1
+    n = sum(counts.values())
+    if n:
+        msg = (
+            "warm start: illumination terms that do not fit this run's kernel "
+            f"({'/'.join(str(x) for x in sorted(ok)) or 'none'} coefficients"
+            + ("" if per_order else ", no per-order offsets")
+            + ") dropped: "
+            + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+            + "; they restart from illumination_init"
+        )
+        _progress(out, "WARNING " + msg)
+        log.append(("", "", "", "warm_start_illum_reset", msg))
+    return n
 
 
 def run_config_hash(cfg) -> str:

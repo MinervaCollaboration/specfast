@@ -1075,3 +1075,47 @@ def test_object_name_fallback_and_pointing_offsets():
     h = fits.Header({"OBJECT": "HD 10700", "RA": "01:44:10.0", "DEC": "-15:56:14.9"})
     assert _match_target(h, hk, ("S",), tg, [0, 1], 2000.0, 60.0, "c", log)[0] is None
     assert log[-1][3:] == ("pointing_offset", "HD 10700")
+
+
+def test_warm_illumination_of_another_shape_is_dropped(tmp_path):
+    # a warm state saved with another illumination kernel (e.g. a trend
+    # toggled: 2 -> 4 coefficients) or with per-order offsets that this run
+    # no longer fits: the misfitting terms are dropped and logged, not
+    # broadcast into the new kernel
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _check_warm_illumination
+
+    def cfg(per_order):
+        return SimpleNamespace(
+            model=SimpleNamespace(lsf=SimpleNamespace(illumination_per_order=per_order))
+        )
+
+    def state():
+        shared = {
+            "illum": {("a", "S"): np.zeros(2), ("b", "S"): np.zeros(4)},
+            "illum_var": {("a", "S"): np.ones(2)},
+            "illum_order": {("a", "S", 3): np.zeros(2)},
+            "illum_order_var": {("a", "S", 3): np.ones(2)},
+        }
+        hyper = {("S", 0): (np.zeros(2), np.ones(2)), "_order": {"nu": {}, "tau": {}}}
+        return shared, hyper
+
+    (tmp_path / "out").mkdir()
+    out, log = tmp_path / "out", []
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg([3]), shared, hyper, {0, 4}, out, log)
+    assert list(shared["illum"]) == [("b", "S")]
+    assert not shared["illum_var"] and not shared["illum_order"]
+    assert set(hyper) == {"_order"} and n == 5
+    assert log[-1][3] == "warm_start_illum_reset"
+    # per-order offsets switched off: all of them go, kernels of the right size stay
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg(None), shared, hyper, {2}, out, log)
+    assert "illum_order" not in shared and "illum_order_var" not in shared
+    assert "_order" not in hyper and len(shared["illum"]) == 1 and n == 4
+    # nothing to drop: no message
+    shared, hyper = state()
+    log.clear()
+    shared["illum"].pop(("b", "S"))
+    assert _check_warm_illumination(cfg([3]), shared, hyper, {2}, out, log) == 0 and not log
