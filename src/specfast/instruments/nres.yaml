@@ -20,10 +20,13 @@ gas_cell: none
 # Vacuum, the BANZAI-NRES wavelengths of orders m = 119..52.
 wavelength_range_nm: [388.8, 905.6]
 
-# Four sites, one unit each; the instrument-wide site is left null and the
-# unit is read from the file name ({site}nrs{NN}-...). Site codes: lsc
-# (Cerro Tololo), elp (McDonald), cpt (SAAO Sutherland), tlv (Wise
-# Observatory). The barycentric correction is the pipeline's, per frame.
+# Four sites, one unit each; the instrument-wide site is left null and each
+# frame takes its site from its own header (header.site_* below: the
+# BANZAI-NRES LATITUDE / LONGITUD / HEIGHT / SITEID keywords;
+# converters.nres_proc fills them from its site table when a source lacks
+# them). Site codes: lsc (Cerro Tololo), elp (McDonald), cpt (SAAO
+# Sutherland), tlv (Wise Observatory). The barycentric correction is the
+# pipeline's, per frame.
 site: null
 
 channels:
@@ -175,6 +178,11 @@ header:
   spectrograph_pressure: [NRESPRES]
   gas_cell_temperature: []
   detector_temperature: []
+  # Per-frame observatory site (geodetic deg, deg, m).
+  site_latitude: [LATITUDE]
+  site_longitude: [LONGITUD]
+  site_height: [HEIGHT]
+  site_name: [SITEID]
   notes: >-
     Spectrograph temperature NRESTEMP, enclosure IGLATEMP. BANZAI-NRES
     audit values: RV, RVERR, BARYCORR (astropy, geometric mid-exposure),
