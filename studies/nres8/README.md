@@ -113,3 +113,37 @@ replace the primary result. If it moves the result, that is reported, and nothin
   the locked choices (stored table, sg201 blaze, orders 26-60, cold), train E0 gives slope -0.04 m/s per
   km/s and night-to-night 18.5 m/s on that overlap, against W's 15.6 (FINDINGS 2026-12-12). That run used
   a pre-merge build of the same change; the locked run's own train rows are reported as a check.
+
+## Result (2026-12-13; the one look at test)
+Scored with the locked code (9ba0972): the error model was fitted on train blocks only (20,241 blocks in
+328 nights, 109 clipped). sigma Dra was left out of the primary metric under the separability rule; it is the
+only star with the barycentric-spread warning, in all 35 orders.
+
+| | test night-to-night rms, m/s | minus W: point, bootstrap mean [95% CI] |
+|---|---|---|
+| W (bluew2) | 13.05 | |
+| E0 (engine) | 15.54 | +2.50, +1.32 [-0.22, +5.49] |
+| V (engine + error model) | 14.63 | **+1.58, +1.05 [-1.44, +2.29]** |
+| V - E0 | | -0.91, -0.27 [-4.80, +1.63] |
+
+60 test frames, 34 star-nights, 16 stars, 24 seven-day blocks. **Verdict: do not adopt V**: mean(V - W) is
+positive, so the rule fails on both point and bootstrap mean.
+
+**A design flaw.** Of the 115 test frames with a W velocity (sigma Dra excluded), 55 fall in era cells with
+no train blocks. The error model has no level for those cells, so V is undefined there, and the paired
+metric drops those star-nights for every variant. The PREREG did not anticipate this, because the split is
+by 14-day block and an era cell can sit entirely in test. It is recorded here, and nothing is refitted.
+
+Reported, no verdict:
+- Train rows (297 frames, 169 star-nights): E0 18.75, V 18.56, W 15.93 m/s.
+- **Edge sensitivity** (`buffer_angstrom` 15): E0 15.83, V 14.81, W 13.05; V - W +1.76 [-1.57, +2.69]. The
+  primary result does not move.
+- **Post hoc, computed after the primary was seen** (a second use of test, labelled as such): E0 against W
+  on all 115 test frames, 65 star-nights. E0 14.27, W 11.25; E0 - W +3.02, bootstrap mean +1.56 [-0.36, +3.95].
+- The fitted model: a = 3.62 +- 0.06. log s^2 rises toward the blue (order coefficients from about -2 at
+  idx 33-37 to +2.3..+3.0 at idx 52-60). Several era cells with few train blocks went to the zero-variance
+  boundary (log s^2 near -20, uninformative stderr).
+- By Teff bin and S/N tertile: most subsets have one night per star, so their offsets absorb everything and
+  the rms is 0 by construction. Only the 5300-5900 K bin is informative (E0 18.6, V 17.6, W 15.5; 23
+  star-nights), and the low and mid S/N tertiles (W 19.6 and 7.0; V 22.3 and 8.9). None of these carries a
+  verdict.
