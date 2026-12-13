@@ -2,7 +2,7 @@
 
 Usage (one line):
     python -I studies/nres8/prep.py SPLIT_CSV PROC_DIR TELLURIC_LINES_NPZ
-        PHOENIX_WAVE PHOENIX_FLUX WORK_DIR [--train-only]
+        PHOENIX_WAVE PHOENIX_FLUX WORK_DIR [--train-only] [--buffer-angstrom=A]
 
 - SPLIT_CSV: the held-out protocol split (sha256 in README.md). Frames: the standards
   (non-TOI names) whose .proc.fits exists in PROC_DIR (written by
@@ -14,6 +14,8 @@ Usage (one line):
 - PHOENIX_WAVE / PHOENIX_FLUX: any PHOENIX-ACES HiRes spectrum. It is only the required
   ``calibrations.template``; every target is ``mode: infer`` (cold start), which ignores it.
 - ``--train-only``: frame lists hold the train rows only (the pre-lock test run).
+- ``--buffer-angstrom=A``: wavelength margin dropped at each order end (default 2.0, the engine's
+  default). The pre-declared edge sensitivity run uses 15 (README.md).
 Writes WORK_DIR/{aux/*.npz, frames/*.txt, engine.yaml} and prints sha256 of each.
 Star astrometry and start velocities: standards_simbad.csv (SIMBAD, ICRS J2000,
 queried 2026-12-11).
@@ -40,7 +42,7 @@ def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
-def main(split, proc, tell, ph_wave, ph_flux, work, train_only=False):
+def main(split, proc, tell, ph_wave, ph_flux, work, train_only=False, buffer_angstrom=2.0):
     w = Path(work)
     (w / "aux").mkdir(parents=True, exist_ok=True)
     (w / "frames").mkdir(exist_ok=True)
@@ -120,8 +122,9 @@ def main(split, proc, tell, ph_wave, ph_flux, work, train_only=False):
         model=dict(
             orders=IDX,
             channels=CHANNELS,
+            buffer_angstrom=float(buffer_angstrom),
             continuum_degree=2,
-            wavelength=dict(base="pipeline", fit_perturbation=False),
+            wavelength=dict(base="pipeline", pipeline_table=True, fit_perturbation=False),
             lsf=dict(model="gaussian", illumination="none"),
             iodine=dict(learned_correction=False, learn=False),
             telluric=dict(model="mask", mask_threshold=0.98),
@@ -138,4 +141,5 @@ def main(split, proc, tell, ph_wave, ph_flux, work, train_only=False):
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
-    main(*a, train_only="--train-only" in sys.argv)
+    buf = [float(x.split("=", 1)[1]) for x in sys.argv[1:] if x.startswith("--buffer-angstrom=")]
+    main(*a, train_only="--train-only" in sys.argv, buffer_angstrom=buf[0] if buf else 2.0)

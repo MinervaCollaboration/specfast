@@ -1,8 +1,9 @@
-# nres8: NRES through the Doppler engine, with the joint excess-variance error model (pre-registration DRAFT)
+# nres8: NRES through the Doppler engine, with the joint excess-variance error model (pre-registration)
 
-**Status: DRAFT, not locked.** It locks (commit hash recorded here and in the ledger) after (a) the
-engine's per-frame observatory site is on main, and (b) the engine configuration below is final and
-committed under `studies/nres8/`. The held-out test rows are not touched before then.
+**Status: LOCKED 2026-12-12** (this commit). Both conditions are met: (a) the per-frame site keys are on
+main (PR #42), and (b) the engine configuration below is final. The stored-table wavelength base is also
+on main (PR #44). No test-row velocity of any variant had been computed before the lock. The test frames
+were converted to `.proc.fits` (a fixed preprocessing step that reads no velocities) before it.
 
 Protocol: the collaboration's NRES held-out protocol (locked 2026-12-05). Split: `split.csv`,
 sha256 `4093eeba14da699d0c12aea154ae283c3166a7d3faa63adfde4c4f22e6653f76`; 14-day night blocks;
@@ -19,11 +20,16 @@ standards, compared with the current NRES baseline (bluew2 W: fixed blue weight 
 - Frames: the standards (non-TOI names) of the full2 sample, flags as full2/toi1 (S/N < 10, missing
   wavelengths, wrong target dropped).
 - Spectra: the cached BANZAI-NRES optimal extractions of the science fibre, written to `.proc.fits` by
-  `specfast.converters.nres_proc.write_proc_arrays`. Lamp-flat blaze divided (floor 0.15). Wavelengths:
-  the frozen full2 E1+E2 ("e12") solutions, as in W.
-- Engine: specfast commit [to be fixed at lock], `instrument: nres` (with per-frame site keys). Orders
-  m = 78-112 (the full2/toi1 RV orders). Wavelength `base: pipeline` with `fit_perturbation: false` (no
-  gas cell: a block's velocity and wavelength zero point are degenerate). Gaussian LSF, sigma 2.3 km/s
+  `specfast.converters.nres_proc.write_proc_arrays` with `blaze_smooth=201`: the lamp-flat blaze is
+  Savitzky-Golay smoothed over 201 px before it is divided (floor 0.15). Adopted on train rows only
+  (FINDINGS 2026-12-11/12). Wavelengths: the frozen full2 E1+E2 ("e12") solutions, as in W. 1043 frames
+  converted (704 train, 339 test; the 4 frames listed below have no e12 solution).
+- Engine: specfast at this lock commit (main 82a759a merged in: PRs #42, #44, #45), `instrument: nres`
+  (with per-frame site keys). Orders m = 78-112, engine order index 26-60 (the full2/toi1 RV orders).
+  Wavelength `base: pipeline` with `pipeline_table: true` (the stored e12 wavelengths ARE the base
+  curve; the earlier quadratic fit to them caused the BERV slope, FINDINGS 2026-12-12) and
+  `fit_perturbation: false` (no gas cell: a block's velocity and wavelength zero point are degenerate).
+  Order-end margin `buffer_angstrom` 2.0 (the engine default). Gaussian LSF, sigma 2.3 km/s
   (ThAr line width, R ~ 55k), fixed. Telluric lines masked as full2. Star template: per star,
   `mode: infer` (cold start). Stars whose `separability.tsv` raises the barycentric-spread WARNING are
   run, reported, and LEFT OUT of the primary metric (decided before the test rows are seen, from
@@ -34,8 +40,18 @@ standards, compared with the current NRES baseline (bluew2 W: fixed blue weight 
   target per standard, frames selected by per-star frame lists), the telluric mask atlas (+-0.12 A
   around each line, `mask_threshold` 0.98), the fixed-LSF table (sigma 2.3 km/s for every science
   fibre x order) and a placeholder `calibrations.template` (required by the engine, unused by `infer`).
-  The sha256 of each generated file is recorded here at lock. Solver: 10 sweeps, tol 0.05 m/s,
-  4 processes; whole-order blocks.
+  Solver: 10 sweeps, tol 0.05 m/s, 4 processes; whole-order blocks (`outputs.segments: 1`).
+  Invocation (python -I, PYTHONPATH=src): `prep.py split.csv PROC_DIR telluric_mask_lines.npz
+  PHOENIX_WAVE lte05800-4.50-0.0 PHOENIX_FLUX WORK_DIR` (no `--train-only`): 878 frames (587 train,
+  291 test), 28 stars. sha256 at lock:
+  - `split.csv` 4093eeba14da699d0c12aea154ae283c3166a7d3faa63adfde4c4f22e6653f76
+  - `aux/lsf_sigma.npz` 7f189fdeac968484e3635da4a9c6b71ed13a2967a2a51ec1f215ff1af15eda7d
+  - `aux/tell_mask.npz` 6fe73ce7f8f8de9b0cb67323cf1f95d41e837ac1856bdfaaf0e3498d75f88bc5
+  - `aux/template_placeholder.npz` b1f748029e27164b8dbf8684e17ef4ceed7b6bd9de36c28d02f3b227fbeeb9df
+  - `frames/*.txt`, concatenated in sorted order b96511a5fd06cee4c1cea4f811042431d2c4334860725c0e706608697147afce
+  - `engine.yaml` (primary) 3614b29a4835613923ef7be480209f94eac0aa9b94a9e67a04e948e3d673ecc1;
+    (edge sensitivity, `--buffer-angstrom=15`) 1411a3944d5d4aaf07aa3b589ab527b2bc22d59016b129921dd0fe459425e340.
+    The YAML holds machine paths, so it is not committed; its hash pins it.
 - Frames without an e12 wavelength solution, so not converted (all test rows, decided by the frozen
   wavelength step, not by results): tau Cet lscnrs01-fa09-20251117-0016, HD 16160
   elpnrs02-fa17-20251030-0018 (and two TOI-620 frames, which are not standards).
@@ -71,10 +87,24 @@ bluew2. Paired difference V - W. 7-day night-block bootstrap, 2000 draws, seed 0
 - The same metric by Teff bin and S/N tertile (descriptive).
 - separability.tsv per star.
 
+## Edge sensitivity (pre-declared, no verdict)
+On train rows, one of eight segments of the bluest orders keeps a BERV slope of -2.8 +- 0.6 m/s per
+km/s after the fix (FINDINGS 2026-12-12): a known edge systematic, diluted below the order-wide slope over
+all 35 orders. One sensitivity run is declared now: the primary configuration with `buffer_angstrom` 15,
+which drops at least one eighth of every order at EACH end (the widest order, m = 78, spans 119 A). The
+same metric (V - W and E0 - W, same bootstrap) is reported for it beside the primary. It does not
+replace the primary result. If it moves the result, that is reported, and nothing is re-tuned.
+
 ## Deviations
-(none yet)
+- 2026-12-12 (before lock, train rows only): the draft's `.proc.fits` used the unsmoothed blaze; the
+  locked chain uses `blaze_smooth=201`, and the stored-table wavelength base (PR #44) replaces the fitted
+  quadratic. Both were chosen while diagnosing the train-row BERV slope (below).
 
 ## Pre-lock engine test (train rows only)
-2026-12-11: the run converged, but E0 shows a common slope against BERV (-2.2 m/s per km/s, growing toward
-the blue orders). Train night-to-night rms on the sample-q overlap is 42.6 m/s, against 15.6 m/s for W.
-See FINDINGS 2026-12-11. The configuration is not final, and the lock waits for the diagnosis.
+- 2026-12-11: the run converged, but E0 shows a common slope against BERV (-2.2 m/s per km/s, growing
+  toward the blue orders). Train night-to-night rms on the sample-q overlap is 42.6 m/s, against 15.6
+  m/s for W. See FINDINGS 2026-12-11.
+- 2026-12-12: cause found (the engine's quadratic wavelength base), and fixed by the stored table. With
+  the locked choices (stored table, sg201 blaze, orders 26-60, cold), train E0 gives slope -0.04 m/s per
+  km/s and night-to-night 18.5 m/s on that overlap, against W's 15.6 (FINDINGS 2026-12-12). That run used
+  a pre-merge build of the same change; the locked run's own train rows are reported as a check.
