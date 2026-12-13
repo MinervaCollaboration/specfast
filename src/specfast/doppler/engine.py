@@ -538,7 +538,12 @@ class OrderWorker:
             return coeffs, xc, xs, D, lam, None
         if wave_row is None or not np.all(wave_row > 0):
             return None
-        return None, 0.0, 1.0, D, np.asarray(wave_row, float), None
+        lam = np.asarray(wave_row, float)
+        if m.pipeline_table:
+            # the stored solution already holds the instrument's own
+            # distortion (as an era map does): no D on top of it
+            return None, 0.0, 1.0, None, lam, lam
+        return None, 0.0, 1.0, D, lam, None
 
     def build(self):
         cfg = self.cfg
@@ -727,6 +732,12 @@ class OrderWorker:
             if coeffs is None and table is None:
                 t = wave.scaled(pixels)
                 a0 = np.polynomial.polynomial.polyfit(t, lam[p0 : p1 + 1], mcfg.wavelength.degree)
+                miss = np.polynomial.polynomial.polyval(t, a0) - lam[p0 : p1 + 1]
+                miss_px = float(np.max(np.abs(miss / np.gradient(lam[p0 : p1 + 1]))))
+                if miss_px > 0.05:
+                    self.log.append(
+                        (fr.name, ch, o, "wavelength_start_misfit", f"{miss_px:.3g} px")
+                    )
             else:
                 a0 = np.zeros(mcfg.wavelength.degree + 1)
             pixel_mps = C_MPS * float(np.median(np.diff(lam[p0 : p1 + 1]) / lam[p0:p1]))
@@ -1151,7 +1162,8 @@ class OrderWorker:
                 with np.errstate(divide="ignore", invalid="ignore"):
                     frac = float(np.sqrt(np.mean(((b.data - m) / m)[good] ** 2)))
                 k = float(p["iodine"]["k"][0]) if "iodine" in p else np.nan
-                rows.append((o, i, v, sv, sol.chi2, sol.ndata, sol.converged, sol.niter, frac, k))
+                cv = sol.converged and (flat or _velocity_informative(v, sv))
+                rows.append((o, i, v, sv, sol.chi2, sol.ndata, cv, sol.niter, frac, k))
                 if want_schur:
                     for name, sh in (("water", ("telluric", "water")), ("illum", ("lsf", "illum"))):
                         if sh not in self._shared_free(b):
@@ -1637,7 +1649,8 @@ def _worker_main(conn, cfg, ins, frames, orders, wave_era=None):
     try:
         w = OrderWorker(cfg, ins, frames, orders, log, wave_era)
         w.build()
-        conn.send(("ok", sum(len(v) for v in w.blocks.values())))
+        skips = Counter(row[3] for row in log)
+        conn.send(("ok", (sum(len(v) for v in w.blocks.values()), skips)))
     except Exception:  # noqa: BLE001
         conn.send(("error", traceback.format_exc()))
         return
@@ -1667,12 +1680,15 @@ class _Pool:
             self.procs.append(pr)
             self.conns.append(a)
         self.nblocks = 0
+        #: Build-time log reasons over all workers (traces or blocks not built).
+        self.build_log: Counter = Counter()
         for c in self.conns:
             st, res = c.recv()
             if st != "ok":
                 self.close()
                 raise RuntimeError(f"worker failed to build:\n{res}")
-            self.nblocks += res
+            self.nblocks += res[0]
+            self.build_log.update(res[1])
 
     def call(self, cmd, **payload):
         for c in self.conns:
@@ -1838,6 +1854,15 @@ DV_ERROR_MPS = 20.0
 DV_MIN_N = 10
 
 
+def _velocity_informative(v: float, sv: float) -> bool:
+    """A block fit carries velocity information: ``v`` finite and below c,
+    its error positive, finite and below c. The fitter reports a fit
+    "converged" when no step lowers chi2, which also happens when the
+    velocity has run off the template grid (the model is then flat in v and
+    the error zero or enormous); such a block is not converged."""
+    return bool(np.isfinite(v) and abs(v) < C_MPS and np.isfinite(sv) and 0.0 < sv < C_MPS)
+
+
 def _sweep_change(prev: dict, vel: dict, gated, prev_gated) -> dict:
     """Velocity change between two sweeps, over the well-measured
     (exposure, channel) velocities: error (inflated by the block scatter)
@@ -1974,7 +1999,14 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             warm = pickle.load(fh)
         drop_wave = _check_warm_wavelength(cfg, warm, out, log)
     pool = _Pool(cfg, ins, frames, sets, wave_era)
-    _progress(out, f"built {pool.nblocks} blocks ({time.time() - t_start:.0f} s)")
+    _progress(
+        out,
+        f"built {pool.nblocks} blocks ({time.time() - t_start:.0f} s)"
+        + _build_log_summary(pool.build_log),
+    )
+    if pool.nblocks == 0:
+        pool.close()
+        raise RuntimeError("built 0 blocks" + _build_log_summary(pool.build_log))
     cal = Calibrations.load(cfg)
     frames_era = {f.name: (cal.lsf_map.era(f.mjd_mid) if cal.lsf_map else 0) for f in frames}
     if grouped(cfg):
@@ -2352,6 +2384,13 @@ def _write_group_report(cfg, out, rows):
             )
             lines.append(f"correction\t*\t{group}\t{c['n']}\t\t\t\t\t\tWARNING {why}")
     (out / "groups.tsv").write_text("\n".join(lines) + "\n")
+
+
+def _build_log_summary(counts) -> str:
+    """``; build log: reason n, ...`` (most frequent first), or ``""``."""
+    if not counts:
+        return ""
+    return "; build log: " + ", ".join(f"{k} {n}" for k, n in counts.most_common())
 
 
 def _gate_failure(bl, max_frac) -> str:
