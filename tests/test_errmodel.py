@@ -408,3 +408,66 @@ def test_unset_error_model_keeps_the_run_config_hash():
     with_em = parse_run_config(dict(base, error_model={"file": "m.json"}))
     assert with_em.error_model.file == "m.json"
     assert run_config_hash(with_em) != run_config_hash(cfg)
+
+
+def test_split_join_matches_int_and_float_nights():
+    t = simulate(seed=3, nights=6, exp_per_night=2, orders=3)
+    t["night"] = np.floor(t["mjd_mid_utc"] - 0.5).astype(int)
+    files = np.unique(t["file"])
+    nights = {f: t["night"][t["file"] == f][0] for f in files}
+    split = {
+        "file": files,
+        "night": np.array([float(nights[f]) for f in files]),  # float, table has int
+        "split": np.where(np.arange(files.size) % 2 == 0, "train", "test"),
+    }
+    m = EM.train_mask_from_split(t, split)
+    want = np.isin(t["file"], files[::2])
+    np.testing.assert_array_equal(m, want)
+    # and string nights stored as "20261212.0"
+    split["night"] = np.array([f"{nights[f]}.0" for f in files])
+    np.testing.assert_array_equal(EM.train_mask_from_split(t, split), want)
+
+
+def test_unseen_level_fallbacks():
+    t = simulate(seed=5, nights=30, cells=("T1", "T2", "T3"), orders=6)
+    train = t["cell"] != "T3"
+    covs = [{"name": "cell", "unseen": "mean"}, *COVS[1:]]
+    m = EM.fit(t, covs, mask=train, fit_on="within_exposure", offsets=["channel", "order"])
+    t3 = ~train
+    with pytest.warns(UserWarning, match="mean fallback"):
+        var = m.predict(t)
+    assert np.all(np.isfinite(var))
+    # the mean of the fitted levels' offsets: half of cell[T2] for two levels
+    with pytest.warns(UserWarning):
+        X = m.design(t)
+    np.testing.assert_allclose(X[t3, m.names.index("log_s2:cell[T2]") - 1], 0.5)
+    # reference: no offset
+    covs[0] = {"name": "cell", "unseen": "reference"}
+    mr = EM.fit(t, covs, mask=train, fit_on="within_exposure", offsets=["channel", "order"])
+    with pytest.warns(UserWarning, match="reference fallback"):
+        Xr = mr.design(t)
+    assert np.all(Xr[t3, mr.names.index("log_s2:cell[T2]") - 1] == 0.0)
+    # default nan: strict raises, non-strict gives NaN; the setting round-trips
+    m0 = EM.fit(t, COVS, mask=train, fit_on="within_exposure", offsets=["channel", "order"])
+    with pytest.raises(ValueError, match="not in the fit"):
+        m0.predict(t)
+    assert np.all(np.isnan(m0.predict(t, strict=False)[t3]))
+    m2 = EM.ErrorModel.from_dict(json.loads(json.dumps(m.to_dict(), default=EM._jsonable)))
+    assert m2.config.covariates[0].unseen == "mean"
+    with pytest.raises(ConfigError, match="unseen"):
+        EM.parse_config({"covariates": [{"name": "cell", "unseen": "pool"}]})
+
+
+def test_s2_floor_bounds_a_sparse_level():
+    # cell T3 has almost no excess scatter: without a floor its log s^2
+    # runs toward the boundary; with one its excess stays >= the floor
+    true = {**TRUE, "cell[T3]": -12.0}
+    t = simulate(seed=11, nights=25, orders=6, true=true)
+    m = EM.fit(t, COVS, fit_on="within_exposure", offsets=["channel", "order"], s2_floor=0.25)
+    ex = m.excess_variance(t)
+    assert ex.min() >= 0.25
+    assert m.stats["converged"]
+    d = json.loads(json.dumps(m.to_dict(), default=EM._jsonable))
+    assert EM.ErrorModel.from_dict(d).config.s2_floor == 0.25
+    with pytest.raises(ConfigError, match="s2_floor"):
+        EM.parse_config({"s2_floor": -1.0})

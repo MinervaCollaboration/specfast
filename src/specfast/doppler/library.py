@@ -6,6 +6,7 @@ component's read-only static data. See :mod:`specfast.doppler.components`.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -270,7 +271,44 @@ class GaussHermiteLSF:
     - ``"basis"``: ``illum`` = coefficients of empirical zero-sum kernel
       perturbations ``basis`` (nk, L) on a velocity grid of ``basis_step_mps``
       (one unit = one standard deviation of the B-star scatter), added to
-      the static kernel and renormalized.
+      the static kernel and renormalized;
+    - ``"hermite"``: ``illum`` = Gauss-Hermite coefficients ``h_n`` for
+      ``n`` in ``hermite_orders`` (inclusive; ``n >= 2``, since ``n = 1`` is
+      a shift), in the convention of :func:`gh_kernel`: the node kernel gains
+      ``G(y) sum_n h_n H_n(y) / sqrt(2^n n!)`` with ``G`` the node's
+      Gaussian and ``y = u / sigma`` at the node's own width, then is
+      renormalized. A slit-fed spectrograph's per-exposure profile (seeing,
+      guiding, slit illumination) needs more freedom than ``gh``;
+    - ``"gaussians"``: ``illum`` = flux fractions ``a_j`` moved into
+      Gaussians of width ``gauss_width`` centred at ``y_j`` in
+      ``gauss_offsets`` (both in units of the node's sigma): the node
+      kernel gains ``sum_j a_j (G_j - G - y_j D)``, with ``G`` the node's
+      unit-sum Gaussian and ``D = y G / sum(y^2 G)``, so the perturbation
+      carries no flux and no first moment (a shift belongs to the
+      wavelength solution). Image wander along the slit (guiding,
+      seeing) is a sum of displaced images, so this form can also make a
+      skewed or double-peaked profile;
+    - ``"slit"``: the kernel is a convolution, optics (x) slit image. The
+      static map is split into an optical part of width
+      ``sigma_s sqrt(1 - f^2)`` (``f = slit_fraction``; its h3, h4 scaled up
+      so the total cumulants stay the static map's) and a slit image of
+      width ``f sigma_s exp(dw)`` with Gauss-Hermite shape ``h_n``, ``n`` in
+      ``hermite_orders`` (``n >= 3``): ``illum`` = [dw, h_n...]. Scaling the
+      slit image with the node's width follows the local anamorphic
+      magnification, so the same illumination makes a wider kernel where
+      the slit image is wider.
+
+    With ``illum_trend``, every coefficient gains a linear wavelength
+    dependence: ``illum`` = [c, c'] (twice as long) and the kernel uses
+    ``c + c' x`` with ``x = x_lambda`` the block's wavelength coordinate
+    (``ln(lambda / lambda_ref) / 0.1``, set by the caller). For a slit-fed
+    spectrograph the illumination (seeing, guiding offset, atmospheric
+    dispersion) changes smoothly with wavelength. With ``illum_along``,
+    every coefficient also gains a linear dependence on the position along
+    the order, ``c_u u`` (``u`` = -1/2 .. 1/2 across the block; with
+    ``illum_along_degree`` 2 also ``c_uu u**2``), appended
+    after the trend coefficients: the camera's field-dependent response
+    to a changed slit illumination.
 
     ``illum`` is declared ``fixed``: the per-block fit leaves it alone and a
     shared-parameter step fits it across the orders of an exposure, under a
@@ -289,11 +327,49 @@ class GaussHermiteLSF:
     sig_ref_mps: float = 1500.0
     basis: np.ndarray | None = None
     basis_step_mps: float | None = None
+    #: Gauss-Hermite orders (first, last) of the ``hermite`` illumination.
+    hermite_orders: tuple[int, int] = (2, 8)
+    #: Linear wavelength trend of every illumination coefficient.
+    illum_trend: bool = False
+    #: Linear dependence of every illumination coefficient along the order.
+    illum_along: bool = False
+    #: Polynomial degree of the along-order dependence (``u``, ``u**2``, ...).
+    illum_along_degree: int = 1
+    #: Remove the first moment of the ``hermite`` perturbation (odd terms
+    #: then change the shape only, not the centroid, which a velocity or a
+    #: wavelength shift would otherwise share with them).
+    illum_centroid_free: bool = False
+    #: Centres and width [node sigma] of the ``gaussians`` illumination.
+    gauss_offsets: tuple[float, ...] = (-2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5)
+    gauss_width: float = 0.5
+    #: Fraction of the static width that is the slit image (``slit``).
+    slit_fraction: float = 0.7
+    #: Wavelength coordinate of the block (``illum_trend``).
+    x_lambda: float = 0.0
     name: str = "lsf"
 
     def __post_init__(self) -> None:
-        if self.illumination not in ("gh", "basis", "none"):
-            raise ValueError(f"illumination must be gh, basis or none, got {self.illumination!r}")
+        if self.illumination not in ("gh", "hermite", "gaussians", "slit", "basis", "none"):
+            raise ValueError(
+                "illumination must be gh, hermite, gaussians, slit, basis or none, "
+                f"got {self.illumination!r}"
+            )
+        if self.illumination == "slit":
+            if int(self.hermite_orders[0]) < 3 or self.hermite_orders[1] < self.hermite_orders[0]:
+                raise ValueError(
+                    f"slit illumination needs hermite_orders with 3 <= first <= last, "
+                    f"got {tuple(self.hermite_orders)}"
+                )
+            if not 0.0 < self.slit_fraction < 1.0:
+                raise ValueError(f"slit_fraction must be in (0, 1), got {self.slit_fraction}")
+        if self.illumination == "gaussians" and not (
+            len(self.gauss_offsets) >= 1 and self.gauss_width > 0
+        ):
+            raise ValueError("gaussians illumination needs gauss_offsets and gauss_width > 0")
+        if self.illumination == "hermite":
+            n0, n1 = (int(v) for v in self.hermite_orders)
+            if not 2 <= n0 <= n1:
+                raise ValueError(f"hermite_orders must satisfy 2 <= first <= last, got {(n0, n1)}")
         if self.illumination == "basis":
             if self.basis is None or self.basis_step_mps is None:
                 raise ValueError("basis illumination needs basis and basis_step_mps")
@@ -316,11 +392,37 @@ class GaussHermiteLSF:
 
     @property
     def n_illum(self) -> int:
+        na = self.illum_along_degree if self.illum_along else 0
+        return self.n_illum_base * (1 + int(self.illum_trend) + na)
+
+    @property
+    def n_illum_base(self) -> int:
+        """Illumination coefficients before the wavelength trend."""
         if self.illumination == "gh":
             return 2
+        if self.illumination == "hermite":
+            return int(self.hermite_orders[1]) - int(self.hermite_orders[0]) + 1
+        if self.illumination == "gaussians":
+            return len(self.gauss_offsets)
+        if self.illumination == "slit":
+            return 1 + int(self.hermite_orders[1]) - int(self.hermite_orders[0]) + 1
         if self.illumination == "basis":
             return int(self.basis.shape[0])
         return 0
+
+    def illum_at_nodes(self, params: Params) -> np.ndarray:
+        """(nnode, n_illum_base) illumination coefficients at the nodes
+        (wavelength trend and along-order dependence applied)."""
+        il = np.asarray(params["illum"], dtype=np.float64)
+        nb = self.n_illum_base
+        c = il[:nb] + (il[nb : 2 * nb] * self.x_lambda if self.illum_trend else 0.0)
+        out = np.tile(c, (self.nodes.size, 1))
+        if self.illum_along:
+            j = nb * (1 + int(self.illum_trend))
+            for d in range(1, self.illum_along_degree + 1):
+                k = j + (d - 1) * nb
+                out = out + self.nodes[:, None] ** d * il[None, k : k + nb]
+        return out
 
     def parameters(self) -> tuple[ParameterSpec, ...]:
         specs = [
@@ -368,7 +470,8 @@ class GaussHermiteLSF:
         hh3 = h3 + h3g * u
         hh4 = np.full_like(u, h4)
         if self.illumination == "gh":
-            dw, dh = (float(v) for v in params["illum"])
+            il = self.illum_at_nodes(params)
+            dw, dh = il[:, 0], il[:, 1]
             r = self.sig_ref_mps
             s2 = np.clip(sig * sig + 2.0 * dw * r * r, (0.2 * s0) ** 2, None)
             hh3 = hh3 + dh * (r / sig) ** 3
@@ -378,13 +481,75 @@ class GaussHermiteLSF:
     def kernels(self, params: Params, coords: LnGrid) -> list[np.ndarray]:
         """The normalized kernel at each node, on the fine grid."""
         sig, h3, h4 = self.node_shapes(params)
+        pert = self.illumination in ("basis", "hermite", "gaussians", "slit")
+        il = self.illum_at_nodes(params) if pert else None
         out = []
         for k in range(sig.size):
+            if self.illumination == "slit":
+                out.append(self._slit_kernel(il[k], sig[k], h3[k], h4[k], coords.step_mps))
+                continue
             ker = gh_kernel(sig[k], h3[k], h4[k], coords.step_mps, self.half_width)
             if self.illumination == "basis":
-                ker = ker + np.asarray(params["illum"], dtype=np.float64) @ self.basis
+                ker = ker + il[k] @ self.basis
+            elif self.illumination == "hermite":
+                ker = ker + self._hermite_perturbation(il[k], sig[k], coords.step_mps)
+            elif self.illumination == "gaussians":
+                ker = ker + self._gaussians_perturbation(il[k], sig[k], coords.step_mps)
+            if pert:
                 ker = ker / ker.sum()
             out.append(ker)
+        return out
+
+    def _hermite_perturbation(self, h: np.ndarray, sigma_mps: float, step_mps: float) -> np.ndarray:
+        """``G(y) sum_n h_n H_n(y) / sqrt(2^n n!)`` with ``G`` the unit-sum
+        sampled Gaussian of width ``sigma_mps`` (minus ``m y G / sum(y^2 G)``,
+        ``m`` its first moment, with ``illum_centroid_free``)."""
+        y = np.arange(-self.half_width, self.half_width + 1) * (step_mps / max(sigma_mps, 1e-6))
+        g = np.exp(-0.5 * y * y)
+        g /= g.sum()
+        n0, n1 = (int(v) for v in self.hermite_orders)
+        c = np.zeros(n1 + 1)
+        for j, n in enumerate(range(n0, n1 + 1)):
+            c[n] = h[j] / np.sqrt(2.0**n * math.factorial(n))
+        out = g * np.polynomial.hermite.hermval(y, c)
+        if self.illum_centroid_free:
+            out = out - np.sum(y * out) * (y * g / np.sum(y * y * g))
+        return out
+
+    def _slit_kernel(
+        self, il: np.ndarray, sig: float, h3: float, h4: float, step_mps: float
+    ) -> np.ndarray:
+        """optics (x) slit image (``slit`` illumination)."""
+        f = float(self.slit_fraction)
+        so = sig * np.sqrt(1.0 - f * f)
+        r = sig / so
+        opt = gh_kernel(so, h3 * r**3, h4 * r**4, step_mps, self.half_width)
+        si = f * sig * float(np.exp(il[0]))
+        y = np.arange(-self.half_width, self.half_width + 1) * (step_mps / max(si, 1e-6))
+        n0, n1 = (int(v) for v in self.hermite_orders)
+        c = np.zeros(n1 + 1)
+        c[0] = 1.0
+        for j, n in enumerate(range(n0, n1 + 1)):
+            c[n] = il[1 + j] / np.sqrt(2.0**n * math.factorial(n))
+        img = np.exp(-0.5 * y * y) * np.polynomial.hermite.hermval(y, c)
+        ker = np.convolve(opt, img, mode="same")
+        return ker / ker.sum()
+
+    def _gaussians_perturbation(
+        self, a: np.ndarray, sigma_mps: float, step_mps: float
+    ) -> np.ndarray:
+        """``sum_j a_j (G_j - G - y_j D)``: displaced narrow Gaussians, with
+        no net flux and no first moment."""
+        y = np.arange(-self.half_width, self.half_width + 1) * (step_mps / max(sigma_mps, 1e-6))
+        g = np.exp(-0.5 * y * y)
+        g /= g.sum()
+        d = y * g / np.sum(y * y * g)
+        w = float(self.gauss_width)
+        out = np.zeros_like(y)
+        for aj, yj in zip(a, self.gauss_offsets, strict=True):
+            gj = np.exp(-0.5 * ((y - yj) / w) ** 2)
+            gj /= gj.sum()
+            out += aj * (gj - g - np.sum(y * gj) * d)
         return out
 
     def evaluate(self, params: Params, coords: LnGrid, ctx: ExposureContext) -> np.ndarray:

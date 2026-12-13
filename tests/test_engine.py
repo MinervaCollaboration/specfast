@@ -788,3 +788,424 @@ def test_runaway_block_is_not_converged():
     assert not _velocity_informative(-5e4, 6e13)  # sane v, but degenerate
     assert not _velocity_informative(float("nan"), 1.0)
     assert not _velocity_informative(10.0, float("inf"))
+
+
+def test_fit_map_calibrates_the_lsf_from_featureless_targets(tmp_path):
+    from specfast.doppler.calib import LsfMap, lsf_map_from_blocks
+
+    cfg, _, _ = _multi_world(tmp_path, n_exp=4, err_scale=0.0)
+    # start from a map 13% too wide; the true widths are 1.5 / 1.6 km/s
+    wrong = tmp_path / "cal" / "lsfmap_wrong.npz"
+    z = dict(np.load(tmp_path / "cal" / "lsfmap.npz"))
+    z["s0_kms"] = np.array([1.7, 1.8])
+    np.savez(wrong, **z)
+    cfg["calibrations"] = dict(cfg["calibrations"], lsf_map=str(wrong))
+    cfg["model"] = dict(
+        cfg["model"],
+        lsf=dict(model="gauss_hermite", illumination="none", fit_map=True),
+        iodine=dict(learned_correction=False),
+    )
+    cfg["solver"] = dict(cfg["solver"], sweeps=2)
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    s0 = np.asarray(t["lsf_params"], float)[:, 0]
+    flat = np.asarray(t["target"]) == "B"
+    for ch, truth, start in (("A", 1500.0, 1700.0), ("B", 1600.0, 1800.0)):
+        c = np.asarray(t["channel"]) == ch
+        # featureless blocks: fitted to the truth; stellar blocks: held
+        # (not recorded)
+        assert np.all(np.abs(s0[flat & c] / truth - 1) < 0.02), s0[flat & c]
+        assert np.all(np.isnan(s0[~flat & c]))
+        assert start > truth
+    res = lsf_map_from_blocks(out / "blocks.fits", tmp_path / "lsfmap_fit.npz")
+    m = LsfMap(tmp_path / "lsfmap_fit.npz")
+    assert m.get(60000.0, "A", 0)[0] == pytest.approx(1500.0, rel=0.02)
+    assert m.get(60000.0, "B", 0)[0] == pytest.approx(1600.0, rel=0.02)
+    assert all(n > 0 for _, n in res.values())
+    # the featureless target has no template: no separability rows
+    sep = Table.read(out / "separability.tsv", format="ascii.tab")
+    assert "B" not in set(np.asarray(sep["star"]).astype(str))
+
+
+def test_illumination_init_sets_start_and_cycles():
+    from specfast.doppler.engine import _illum_init
+    from specfast.doppler.runconfig import LsfModel
+
+    assert np.array_equal(_illum_init(LsfModel(), 3), np.zeros(3))
+    m = LsfModel(illumination="hermite", illumination_init=(0.1, -0.2))
+    assert np.allclose(_illum_init(m, 5), [0.1, -0.2, 0.1, -0.2, 0.1])
+
+
+def test_illumination_hold_keeps_held_coefficients_at_init():
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _shared_update
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_init=(0.0, 0.02, 0.0),
+        illumination_hold=(1,),
+        illumination_max_step=1.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    shared = {"illum": {}}
+    H = np.diag([4.0, 4.0, 4.0]) + 0.5
+    schur = {"illum": {("f1", 0): (H, np.array([1.0, 1.0, 1.0]))}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    assert phi[1] == 0.02
+    A = H[np.ix_([0, 2], [0, 2])]
+    assert np.allclose(phi[[0, 2]], np.linalg.solve(A, [1.0, 1.0]))
+
+
+def _per_order_case(tau_order, per_order=(0, 2)):
+    from types import SimpleNamespace
+
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(
+        illumination="hermite",
+        hierarchical=False,
+        illumination_per_order=per_order,
+        tau_order_init=tau_order,
+        illumination_max_step=10.0,
+    )
+    cfg = SimpleNamespace(model=SimpleNamespace(lsf=lsf))
+    rng = np.random.default_rng(3)
+    Ho, go = [], []
+    for _ in range(3):
+        a = rng.normal(size=(3, 3))
+        Ho.append(a @ a.T + 3 * np.eye(3))
+        go.append(rng.normal(size=3))
+    schur = {
+        "illum": {("f1", 0): (sum(Ho), sum(go))},
+        "illum_o": {("f1", 0, o): (Ho[o], go[o]) for o in range(3)},
+    }
+    return cfg, schur, Ho, go
+
+
+def test_illumination_per_order_joint_step_matches_direct_solve():
+    from specfast.doppler.engine import _shared_update
+
+    cfg, schur, Ho, go = _per_order_case(0.5)
+    shared = {"illum": {}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    phi = shared["illum"][("f1", 0)]
+    dl = np.array([shared["illum_order"][("f1", 0, o)] for o in range(3)])
+    assert np.all(dl[:, 1] == 0.0)
+    # direct: minimise sum_o chi2_o(phi + delta_o) + |delta_o[S]|^2 / tau^2
+    S = [0, 2]
+    n, m = 3, 2
+    N = n + 3 * m
+    A, b = np.zeros((N, N)), np.zeros(N)
+    for o in range(3):
+        E = np.zeros((n, N))
+        E[:, :n] = np.eye(n)
+        for j, s in enumerate(S):
+            E[s, n + o * m + j] = 1.0
+        A += E.T @ Ho[o] @ E
+        b += E.T @ go[o]
+    A[n:, n:] += np.eye(3 * m) / 0.5**2
+    x = np.linalg.solve(A, b)
+    assert np.allclose(phi, x[:n])
+    assert np.allclose(dl[:, S].ravel(), x[n:])
+
+
+def test_illumination_per_order_tight_prior_reduces_to_common_kernel():
+    from specfast.doppler.engine import _shared_update
+
+    cfg, schur, Ho, go = _per_order_case(1e-6)
+    shared = {"illum": {}}
+    _shared_update(cfg, shared, schur, {"f1": 0}, {})
+    assert np.allclose(shared["illum"][("f1", 0)], np.linalg.solve(sum(Ho), sum(go)), atol=1e-6)
+    assert max(np.abs(v).max() for v in shared["illum_order"].values()) < 1e-5
+
+
+def test_illumination_order_em_centres_means_over_orders():
+    from specfast.doppler.engine import _illum_order_em
+    from specfast.doppler.runconfig import LsfModel
+
+    lsf = LsfModel(illumination="hermite", illumination_per_order=(0,))
+    store = {
+        (f, 0, o): np.array([0.1 * o + 0.01 * k, 0.0])
+        for k, f in enumerate(["a", "b", "c"])
+        for o in range(4)
+    }
+    oh = {}
+    tau = _illum_order_em({"illum_order": store}, oh, lsf)
+    nu = np.array([oh["nu"][(0, o)][0] for o in range(4)])
+    assert abs(nu.sum()) < 1e-12
+    assert np.allclose(np.diff(nu), 0.1)
+    assert tau[0] > 0.1
+
+
+def test_engine_chunks_with_local_wavelength_recover_velocities(tmp_path):
+    """Chunk mode (``blocks.local_wavelength``): sub-blocks each fit their
+    own wavelength offset and dispersion against the gas cell; the
+    exposure velocities stay close to the photon limit."""
+    cfg, v_true, zb = _world(tmp_path)
+    cfg["model"]["blocks"] = dict(split=3, local_wavelength=True)
+    cfg["model"]["wavelength"].update(degree=1, fit_perturbation=True)
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    assert len(t) == 2 * 3 * len(v_true)
+    e = Table.read(out / "exposures.fits")
+    for ch in ("A", "B"):
+        s = e[e["channel"] == ch]
+        s.sort("file")
+        v = np.asarray(s["v"], float)
+        err = np.asarray(s["v_err"], float)
+        resid = v - v_true - np.mean(v - v_true)
+        assert np.std(resid) < 2.5 * np.median(err), (ch, resid, np.median(err))
+
+
+def test_local_wavelength_needs_a_low_degree(tmp_path):
+    from specfast.config import ConfigError
+
+    cfg, _, _ = _world(tmp_path)
+    cfg["model"]["blocks"] = dict(split=3, local_wavelength=True)
+    cfg["model"]["wavelength"].update(degree=4, fit_perturbation=True)
+    with pytest.raises(ConfigError, match="degree <= 2"):
+        parse_run_config(cfg)
+
+
+def test_name_filter_warns_on_near_misses(tmp_path):
+    """A name filter that misses differently punctuated names of the same
+    target (e.g. "HD_217014" for "HD217014") warns, and a filter that
+    matches nothing warns; the frames returned are the literal matches."""
+    import types
+    import warnings as W
+
+    from specfast.doppler.engine import _frame_names
+
+    for n in ("HD217014.0001", "HD217014.0002", "HD_217014.0003", "hd-217014.0004", "HD9407.0005"):
+        (tmp_path / f"{n}.proc.fits").write_text("")
+    inp = types.SimpleNamespace(manifest=None, directory=str(tmp_path), suffix=".proc.fits")
+    cfg = types.SimpleNamespace(inputs=inp)
+    star = types.SimpleNamespace(name="51 Peg")
+    tg = types.SimpleNamespace(name_contains="HD217014", frame_list=None, star=star)
+    log: list = []
+    with W.catch_warnings(record=True) as rec:
+        W.simplefilter("always")
+        out = _frame_names(cfg, log, tg)
+    assert [n for n, _ in out] == ["HD217014.0001", "HD217014.0002"]
+    assert any("misses 2 frame(s)" in str(r.message) for r in rec)
+    assert ("", "", "", "name_near_miss", "51 Peg: 2") in log
+    # literal filter matching everything it should: no warning
+    tg2 = types.SimpleNamespace(name_contains="HD9407", frame_list=None, star=star)
+    with W.catch_warnings(record=True) as rec:
+        W.simplefilter("always")
+        assert len(_frame_names(cfg, [], tg2)) == 1
+    assert not rec
+
+
+def test_frames_match_targets_by_header_coordinates():
+    """Frames go to the target their header points at (proper motion
+    applied), per telescope channel; names only narrow the candidates."""
+    import types
+
+    from astropy.io import fits
+
+    from specfast.doppler.engine import _match_target
+    from specfast.doppler.runconfig import StarConfig
+
+    tau = StarConfig(
+        name="HD 10700",
+        ra_deg=26.017014,
+        dec_deg=-15.937479,
+        pmra_masyr=-1729.726,
+        pmdec_masyr=855.493,
+        epoch_jyear=2015.5,
+    )
+    other = StarConfig(name="HD 9407", ra_deg=23.6, dec_deg=68.7)
+    targets = [types.SimpleNamespace(star=tau), types.SimpleNamespace(star=other)]
+    # single-keyword (HIRES-style) pointing, 2019: tau Ceti has moved ~7"
+    hk1 = types.SimpleNamespace(target_ra=("RA",), target_dec=("DEC",))
+    h = fits.Header({"RA": "01:44:01.34", "DEC": "-15:55:56.7"})
+    log: list = []
+    assert _match_target(h, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f1", log) == (0, ())
+    # pointing far from every target: no frame
+    h2 = fits.Header({"RA": "05:00:00", "DEC": "+10:00:00"})
+    assert _match_target(h2, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f2", log)[0] is None
+    assert log[-1][3] == "no_target"
+    # per-telescope keywords: T2 on another target is skipped
+    hk4 = types.SimpleNamespace(target_ra=("TARGRA{t}",), target_dec=("TARGDEC{t}",))
+    h4 = fits.Header(
+        {
+            "TARGRA1": "01:44:04.1",
+            "TARGDEC1": "-15:56:15",
+            "TARGRA2": "01:34:24",
+            "TARGDEC2": "+68:42:00",
+            "TARGRA3": "01:44:04.1",
+            "TARGDEC3": "-15:56:15",
+        }
+    )
+    ti, skip = _match_target(
+        h4, hk4, ("T1", "T2", "T3", "T4"), targets, [0, 1], 2017.0, 60.0, "f3", log
+    )
+    assert (ti, skip) == (0, ("T2",))
+    # no header coordinates: the one eligible target by name, else none
+    h5 = fits.Header({})
+    assert _match_target(h5, hk1, ("S",), targets, [1], 2019.9, 60.0, "f4", log) == (1, ())
+    assert _match_target(h5, hk1, ("S",), targets, [0, 1], 2019.9, 60.0, "f5", log)[0] is None
+
+
+def test_object_name_fallback_and_pointing_offsets():
+    """Without header coordinates the object name decides (punctuation and
+    case ignored; a bare catalogue number names its star); a frame named for
+    a target but pointed elsewhere is left out and logged."""
+    import types
+
+    from astropy.io import fits
+
+    from specfast.doppler.engine import _match_target
+    from specfast.doppler.runconfig import StarConfig
+
+    tau = StarConfig(name="HD 10700", ra_deg=26.017014, dec_deg=-15.937479)
+    eps = StarConfig(name="HD 22049", ra_deg=53.2327, dec_deg=-9.4583)
+    tg = [types.SimpleNamespace(star=tau), types.SimpleNamespace(star=eps)]
+    hk = types.SimpleNamespace(target_ra=("RA",), target_dec=("DEC",))
+    log: list = []
+    h = fits.Header({"OBJECT": "HD_10700"})
+    assert _match_target(h, hk, ("S",), tg, [0, 1], 2026.9, 60.0, "a", log) == (0, ())
+    h = fits.Header({"TARGNAME": "22049"})
+    assert _match_target(h, hk, ("S",), tg, [0, 1], 2026.9, 60.0, "b", log) == (1, ())
+    h = fits.Header({"OBJECT": "HD 10700", "RA": "01:44:10.0", "DEC": "-15:56:14.9"})
+    assert _match_target(h, hk, ("S",), tg, [0, 1], 2000.0, 60.0, "c", log)[0] is None
+    assert log[-1][3:] == ("pointing_offset", "HD 10700")
+
+
+def test_warm_illumination_of_another_shape_is_dropped(tmp_path):
+    # a warm state saved with another illumination kernel (e.g. a trend
+    # toggled: 2 -> 4 coefficients) or with per-order offsets that this run
+    # no longer fits: the misfitting terms are dropped and logged, not
+    # broadcast into the new kernel
+    from types import SimpleNamespace
+
+    from specfast.doppler.engine import _check_warm_illumination
+
+    def cfg(per_order):
+        return SimpleNamespace(
+            model=SimpleNamespace(lsf=SimpleNamespace(illumination_per_order=per_order))
+        )
+
+    def state():
+        shared = {
+            "illum": {("a", "S"): np.zeros(2), ("b", "S"): np.zeros(4)},
+            "illum_var": {("a", "S"): np.ones(2)},
+            "illum_order": {("a", "S", 3): np.zeros(2)},
+            "illum_order_var": {("a", "S", 3): np.ones(2)},
+        }
+        hyper = {("S", 0): (np.zeros(2), np.ones(2)), "_order": {"nu": {}, "tau": {}}}
+        return shared, hyper
+
+    (tmp_path / "out").mkdir()
+    out, log = tmp_path / "out", []
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg([3]), shared, hyper, {0, 4}, out, log)
+    assert list(shared["illum"]) == [("b", "S")]
+    assert not shared["illum_var"] and not shared["illum_order"]
+    assert set(hyper) == {"_order"} and n == 5
+    assert log[-1][3] == "warm_start_illum_reset"
+    # per-order offsets switched off: all of them go, kernels of the right size stay
+    shared, hyper = state()
+    n = _check_warm_illumination(cfg(None), shared, hyper, {2}, out, log)
+    assert "illum_order" not in shared and "illum_order_var" not in shared
+    assert "_order" not in hyper and len(shared["illum"]) == 1 and n == 4
+    # nothing to drop: no message
+    shared, hyper = state()
+    log.clear()
+    shared["illum"].pop(("b", "S"))
+    assert _check_warm_illumination(cfg([3]), shared, hyper, {2}, out, log) == 0 and not log
+
+
+def test_coordinate_match_is_opt_in_and_fails_loudly(tmp_path):
+    # inputs.match defaults to name (the behaviour before coordinate
+    # matching); with coordinates and every pointing far from the target
+    # (e.g. header coordinates of date, not J2000), the run stops with the
+    # reasons instead of fitting nothing
+    from specfast.doppler.engine import list_frames
+
+    cfg, _, _ = _world(tmp_path, n_exp=4)
+    rc = parse_run_config(cfg)
+    assert rc.inputs.match == "name"
+    ins_path = tmp_path / "synth.yaml"
+    ins_path.write_text(
+        ins_path.read_text().replace(
+            "header:\n", "header:\n  target_ra: [RA]\n  target_dec: [DEC]\n"
+        )
+    )
+    for p in sorted((tmp_path / "data").glob("*.proc.fits")):
+        with fits.open(p, mode="update") as hl:
+            hl[0].header.update(RA="05:00:00", DEC="+10:00:00")
+    ins = load_instrument(ins_path)
+    assert len(list_frames(rc, ins, [])) == 4  # by name: unaffected
+    cfg["inputs"] = {**cfg.get("inputs", {}), "match": "coordinates"}
+    with pytest.raises(ValueError, match="no frame points within 60 arcsec.*no_target 4"):
+        list_frames(parse_run_config(cfg), ins, [])
+
+
+def test_chunk_outliers_leave_one_out():
+    # a chunk's zero point is compared with its group's median: one astray
+    # chunk out of four (or three) is cut, its neighbours are not; two
+    # chunks that disagree are both kept (no way to tell which is off)
+    from specfast.doppler.engine import _chunk_outliers
+
+    off = {1000: (0.0, 1.0), 1001: (1.0, 1.0), 1002: (-1.0, 1.0), 1003: (400.0, 1.0)}
+    assert _chunk_outliers(off, 100.0) == {1003}
+    assert _chunk_outliers({2000: (0.0, 1.0), 2001: (400.0, 1.0)}, 100.0) == set()
+    assert _chunk_outliers({**off, 2000: (5.0, 1.0)}, 100.0) == {1003}
+    three = {1000: (0.0, 1.0), 1001: (1.0, 1.0), 1003: (400.0, 1.0)}
+    assert _chunk_outliers(three, 100.0) == {1003}
+
+
+def _chunked(cfg, split, out):
+    c = dict(cfg, output=str(out))
+    c["model"] = dict(cfg["model"], blocks=dict(split=split, local_wavelength=True))
+    c["model"]["wavelength"] = dict(cfg["model"]["wavelength"], degree=1, fit_perturbation=True)
+    return c
+
+
+def test_warm_start_across_a_chunk_geometry_change(tmp_path):
+    # a state saved at split 3 and read at split 2: keys (frame, ch, 0..1)
+    # exist in both but name other pixel ranges; those blocks start cold
+    # (searched) instead of taking another range's coefficients
+    cfg, v_true, _ = _world(tmp_path, n_exp=4)
+    cfg["solver"] = dict(cfg["solver"], sweeps=2)
+    first = run(parse_run_config(_chunked(cfg, 3, tmp_path / "s3")))
+    second = _chunked(cfg, 2, tmp_path / "s2")
+    second["solver"] = dict(cfg["solver"], warm_start=str(first / "state.pkl"))
+    out = run(parse_run_config(second))
+    log = (out / "progress.log").read_text()
+    assert "16 blocks' saved state covers another pixel range" in log
+    assert "warm start: 16 blocks without saved state" in log
+    # the same geometry warm-starts as before
+    third = _chunked(cfg, 3, tmp_path / "s3b")
+    third["solver"] = dict(cfg["solver"], warm_start=str(first / "state.pkl"))
+    log = (run(parse_run_config(third)) / "progress.log").read_text()
+    assert "another pixel range" not in log and "warm start: 0 blocks" in log
+
+
+def test_simulated_flux_of_another_block_length_is_dropped(tmp_path):
+    # simulated.npz written for whole traces, refit in chunks: sub-block 0
+    # shares the trace's first pixel (same key) but not its length, so it
+    # is dropped with a reason rather than fitted with whole-trace data
+    cfg, _, _ = _world(tmp_path, n_exp=3)
+    cfg["solver"] = dict(cfg["solver"], sweeps=1)
+    first = run(parse_run_config(dict(cfg, output=str(tmp_path / "first"))))
+    warm = dict(cfg["solver"], warm_start=str(first / "state.pkl"))
+    sim = run(
+        parse_run_config(
+            dict(
+                cfg,
+                output=str(tmp_path / "sim"),
+                solver=dict(warm, simulate=True, simulate_noise=False),
+            )
+        )
+    )
+    refit = _chunked(cfg, 2, tmp_path / "refit")
+    refit["inputs"] = dict(cfg["inputs"], simulated_flux=str(sim / "simulated.npz"))
+    with pytest.raises(RuntimeError, match="built 0 blocks.*simulated_flux_length 6"):
+        run(parse_run_config(refit))
