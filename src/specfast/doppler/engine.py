@@ -538,7 +538,12 @@ class OrderWorker:
             return coeffs, xc, xs, D, lam, None
         if wave_row is None or not np.all(wave_row > 0):
             return None
-        return None, 0.0, 1.0, D, np.asarray(wave_row, float), None
+        lam = np.asarray(wave_row, float)
+        if m.pipeline_table:
+            # the stored solution already holds the instrument's own
+            # distortion (as an era map does): no D on top of it
+            return None, 0.0, 1.0, None, lam, lam
+        return None, 0.0, 1.0, D, lam, None
 
     def build(self):
         cfg = self.cfg
@@ -727,6 +732,12 @@ class OrderWorker:
             if coeffs is None and table is None:
                 t = wave.scaled(pixels)
                 a0 = np.polynomial.polynomial.polyfit(t, lam[p0 : p1 + 1], mcfg.wavelength.degree)
+                miss = np.polynomial.polynomial.polyval(t, a0) - lam[p0 : p1 + 1]
+                miss_px = float(np.max(np.abs(miss / np.gradient(lam[p0 : p1 + 1]))))
+                if miss_px > 0.05:
+                    self.log.append(
+                        (fr.name, ch, o, "wavelength_start_misfit", f"{miss_px:.3g} px")
+                    )
             else:
                 a0 = np.zeros(mcfg.wavelength.degree + 1)
             pixel_mps = C_MPS * float(np.median(np.diff(lam[p0 : p1 + 1]) / lam[p0:p1]))
