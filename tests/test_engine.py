@@ -789,6 +789,7 @@ def test_runaway_block_is_not_converged():
     assert not _velocity_informative(float("nan"), 1.0)
     assert not _velocity_informative(10.0, float("inf"))
 
+
 def test_fit_map_calibrates_the_lsf_from_featureless_targets(tmp_path):
     from specfast.doppler.calib import LsfMap, lsf_map_from_blocks
 
