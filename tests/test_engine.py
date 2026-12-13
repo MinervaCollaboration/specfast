@@ -774,3 +774,17 @@ def test_zero_blocks_names_the_build_reasons(tmp_path):
         run(parse_run_config(cfg))
     prog = (tmp_path / "out" / "progress.log").read_text()
     assert "built 0 blocks" in prog and "no_signal" in prog
+
+
+def test_runaway_block_is_not_converged():
+    # the fitter reports "converged" when no step lowers chi2, also for a
+    # velocity that has left the template grid (model flat in v, error zero
+    # or enormous); the engine does not count such a block as converged
+    from specfast.doppler.engine import _velocity_informative
+
+    assert _velocity_informative(-12_345.0, 3.2)
+    assert not _velocity_informative(1.3e16, 0.0)  # off the grid, no information
+    assert not _velocity_informative(1.7e8, 6e14)  # error beyond c
+    assert not _velocity_informative(-5e4, 6e13)  # sane v, but degenerate
+    assert not _velocity_informative(float("nan"), 1.0)
+    assert not _velocity_informative(10.0, float("inf"))

@@ -1151,7 +1151,8 @@ class OrderWorker:
                 with np.errstate(divide="ignore", invalid="ignore"):
                     frac = float(np.sqrt(np.mean(((b.data - m) / m)[good] ** 2)))
                 k = float(p["iodine"]["k"][0]) if "iodine" in p else np.nan
-                rows.append((o, i, v, sv, sol.chi2, sol.ndata, sol.converged, sol.niter, frac, k))
+                cv = sol.converged and (flat or _velocity_informative(v, sv))
+                rows.append((o, i, v, sv, sol.chi2, sol.ndata, cv, sol.niter, frac, k))
                 if want_schur:
                     for name, sh in (("water", ("telluric", "water")), ("illum", ("lsf", "illum"))):
                         if sh not in self._shared_free(b):
@@ -1840,6 +1841,15 @@ DV_ERROR_MPS = 20.0
 #: Fewer well-measured velocities than this (or than all candidates): the
 #: statistics use the better-measured half instead (faint stars).
 DV_MIN_N = 10
+
+
+def _velocity_informative(v: float, sv: float) -> bool:
+    """A block fit carries velocity information: ``v`` finite and below c,
+    its error positive, finite and below c. The fitter reports a fit
+    "converged" when no step lowers chi2, which also happens when the
+    velocity has run off the template grid (the model is then flat in v and
+    the error zero or enormous); such a block is not converged."""
+    return bool(np.isfinite(v) and abs(v) < C_MPS and np.isfinite(sv) and 0.0 < sv < C_MPS)
 
 
 def _sweep_change(prev: dict, vel: dict, gated, prev_gated) -> dict:
