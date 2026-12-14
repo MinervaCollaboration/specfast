@@ -485,7 +485,9 @@ class SolverConfig:
     #: The warm state was made with another wavelength model (base, degree,
     #: era definition): ``reset`` drops its per-block wavelength
     #: coefficients (logged; those blocks get the cold search and fit),
-    #: ``error`` refuses to start, ``keep`` loads them anyway.
+    #: ``error`` refuses to start, ``keep`` loads them anyway when only the
+    #: degree differs (a change of base curve, distortion, stored table,
+    #: static table or era map still resets them, with a warning).
     warm_start_wavelength: Literal["reset", "error", "keep"] = "reset"
     #: ``model.buffer_angstrom`` of the run that wrote the warm state, for
     #: states saved before block spans were stored: a trace's wavelength
