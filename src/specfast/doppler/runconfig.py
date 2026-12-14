@@ -487,6 +487,12 @@ class SolverConfig:
     #: coefficients (logged; those blocks get the cold search and fit),
     #: ``error`` refuses to start, ``keep`` loads them anyway.
     warm_start_wavelength: Literal["reset", "error", "keep"] = "reset"
+    #: ``model.buffer_angstrom`` of the run that wrote the warm state, for
+    #: states saved before block spans were stored: a trace's wavelength
+    #: coefficients are in the coordinate of its fitted window, which the
+    #: buffer sets. None: this run's buffer. States with spans carry their
+    #: windows and ignore it.
+    warm_start_buffer_angstrom: float | None = None
     #: Write ``simulated.npz`` and stop: from the warm state, every block's
     #: model with the star at one constant velocity per (target, order) (the
     #: median of its blocks'), plus Gaussian noise of the data's errors

@@ -900,6 +900,17 @@ class OrderWorker:
             lam = r["init"][4]
             win = np.where((lam >= lam[0] + buff) & (lam <= lam[-1] - buff))[0]
             wins.append(None if win.size < 200 else (int(win[0]), int(win[-1])))
+        # the trace window of a warm state saved without spans, under its
+        # own buffer (solver.warm_start_buffer_angstrom)
+        wbuff = self.cfg.solver.warm_start_buffer_angstrom
+        warm_wins = []
+        for r in rows:
+            if wbuff is None:
+                warm_wins.append(None)
+                continue
+            lam = r["init"][4]
+            win = np.where((lam >= lam[0] + wbuff) & (lam <= lam[-1] - wbuff))[0]
+            warm_wins.append(None if win.size < 2 else (int(win[0]), int(win[-1])))
         nsub = self._nsub([b - a + 1 for a, b in (w for w in wins if w)])
         sub_grids = None
         if nsub > 1:
@@ -914,7 +925,7 @@ class OrderWorker:
                     lo_k, hi_k = min(lo_k, lam[e[k]]), max(hi_k, lam[e[k + 1] - 1])
                 sub_grids.append(_sub_grid(grid, lo_k, hi_k, 60.0))
         blocks, meta, params = [], [], []
-        for r, wn in zip(rows, wins, strict=True):
+        for r, wn, wwn in zip(rows, wins, warm_wins, strict=True):
             fr, ch = r["fr"], r["ch"]
             coeffs, bxc, bxs, D, lam, table = r["init"]
             if wn is None:
@@ -962,6 +973,8 @@ class OrderWorker:
                 )  # fmt: skip
                 if b is None:
                     continue
+                if wwn is not None:
+                    mt["warm_window"] = wwn
                 blocks.append(b)
                 meta.append(mt)
                 params.append(p)
@@ -1167,13 +1180,47 @@ class OrderWorker:
         )
         return b, p, mt
 
+    def _saved_window(self, o, i, sto, j):
+        """(centre, half-width) of the fitted window a saved trace's
+        wavelength coefficients are expressed in: from its saved span, else
+        (states saved before spans) from ``solver.warm_start_buffer_
+        angstrom``, else this run's window (counted in
+        ``self.legacy_window``: right only if the buffer is unchanged)."""
+        m = self.meta[o][i]
+        spans = sto.get("spans")
+        if spans is not None:
+            q0, q1 = (float(v) for v in spans[j][:2])
+        elif "warm_window" in m:
+            q0, q1 = (float(v) for v in m["warm_window"])
+        else:
+            self.legacy_window = getattr(self, "legacy_window", 0) + 1
+            return m["trace_xc"], m["trace_half"]
+        half = 0.5 * (q1 - q0)
+        return q0 + half, half
+
+    def _reexpress(self, o, i, coeffs, xc, half):
+        """Set block i's wavelength coefficients to a saved trace's fitted
+        wavelengths (``coeffs`` in the coordinate of the window centred at
+        ``xc``, half-width ``half``) at its pixels, in its own coordinate."""
+        b, p = self.blocks[o][i], self.params[o][i]
+        w = b.model.wavelength
+        parent = dataclasses.replace(w, degree=coeffs.size - 1, x_center=xc, x_scale=half)
+        c0 = ExposureContext(z_bary=0.0, airmass=1.0)
+        pix = b.model.pixels
+        target = parent.evaluate({"coeffs": coeffs}, pix, c0) - w.base_curve(w.distorted(pix))
+        p["wavelength"]["coeffs"] = np.polynomial.polynomial.polyfit(
+            w.scaled(pix), target, w.degree
+        )
+
     def _chunk_from_trace(self, o, i, sto, idx):
         """Start a sub-block with its own wavelength perturbation
         (``blocks.local_wavelength``) from a saved whole-trace state: the
         trace's fitted wavelengths at the sub-block's pixels, re-expressed
-        in the sub-block's coordinate. The block stays cold (searched and
-        fitted in two stages, now from that start)."""
-        m, b, p = self.meta[o][i], self.blocks[o][i], self.params[o][i]
+        in the sub-block's coordinate (the trace's coefficients evaluated in
+        the window they were fitted in: :meth:`_saved_window`). The block
+        stays cold (searched and fitted in two stages, now from that
+        start)."""
+        m, b = self.meta[o][i], self.blocks[o][i]
         if m.get("nsub", 1) == 1 or not self.cfg.model.blocks.local_wavelength:
             return
         j = idx.get(b.key)
@@ -1182,17 +1229,7 @@ class OrderWorker:
         coeffs = sto["params"][j].get("wavelength", {}).get("coeffs")
         if coeffs is None:
             return
-        coeffs = np.asarray(coeffs, float)
-        w = b.model.wavelength
-        parent = dataclasses.replace(
-            w, degree=coeffs.size - 1, x_center=m["trace_xc"], x_scale=m["trace_half"]
-        )
-        c0 = ExposureContext(z_bary=0.0, airmass=1.0)
-        pix = b.model.pixels
-        target = parent.evaluate({"coeffs": coeffs}, pix, c0) - w.base_curve(w.distorted(pix))
-        p["wavelength"]["coeffs"] = np.polynomial.polynomial.polyfit(
-            w.scaled(pix), target, w.degree
-        )
+        self._reexpress(o, i, np.asarray(coeffs, float), *self._saved_window(o, i, sto, j))
 
     def residuals(self):
         """Each block's fractional residual at its warm-state parameters,
@@ -1887,6 +1924,27 @@ class OrderWorker:
             }
         return st
 
+    def _legacy_trace(self, o, i, sto, j):
+        """A whole-trace block warm-started from a state saved before spans:
+        its coefficients are re-expressed from the saved run's window when
+        ``solver.warm_start_buffer_angstrom`` gives one that differs from
+        this run's; without it they are taken as they are (counted)."""
+        m = self.meta[o][i]
+        if m.get("nsub", 1) != 1:
+            return
+        coeffs = sto["params"][j].get("wavelength", {}).get("coeffs")
+        if coeffs is None:
+            return
+        xc, half = self._saved_window(o, i, sto, j)
+        if (xc, half) != (m["trace_xc"], m["trace_half"]):
+            self._reexpress(o, i, np.asarray(coeffs, float), xc, half)
+
+    def warm_legacy_window(self):
+        """Blocks started from a saved trace whose window the state does not
+        record and no ``solver.warm_start_buffer_angstrom`` gives (set by
+        ``load_state``): this run's window was assumed."""
+        return int(getattr(self, "legacy_window", 0))
+
     def warm_span_mismatch(self):
         """Blocks whose saved state had another pixel range or wavelength
         coordinate (set by ``load_state``)."""
@@ -1914,6 +1972,7 @@ class OrderWorker:
         self.cold = set()
         self.warm_templates = set()
         self.span_mismatch = 0
+        self.legacy_window = 0
         for o in self.orders:
             idx = {k: i for i, k in enumerate(st[o]["keys"])} if o in st else {}
             spans = st[o].get("spans") if o in st else None
@@ -1938,6 +1997,8 @@ class OrderWorker:
                         for k, v in d.items():
                             if k in p[c] and np.shape(p[c][k]) == np.shape(v):
                                 p[c][k] = np.array(v, float)
+                if spans is None and not drop_wavelength:
+                    self._legacy_trace(o, i, st[o], j)
             if o not in st:
                 continue
             saved = st[o].get("solvers")
@@ -2609,6 +2670,16 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 )
                 _progress(out, "WARNING " + msg)
                 log.append(("", "", "", "warm_start_span_reset", msg))
+            nleg = sum(pool.call("warm_legacy_window"))
+            if nleg:
+                msg = (
+                    f"warm start: {nleg} blocks start from a state saved without trace "
+                    f"windows; its fitted windows are assumed to be this run's "
+                    f"(model.buffer_angstrom {cfg.model.buffer_angstrom:g}). If the saved "
+                    "run used another buffer, set solver.warm_start_buffer_angstrom"
+                )
+                _progress(out, "WARNING " + msg)
+                log.append(("", "", "", "warm_start_legacy_window", msg))
             if cfg.model.iodine.correction_file and learned_correction(cfg):
                 _progress(
                     out,
