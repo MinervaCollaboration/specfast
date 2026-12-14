@@ -567,6 +567,13 @@ def prepare(cfg, instrument, frames, orders, log: list, out) -> EraMaps:
 
 
 # -------------------------------------------------- warm-start identity
+#: Identity keys across which ``warm_start_wavelength: keep`` may reuse the
+#: coefficients (their meaning is unchanged); any other mismatch (base,
+#: distortion, which shifts the pixel coordinate they are evaluated at,
+#: pipeline_table, static_table, era_map) resets them even under keep.
+KEEP_SAFE_KEYS = frozenset({"degree"})
+
+
 def wavelength_identity(cfg) -> dict:
     """What the per-block wavelength coefficients of a saved state mean: the
     base curve they perturb and their number. A warm start across a change

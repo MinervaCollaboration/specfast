@@ -1258,3 +1258,31 @@ def test_chunks_from_a_trace_state_of_another_buffer(tmp_path):
     # behaviour), and the run says so
     assert "start from a state saved without trace windows" in log_leg
     assert "set solver.warm_start_buffer_angstrom" in log_leg
+
+
+def test_warm_keep_resets_across_a_change_of_base_curve(tmp_path):
+    """``keep`` reuses the coefficients only when the degree differs: a
+    pipeline state saved before the stored-table base (inferred
+    pipeline_table false, an absolute polynomial) must not be applied as a
+    perturbation of the table."""
+    from specfast.doppler.engine import _check_warm_wavelength
+
+    cfg, _, _ = _world(tmp_path)
+    cfg["model"] = dict(cfg["model"], wavelength=dict(distortion=False, base="pipeline"))
+    cfg["solver"] = dict(cfg["solver"], warm_start_wavelength="keep")
+    rc = parse_run_config(cfg)
+    assert rc.model.wavelength.pipeline_table
+    old = dict(base="pipeline", degree=2, distortion=False, static_table=False)
+    log = []
+    assert _check_warm_wavelength(rc, {"wavelength_model": old}, tmp_path, log)
+    assert "keep is unsafe across pipeline_table" in (tmp_path / "progress.log").read_text()
+    assert log and log[0][3] == "warm_start_wavelength_reset"
+    # a degree change alone is kept
+    log = []
+    deg = dict(old, degree=3, pipeline_table=True)
+    assert not _check_warm_wavelength(rc, {"wavelength_model": deg}, tmp_path, log)
+    assert not log
+    # distortion shifts the pixel coordinate under the coefficients: reset
+    dis = dict(old, distortion=True, pipeline_table=True)
+    assert _check_warm_wavelength(rc, {"wavelength_model": dis}, tmp_path, log)
+    assert "keep is unsafe across distortion" in (tmp_path / "progress.log").read_text()

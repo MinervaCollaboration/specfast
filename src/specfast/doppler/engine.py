@@ -3135,9 +3135,14 @@ def _check_warm_wavelength(cfg, warm, out, log) -> bool:
     mode = cfg.solver.warm_start_wavelength
     if mode == "error":
         raise ValueError(msg + "; set solver.warm_start_wavelength: reset to drop them")
-    if mode == "keep":
+    unsafe = [k for k in diff if k not in WM.KEEP_SAFE_KEYS]
+    if mode == "keep" and not unsafe:
         _progress(out, "WARNING " + msg + "; coefficients kept (warm_start_wavelength: keep)")
         return False
+    if mode == "keep":
+        # the coefficients perturb another base curve: applied here they are
+        # meaningless (e.g. an absolute polynomial on top of the stored table)
+        msg += f"; keep is unsafe across {', '.join(unsafe)}"
     _progress(out, "WARNING " + msg + "; per-block wavelength coefficients dropped")
     log.append(("", "", "", "warm_start_wavelength_reset", msg))
     return True
