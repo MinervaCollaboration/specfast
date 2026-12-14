@@ -1209,3 +1209,52 @@ def test_simulated_flux_of_another_block_length_is_dropped(tmp_path):
     refit["inputs"] = dict(cfg["inputs"], simulated_flux=str(sim / "simulated.npz"))
     with pytest.raises(RuntimeError, match="built 0 blocks.*simulated_flux_length 6"):
         run(parse_run_config(refit))
+
+
+def test_chunks_from_a_trace_state_of_another_buffer(tmp_path):
+    # a whole-trace state fitted with a pipeline polynomial (absolute
+    # coefficients in the coordinate of the trace's window), read in chunks
+    # by a run with a wider buffer: the chunk starts must evaluate the
+    # trace's coefficients in the window they were fitted in (its saved
+    # span; for a state saved before spans, warm_start_buffer_angstrom),
+    # not in this run's narrower one
+    import pickle
+
+    cfg, _, _ = _world(tmp_path, n_exp=4, true_wave=True)
+    cfg["model"]["wavelength"] = dict(
+        cfg["model"]["wavelength"], base="pipeline", pipeline_table=False, degree=3
+    )
+    cfg["solver"] = dict(cfg["solver"], sweeps=2)
+    first = run(parse_run_config(dict(cfg, output=str(tmp_path / "trace"))))
+    st = pickle.loads((first / "state.pkl").read_bytes())
+    legacy = {**st, "workers": {o: {k: v for k, v in d.items() if k != "spans"}
+                                for o, d in st["workers"].items()}}  # fmt: skip
+    (tmp_path / "legacy.pkl").write_bytes(pickle.dumps(legacy))
+
+    def chunked(name, warm, **solver):
+        c = _chunked(cfg, 2, tmp_path / name)
+        c["model"]["wavelength"] = dict(cfg["model"]["wavelength"], degree=1, fit_perturbation=True)
+        c["model"]["buffer_angstrom"] = 3.0
+        c["solver"] = dict(
+            cfg["solver"], warm_start=str(warm), warm_start_wavelength="keep", sweeps=1, **solver
+        )
+        try:
+            run(parse_run_config(c))
+        except RuntimeError as exc:
+            assert "no block passed the fit gates" in str(exc)
+            return None, (tmp_path / name / "progress.log").read_text()
+        e = Table.read(tmp_path / name / "exposures.fits")
+        return np.asarray(e["v"], float), (tmp_path / name / "progress.log").read_text()
+
+    v_span, log_span = chunked("span", first / "state.pkl")
+    v_knob, log_knob = chunked("knob", tmp_path / "legacy.pkl", warm_start_buffer_angstrom=1.0)
+    v_leg, log_leg = chunked("legacy", tmp_path / "legacy.pkl")
+    assert "without trace windows" not in log_span + log_knob
+    # the saved span and the stated buffer give the same windows, hence the
+    # same starts and fits, and the fit holds (the old window fails the gates)
+    assert v_span is not None and np.all(np.isfinite(v_span))
+    assert np.allclose(v_span, v_knob, rtol=0, atol=1e-6)
+    # neither: this run's window is assumed, which is wrong here (the old
+    # behaviour), and the run says so
+    assert "start from a state saved without trace windows" in log_leg
+    assert "set solver.warm_start_buffer_angstrom" in log_leg
