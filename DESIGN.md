@@ -479,6 +479,49 @@ between blocks, so it is chromatic or order-dependent rather than a common
 mode) and the flags before using a column. Instrument data are run by the
 instrument sessions under their pre-registrations, not here.
 
+## Mask CCF: a baseline, a flag and a fallback (2026-12-16)
+
+`specfast.doppler.maskccf` is a classic depth-weighted binary-mask CCF,
+kept apart from the engine. It is not a second estimator inside the
+forward model, and it never feeds the engine. Its uses:
+
+1. **Fallback, pre-registered, non-iodine only.** For a star whose
+   barycentric spread is too small for the engine to learn a template.
+   It is adopted only if a locked test shows it beats the engine's
+   degraded options. On KiwiSpec and HIRES the iodine band
+   (`gas_cell_band_nm`) covers nearly every order, and the precise
+   wavelength scale comes from the iodine model inside the engine, so the
+   CCF has no fallback role there.
+2. **Baseline:** what a standard CCF gives on the same frames.
+3. **Per-night disagreement flag:** a night where the CCF and the engine
+   disagree beyond their errors is worth a look.
+
+Choices:
+
+- **Mask:** clean lines of `data/neid_solar_line_atlas.csv`, weighted by
+  depth, with order-overlap duplicates merged. Its wavelengths are
+  observed solar positions, so the zero point is arbitrary: only
+  differences mean anything.
+- **CCF:** per order, boxes one pixel wide, with exact overlap fractions.
+  The CCF is a sparse linear map of the pixel fluxes, so its errors are
+  propagated exactly, through the Gaussian-plus-line fit's gain, to the
+  centre. The CCF's own points are correlated, and the fit's covariance
+  alone would understate the error (synthetic tests: by 14%).
+- **The line set is fixed per time series** (`line_range_kms`).
+  Otherwise lines crossing the order edges as the barycentric velocity
+  changes move the zero point by about 1 m/s. The velocity grid sits on
+  whole multiples of its step.
+- **Orders:** inverse-variance mean, with one robust clip. The reduced
+  chi-square is reported, not folded into the error.
+- **Output is topocentric** (`c z_meas`, as the engine's). `barycentric_z`
+  is a separate implementation (`(1 + beta.n) / dtau/dt`, Sun and Earth
+  potentials, parallax of the line of sight), cross-checked against the
+  engine's astropy-based provisional correction: they agree to 2 mm/s for a
+  distant star and within a few cm/s for tau Ceti, where the engine drops
+  the parallax. The engine's raw redshifts still take their barycentric
+  correction downstream (EXOZIPPy). The CCF's correction is for
+  comparisons inside specfast's studies.
+
 ## Combination
 
 - Joint solve of the per-segment velocities: v = RV_e + O_(group, era),

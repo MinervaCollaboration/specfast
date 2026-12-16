@@ -273,6 +273,9 @@ class Instrument:
     arms: tuple[Arm, ...]
     #: Gas cell in the science beam, if any.
     gas_cell: Literal["iodine", "none"] | None = None
+    #: Vacuum band [min, max] (nm) where the gas cell absorbs. Methods that
+    #: do not model the cell (the mask CCF) leave it out.
+    gas_cell_band_nm: tuple[float, ...] | None = None
     wavelength_range_nm: tuple[float, ...] | None = None
     site: Site | None = None
     header: HeaderKeywords = field(default_factory=HeaderKeywords)
@@ -402,6 +405,9 @@ class Instrument:
             for t in a.absent_traces:
                 if t.channel not in a.channels or t.order not in a.orders:
                     raise ConfigError(f"{where}: arm {a.name!r} absent trace {t} unknown")
+        g = self.gas_cell_band_nm
+        if g is not None and (len(g) != 2 or not g[0] < g[1]):
+            raise ConfigError(f"{where}: gas_cell_band_nm must be [min, max]")
         starts = [e.start for e in self.eras]
         if starts != sorted(starts) or len(set(starts)) != len(starts):
             raise ConfigError(f"{where}: eras must be strictly increasing in start date")
