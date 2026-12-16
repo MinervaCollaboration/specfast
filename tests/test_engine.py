@@ -24,6 +24,7 @@ from specfast.doppler.library import (
     IodineCell,
     OpticsWavelength,
     PolynomialContinuum,
+    StarBlend,
     StarTemplate,
 )
 from specfast.doppler.runconfig import ConfigError, parse_run_config
@@ -60,11 +61,14 @@ header:
 STAR = dict(name="S", ra_deg=26.0, dec_deg=-15.9, rv_kms=-10.0)
 
 
-def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None):
+def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None, companion=None):
     """Synthetic products; ``true_wave``: the stored wavelengths are the
     true ones (with each frame's drift), else the drift-free base.
     ``iodine_k``: per-exposure iodine strength (default 1); ``cards``:
-    per-exposure header cards replacing ``I2POSAS = in``."""
+    per-exposure header cards replacing ``I2POSAS = in``. ``companion``:
+    (light share f, velocity offset [m/s], amplitude [m/s]) of a second star
+    blended in, written as ``companion.npz``; its true velocities are then
+    returned too."""
     rng = np.random.default_rng(seed)
     disp = LAM0 * 1.2 / C_KMS
     half = 0.5 * (NPIX - 1)
@@ -80,6 +84,13 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None
     cal.mkdir()
     np.savez(cal / "iodine.npz", wave_vac=np.exp(ln), transmission=np.exp(-tau))
     np.savez(cal / "template.npz", wave_vac=np.exp(ln), flux=star)
+    if companion is not None:
+        nc = int(1.5 * (lam_hi - lam_lo))
+        star2 = 1 - line_spectrum(
+            ln, rng.uniform(ln[0], ln[-1], nc), rng.uniform(0.05, 0.6, nc), 3.0
+        )
+        star2 = np.clip(star2, 0.05, None)
+        np.savez(cal / "companion.npz", wave_vac=np.exp(ln), flux=star2)
     np.savez(
         cal / "sigma.npz",
         channel=np.array(["A", "B"]),
@@ -121,6 +132,9 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None
     sc = StarConfig(**STAR)
     zb = provisional_z_bary(mjd + 150.0 / 86400, sc, ins.site)
     v_true = STAR["rv_kms"] * 1e3 + 30.0 * np.sin(2 * np.pi * np.arange(n_exp) / 3.7)
+    if companion is not None:
+        fc, dvc, kc = companion
+        v2_true = v_true[0] + dvc - kc * np.sin(2 * np.pi * np.arange(n_exp) / 3.7)
     grid = LnGrid.covering(lam_lo - 1, lam_hi + 1, 0.25, 60.0)
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -137,7 +151,12 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None
                 wavelength=OpticsWavelength(degree=2, x_center=half, x_scale=half),
                 continuum=PolynomialContinuum.for_pixels(2, NPIX),
                 lsf=lsf,
-                factors=(StarTemplate(lnlam=ln, flux=star), IodineCell(lnlam=ln, tau=tau)),
+                factors=(
+                    StarTemplate(lnlam=ln, flux=star)
+                    if companion is None
+                    else StarBlend(lnlam=ln, flux=star, lnlam2=ln, flux2=star2),
+                    IodineCell(lnlam=ln, tau=tau),
+                ),
                 grid=grid,
                 pixels=pix,
             )
@@ -148,7 +167,13 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None
                 "lsf": {
                     "map": np.array([s0, 0.03 if c == 0 else 0, 0, 0.01 if c == 0 else 0, 0, 0])
                 },
-                "star": {"v": np.array([v_true[e]])},
+                "star": {"v": np.array([v_true[e]])}
+                if companion is None
+                else {
+                    "v": np.array([v_true[e]]),
+                    "v2": np.array([v2_true[e]]),
+                    "f": np.array([fc]),
+                },
                 "iodine": {"k": np.array([1.0 if iodine_k is None else iodine_k[e]])},
             }
             f = m.evaluate(p, ExposureContext(z_bary=zb[e]))
@@ -194,6 +219,8 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None
         solver=dict(sweeps=3, processes=2),
         outputs=dict(segments=2),
     )
+    if companion is not None:
+        return cfg, v_true, zb, v2_true
     return cfg, v_true, zb
 
 
@@ -1352,3 +1379,72 @@ def test_iodine_check_gates_only_assumed_frames_with_weak_iodine():
     assert "0.15 < 0.5" in bad[("a", "A")]
     assert iodine_check(bl, ok, {"a"}, 0.0) == {}
     assert iodine_check(bl, ok, set(), 0.5) == {}
+
+
+@pytest.mark.parametrize("static", [False, True])
+def test_engine_measures_a_blended_companion(tmp_path, static):
+    """Multi-star phase 1: star A and a companion carrying 30% of the light,
+    8 km/s apart and moving in anti-phase. ``v`` stays A's velocity; ``v2``
+    is the companion's. A static companion is held at its start value."""
+    k2 = 0.0 if static else 60.0
+    cfg, v_true, zb, v2_true = _world(tmp_path, companion=(0.3, -8000.0, k2))
+    cal = tmp_path / "cal"
+    cfg["model"].update(lsf=dict(model="gaussian", illumination="none"))
+    cfg["model"]["wavelength"]["base"] = "pipeline"
+    cfg["model"].pop("star")
+    cfg["solver"]["sweeps"] = 1
+    comp = dict(
+        template=str(cal / "companion.npz"),
+        fraction=0.3,
+        rv_kms=float(v2_true[0]) / 1e3,
+        static=static,
+    )
+    cfg["targets"] = [
+        dict(star=STAR, template=str(cal / "template.npz"), mode="fixed", companion=comp)
+    ]
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    e = Table.read(out / "exposures.fits")
+    assert {"v2", "v2_err", "f", "f_err"} <= set(t.colnames)
+    assert {"v2", "v2_err", "f"} <= set(e.colnames)
+    for ch in ("A", "B"):
+        s = t[t["channel"] == ch]
+        s.sort("file")
+        v, err = np.asarray(s["v"], float), np.asarray(s["v_err"], float)
+        resid = v - v_true - np.mean(v - v_true)
+        assert np.std(resid) < 2.5 * np.median(err), (ch, resid, np.median(err))
+        v2, err2 = np.asarray(s["v2"], float), np.asarray(s["v2_err"], float)
+        if static:
+            assert np.all(v2 == v2_true[0]) and np.all(err2 == 0)
+        else:
+            # fixed templates: no zero-point freedom, so v2 is absolute
+            assert np.all(np.abs(v2 - v2_true) < 4 * err2 + 5.0), (ch, v2 - v2_true, err2)
+            assert np.median(err2) > np.median(err)
+        assert np.allclose(s["f"], 0.3)
+
+
+def test_companion_leaving_its_velocity_range_is_flagged(tmp_path):
+    """A companion velocity that reaches ``v_range_kms`` (where its cut
+    template would turn flat) marks the block not converged and is logged."""
+    cfg, v_true, zb, v2_true = _world(tmp_path, companion=(0.3, -8000.0, 60.0))
+    cal = tmp_path / "cal"
+    cfg["model"].update(lsf=dict(model="gaussian", illumination="none"))
+    cfg["model"]["wavelength"]["base"] = "pipeline"
+    cfg["model"].pop("star")
+    cfg["solver"]["sweeps"] = 1
+    v0 = float(v2_true[0])
+    comp = dict(
+        template=str(cal / "companion.npz"), fraction=0.3, rv_kms=v0 / 1e3, v_range_kms=0.03
+    )
+    cfg["targets"] = [
+        dict(star=STAR, template=str(cal / "template.npz"), mode="fixed", companion=comp)
+    ]
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    t.sort(["channel", "file"])
+    off = np.abs(np.tile(v2_true, 2) - v0)
+    conv = np.asarray(t["converged"], bool)
+    assert not conv[off > 45.0].any()  # well outside the 30 m/s range
+    assert conv[off < 15.0].all()  # well inside
+    log = (out / "log.tsv").read_text()
+    assert log.count("companion_v_range") >= int(np.sum(off > 45.0))

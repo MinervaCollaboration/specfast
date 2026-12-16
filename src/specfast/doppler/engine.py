@@ -96,6 +96,7 @@ from specfast.doppler.library import (
     OpticsWavelength,
     PolynomialContinuum,
     SerialCTI,
+    StarBlend,
     StarTemplate,
     Telluric,
 )
@@ -611,6 +612,8 @@ class Calibrations:
     static: CB.StaticPositions | None = None
     #: Per target: (ln lambda, flux) of its template, or None (featureless).
     templates: tuple = ()
+    #: Per target: (ln lambda, flux) of its companion's template, or None.
+    companions: tuple = ()
 
     @staticmethod
     def _template(path):
@@ -623,8 +626,12 @@ class Calibrations:
     def load(cls, cfg: DopplerRunConfig) -> Calibrations:
         c = cfg.calibrations
         temps = tuple(cls._template(t.template) if t.template else None for t in targets_of(cfg))
+        comps = tuple(
+            cls._template(t.companion.template) if t.companion else None for t in targets_of(cfg)
+        )
         return cls(
             templates=temps,
+            companions=comps,
             iodine=CB.load_atlas(c.iodine_atlas) if c.iodine_atlas else None,
             telluric=CB.load_atlas(c.telluric_atlas) if c.telluric_atlas else None,
             template=temps[0] if temps[0] is not None else cls._template(c.template),
@@ -830,7 +837,15 @@ class OrderWorker:
             if tg.mode == "fixed":
                 tl, tf = self.cal.templates[ti]
                 tln, tfl = _cut(tl, tf, lo - (vmax + 20) / C_KMS, hi + (vmax + 20) / C_KMS, 1.0)
-                stars.append(StarTemplate(lnlam=tln, flux=tfl, name="star"))
+                if tg.companion is None:
+                    stars.append(StarTemplate(lnlam=tln, flux=tfl, name="star"))
+                else:
+                    vmax2 = abs(tg.companion.rv_kms) + tg.companion.v_range_kms
+                    cl, cf = self.cal.companions[ti]
+                    cln, cfl = _cut(
+                        cl, cf, lo - (vmax2 + 20) / C_KMS, hi + (vmax2 + 20) / C_KMS, 1.0
+                    )
+                    stars.append(StarBlend(lnlam=tln, flux=tfl, lnlam2=cln, flux2=cfl, name="star"))
                 tgrids.append(None)
                 priors.append(None)
                 continue
@@ -1132,6 +1147,10 @@ class OrderWorker:
             "lsf": {kk: np.array(v, float) for kk, v in lsfp.items()},
             "star": {"v": np.array([targets[fr.target].star.rv_kms * 1e3])},
         }
+        comp = targets[fr.target].companion
+        if comp is not None:
+            p["star"]["v2"] = np.array([comp.rv_kms * 1e3])
+            p["star"]["f"] = np.array([comp.fraction])
         if iod is not None:
             p["iodine"] = {"k": np.array([1.0])}
             if iod.correction is not None:
@@ -1450,6 +1469,35 @@ class OrderWorker:
             sh.append(("lsf", "illum"))
         return sh
 
+    def _companion_free(self, o, i, flat):
+        """The companion's block-fit parameters: ``v2`` unless static, ``f``
+        when fitted (none for a one-star target or a featureless block)."""
+        comp = targets_of(self.cfg)[self.meta[o][i]["target"]].companion
+        if comp is None or flat:
+            return []
+        free = [] if comp.static else [("star", "v2")]
+        return free + ([("star", "f")] if comp.fit_fraction else [])
+
+    def _companion_in_range(self, o, i, v2):
+        """Whether the companion velocity ``v2`` [m/s] is inside its
+        ``v_range_kms`` of ``rv_kms`` (the part its template is cut to)."""
+        comp = targets_of(self.cfg)[self.meta[o][i]["target"]].companion
+        return bool(np.isfinite(v2) and abs(v2 / 1e3 - comp.rv_kms) < comp.v_range_kms)
+
+    @staticmethod
+    def _companion_row(p, sol, free):
+        """The companion's block results ({v2, sv2, f, sf}), None without one."""
+        if "v2" not in p.get("star", {}):
+            return None
+        out = {}
+        for name, key in (("v2", "v2"), ("f", "f")):
+            if ("star", name) in free:
+                val, sig = sol.value_sigma("star", name)
+            else:
+                val, sig = float(p["star"][name][0]), 0.0
+            out[key], out["s" + key] = float(val), float(sig)
+        return out
+
     def _local_free(self, p, flat=False):
         free = [lf for lf in LOCAL_FREE if lf[0] in p]
         if self.cfg.model.lsf.fit_map and flat and "lsf" in p:
@@ -1520,7 +1568,7 @@ class OrderWorker:
                     dl = illum_o.get((fname, ch, o))
                     p["lsf"]["illum"] = il if dl is None else il + dl
                 flat = self.meta[o][i].get("flat", False)
-                free = self._local_free(p, flat)
+                free = self._local_free(p, flat) + self._companion_free(o, i, flat)
                 if flat:
                     free = [f for f in free if f != ("star", "v")]
                 try:
@@ -1531,7 +1579,7 @@ class OrderWorker:
                             b.sigma,
                             b.ctx,
                             p,
-                            [f for f in free if f != ("star", "v")],
+                            [f for f in free if f not in (("star", "v"), ("star", "v2"))],
                             max_iter=self.cfg.solver.max_iter_block,
                         )
                         p.update(s1.params)
@@ -1551,6 +1599,7 @@ class OrderWorker:
                 for c, d in sol.params.items():
                     p[c] = d
                 v, sv = (np.nan, np.inf) if flat else sol.value_sigma("star", "v")
+                extra = self._companion_row(p, sol, free)
                 self.meta[o][i]["chi2r"] = float(sol.chi2 / max(sol.ndata, 1))
                 m = sol.flux
                 good = sol.rw != 0
@@ -1558,7 +1607,11 @@ class OrderWorker:
                     frac = float(np.sqrt(np.mean(((b.data - m) / m)[good] ** 2)))
                 k = float(p["iodine"]["k"][0]) if "iodine" in p else np.nan
                 cv = sol.converged and (flat or _velocity_informative(v, sv))
-                rows.append((o, i, v, sv, sol.chi2, sol.ndata, cv, sol.niter, frac, k))
+                if extra is not None and not self._companion_in_range(o, i, extra["v2"]):
+                    cv = False
+                    self.log.append((fname, ch, o, "companion_v_range", f"v2 {extra['v2']:.0f}"))
+                row = (o, i, v, sv, sol.chi2, sol.ndata, cv, sol.niter, frac, k)
+                rows.append(row if extra is None else (*row, extra))
                 if want_schur:
                     for name, sh in (("water", ("telluric", "water")), ("illum", ("lsf", "illum"))):
                         if sh not in self._shared_free(b):
@@ -1721,7 +1774,8 @@ class OrderWorker:
             for i, (b, p, m) in enumerate(
                 zip(self.blocks[o], self.params[o], self.meta[o], strict=True)
             ):
-                free = self._local_free(p, m.get("flat", False))
+                flat = m.get("flat", False)
+                free = self._local_free(p, flat) + self._companion_free(o, i, flat)
                 out = dict(order=o, index=i)
                 lam = b.model.wavelength.evaluate(p["wavelength"], b.model.pixels[[0, -1]], b.ctx)
                 out["l1"], out["l2"] = float(lam[0]), float(lam[1])
@@ -3300,7 +3354,15 @@ def _block_table(rows, keys, zb):
         tgroup=np.full(n, ALL, object),
         cgroup=np.full(n, ALL, object),
     )
-    for j, (o, i, v, sv, chi2, nd, cv, nit, frac, k) in enumerate(rows):
+    comp = any(len(r) > 10 for r in rows)
+    if comp:
+        for name in ("v2", "sv2", "f", "sf"):
+            bl[name] = np.full(n, np.nan)
+    for j, row in enumerate(rows):
+        o, i, v, sv, chi2, nd, cv, nit, frac, k = row[:10]
+        if len(row) > 10:
+            for name, val in row[10].items():
+                bl[name][j] = val
         bl["order"][j], bl["index"][j] = o, i
         bl["v"][j], bl["sv"][j], bl["chi2"][j] = v, sv, chi2
         bl["ndata"][j], bl["conv"][j], bl["niter"][j] = nd, cv, nit
@@ -3314,6 +3376,43 @@ def _block_table(rows, keys, zb):
         bl["ch"][j] = key[1]
         bl["berv_kms"][j] = -z * C_KMS
     return bl
+
+
+def _companion_exposures(bl, nsig=5.0):
+    """Per (frame, channel): the companion's velocity, its error and the
+    median light share from the converged blocks: an inverse-variance mean of
+    the block ``v2`` after a ``nsig`` x MAD clip, its formal error times the
+    Birge ratio of the block scatter. A static companion (``sv2`` 0) keeps
+    its held value with error 0. The companion's fixed template carries no
+    per-order zero points, so no order offsets are applied."""
+    out = {}
+    keys = [tuple(k) for k in bl["key"]]
+    for key in sorted(set(keys)):
+        sel = np.array([k == key for k in keys]) & bl["conv"] & np.isfinite(bl["v2"])
+        if not sel.any():
+            out[key] = (np.nan, np.nan, np.nan)
+            continue
+        v, s, f = bl["v2"][sel], bl["sv2"][sel], float(np.median(bl["f"][sel]))
+        if np.all(s == 0):
+            out[key] = (float(np.median(v)), 0.0, f)
+            continue
+        ok = np.isfinite(s) & (s > 0)
+        v, s = v[ok], s[ok]
+        if v.size == 0:
+            out[key] = (np.nan, np.nan, f)
+            continue
+        med = np.median(v)
+        mad = 1.4826 * np.median(np.abs(v - med))
+        if mad > 0:
+            keep = np.abs(v - med) <= nsig * mad
+            v, s = v[keep], s[keep]
+        w = 1.0 / s**2
+        m = float(np.sum(w * v) / np.sum(w))
+        err = float(np.sqrt(1.0 / np.sum(w)))
+        if v.size > 1:
+            err *= float(np.sqrt(max(1.0, np.sum(w * (v - m) ** 2) / (v.size - 1))))
+        out[key] = (m, err, f)
+    return out
 
 
 def _write_outputs(
@@ -3360,6 +3459,9 @@ def _write_outputs(
             template_group=str(bl["tgroup"][j]),
             correction_group=str(bl["cgroup"][j]),
         )
+        if "v2" in bl:
+            r["v2"], r["v2_err"] = bl["v2"][j], bl["sv2"][j]
+            r["f"], r["f_err"] = bl["f"][j], bl["sf"][j]
         il = shared["illum"].get((fname, ch))
         dl = shared.get("illum_order", {}).get((fname, ch, o))
         if il is not None and dl is not None:
@@ -3436,6 +3538,7 @@ def _write_outputs(
     for j in range(len(bl["v"])):
         egroups.setdefault(tuple(bl["key"][j]), (str(bl["tgroup"][j]), str(bl["cgroup"][j])))
     erows = []
+    vel2 = _companion_exposures(bl) if "v2" in bl else None
     for (fname, ch), (v, s) in sorted(vel.items()):
         f = fr[fname]
         e = dict(
@@ -3453,6 +3556,8 @@ def _write_outputs(
             cz=float(C_MPS * measured_redshift(v, f.z_bary)),
         )
         e["template_group"], e["correction_group"] = egroups.get((fname, ch), (ALL, ALL))
+        if vel2 is not None:
+            e["v2"], e["v2_err"], e["f"] = vel2.get((fname, ch), (np.nan, np.nan, np.nan))
         if chan is not None:
             # v_err: formal error times the Birge ratio of the block scatter
             e["v_err_formal"] = chan["formal"].get((fname, ch), (np.nan, np.nan))[1]
@@ -3466,6 +3571,9 @@ def _write_outputs(
         erows.append(e)
     et = Table(rows=erows)
     et.meta["VERR"] = "formal error x sqrt(max(1, chi2r of the block velocities))"
+    if vel2 is not None:
+        et.meta["V2"] = "companion velocity: mean of converged blocks; v2_err 0 = held (static)"
+        et.meta["F"] = "companion light share: median of converged blocks (no error)"
     et.write(out / "exposures.fits", overwrite=True)
     _write_era_steps(cfg, ins, out, fr, vel, tnames, (chan or {}).get("gated", {}))
     if temps:

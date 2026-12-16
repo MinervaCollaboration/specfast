@@ -599,6 +599,51 @@ class StarTemplate:
         return np.interp(ln_rest, self.lnlam, self.flux)
 
 
+@register("star", "blend")
+@dataclass(frozen=True, eq=False)
+class StarBlend:
+    """Two stars in one spectrum: ``(1 - f) S_A + f S_B``, each tabulated
+    rest-frame template Doppler shifted by its own velocity exactly as in
+    :class:`StarTemplate` (multi-star mode, phase 1: fixed templates).
+
+    Parameters: ``v`` [m/s], star A's barycentric redshift velocity (per
+    exposure and segment, the target's own velocity); ``v2`` [m/s], the
+    companion's; ``f``, the companion's share of the star light. ``v2`` is
+    ``fixed`` for a static companion and ``f`` unless fitted; the engine
+    chooses which of them the block fit frees.
+    """
+
+    kind: ClassVar[str] = "spectrum"
+    frame: ClassVar[Frame] = Frame.STELLAR_REST
+    lnlam: np.ndarray
+    flux: np.ndarray
+    lnlam2: np.ndarray
+    flux2: np.ndarray
+    name: str = "star"
+
+    def __post_init__(self) -> None:
+        for a in ("lnlam", "flux", "lnlam2", "flux2"):
+            object.__setattr__(self, a, frozen_array(getattr(self, a)))
+        for ln, fl in ((self.lnlam, self.flux), (self.lnlam2, self.flux2)):
+            if ln.shape != fl.shape or np.any(np.diff(ln) <= 0):
+                raise ValueError("template lnlam must be increasing and match flux")
+
+    def parameters(self) -> tuple[ParameterSpec, ...]:
+        scope = Scope.EXPOSURE | Scope.SEGMENT
+        return (
+            ParameterSpec("v", 1, scope, "m/s", "star A barycentric redshift velocity c*z"),
+            ParameterSpec("v2", 1, scope, "m/s", "companion barycentric redshift velocity c*z"),
+            ParameterSpec("f", 1, scope, "", "companion share of the star light",
+                          lower=0.0, upper=1.0),
+        )  # fmt: skip
+
+    def evaluate(self, params: Params, coords: np.ndarray, ctx: ExposureContext) -> np.ndarray:
+        f = params["f"][0]
+        a = np.interp(coords - ln_shift(params["v"][0], ctx.z_bary), self.lnlam, self.flux)
+        b = np.interp(coords - ln_shift(params["v2"][0], ctx.z_bary), self.lnlam2, self.flux2)
+        return (1.0 - f) * a + f * b
+
+
 @register("reference", "iodine")
 @dataclass(frozen=True, eq=False)
 class IodineCell:

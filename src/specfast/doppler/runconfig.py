@@ -101,6 +101,31 @@ class StarConfig:
 
 
 @dataclass(frozen=True)
+class CompanionConfig:
+    """A second star in the target's spectrum (multi-star mode, DESIGN
+    "Several stars in one spectrum"). The star factor becomes
+    ``(1 - f) S_A(v) + f S_B(v2)``: ``v`` stays the target's own velocity
+    (the ``v`` / ``v_err`` columns), ``v2`` is the companion's."""
+
+    #: The companion's tabulated rest-frame template (as ``calibrations.template``).
+    template: str
+    #: Its share ``f`` of the star light, 0 < f < 1 (per target, all orders).
+    fraction: float
+    #: Its start velocity [km/s] relative to its template.
+    rv_kms: float = 0.0
+    #: One velocity for every exposure (e.g. a distant companion): ``v2`` is
+    #: held at ``rv_kms`` and not fitted.
+    static: bool = False
+    #: Fit ``f`` per block (else held at ``fraction``).
+    fit_fraction: bool = False
+    #: How far [km/s] ``v2`` may move from ``rv_kms``: the companion template
+    #: is cut to cover this. A block whose ``v2`` reaches it is marked not
+    #: converged (log ``companion_v_range``): beyond the cut the template is
+    #: flat and the companion would only dilute star A.
+    v_range_kms: float = 40.0
+
+
+@dataclass(frozen=True)
 class TargetConfig:
     """One star of a multi-star run: its astrometry, which frames are its
     own, and its template. Observed-frame terms (the learned iodine and
@@ -121,6 +146,9 @@ class TargetConfig:
     #: Vacuum wavelength intervals [A] left out of the fit (e.g. the few
     #: stellar lines of a featureless target), as [[lo, hi], ...].
     mask_angstrom: tuple[tuple[float, ...], ...] = ()
+    #: A second star blended into the spectrum (None: one star). Phase 1:
+    #: ``fixed`` targets only.
+    companion: CompanionConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -628,6 +656,14 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
     for t in cfg.targets:
         if t.mode in ("modify", "fixed") and not t.template:
             raise ConfigError(f"targets: {t.star.name}: mode {t.mode} needs a template")
+        c = t.companion
+        if c is not None:
+            if t.mode != "fixed":
+                raise ConfigError(f"targets: {t.star.name}: companion needs mode fixed")
+            if not 0.0 < c.fraction < 1.0:
+                raise ConfigError(f"targets: {t.star.name}: companion.fraction must be in (0, 1)")
+            if c.v_range_kms <= 0:
+                raise ConfigError(f"targets: {t.star.name}: companion.v_range_kms must be > 0")
     for name, spec, nmin in (
         ("model.iodine.correction_groups", m.iodine.correction_groups,
          m.iodine.group_min_exposures),
