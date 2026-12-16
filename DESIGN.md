@@ -511,14 +511,25 @@ Choices:
   Otherwise lines crossing the order edges as the barycentric velocity
   changes move the zero point by about 1 m/s. The velocity grid sits on
   whole multiples of its step.
-- **Orders:** inverse-variance mean, with one robust clip. The reduced
-  chi-square is reported, not folded into the error.
+- **Orders:** for one frame, an inverse-variance mean. For a time series,
+  `combine_series`: one order set for the series, per-order zero points
+  fitted over the series, and a clip only on residuals after the zero
+  points. The NEID tau Ceti regression arm against the DRP showed why. Order
+  zero points differ by about 100 m/s, and a per-frame clip on raw
+  velocities dropped two offset orders in some frames and not others:
+  8.6 m/s rms against the DRP, against 1.3 m/s with a fixed order set.
+  The reduced chi-square is reported, not folded into the error.
 - **Output is topocentric** (`c z_meas`, as the engine's). `barycentric_z`
   is a separate implementation (`(1 + beta.n) / dtau/dt`, Sun and Earth
   potentials, parallax of the line of sight), cross-checked against the
   engine's astropy-based provisional correction: they agree to 2 mm/s for a
   distant star and within a few cm/s for tau Ceti, where the engine drops
-  the parallax. The engine's raw redshifts still take their barycentric
+  the parallax. Against NEID's DRP (barycorrpy) on 122 tau Ceti frames it
+  differs by a constant +2.8 m/s, with 0.27 m/s rms (timing). The constant
+  is not yet explained: a gravitational or time-scale convention is the
+  first suspect (the Sun's potential at 1 AU is 2.96 m/s). It does not
+  matter for differential use, but it must be settled before any absolute
+  comparison. The engine's raw redshifts still take their barycentric
   correction downstream (EXOZIPPy). The CCF's correction is for
   comparisons inside specfast's studies.
 

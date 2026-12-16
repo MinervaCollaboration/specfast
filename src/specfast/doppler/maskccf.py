@@ -33,11 +33,23 @@ Method, per echelle order:
   Neighbouring CCF points share pixels, so the fit's own covariance would
   understate it. Tests check this error against the scatter under photon
   noise.
-- **Combination.** An inverse-variance weighted mean of the per-order
-  velocities (the per-order weights). Orders whose fit fails a gate are
-  dropped and flagged. One clip at ``clip`` robust sigma removes gross
-  outliers. The reduced chi-square of the orders about the mean is
-  reported, not folded into the error.
+- **Combination, one frame** (:func:`measure`). An inverse-variance
+  weighted mean of the per-order velocities (the per-order weights).
+  Orders whose fit fails a gate are dropped and flagged. The reduced
+  chi-square of the orders about the mean is reported, not folded into
+  the error.
+- **Combination, a time series** (:func:`combine_series`, for any use
+  that compares frames). Orders sit at fixed zero points about 100 m/s
+  apart (mask wavelengths against this star and spectrograph). Any order
+  that is present in some frames and missing or clipped in others moves
+  those frames' means by several m/s. So the series combination fits
+  per-order zero points over the series, then takes inverse-variance
+  means of the corrected order velocities. It uses one order set
+  (orders usable in at least ``min_fraction`` of the frames), and clips
+  only on residuals after the zero points. The NEID tau Ceti check found
+  this (DESIGN, "Mask CCF"). A per-frame clip on raw velocities dropped
+  two offset orders in some frames and not others: 8.6 m/s rms against
+  the DRP, against 1.3 m/s with a fixed order set.
 
 The velocity is **topocentric**: a redshift velocity ``c z_meas`` against
 the mask, in the frame of the wavelengths given. :func:`barycentric_z`
@@ -66,8 +78,10 @@ __all__ = [
     "CCFResult",
     "LineMask",
     "OrderCCF",
+    "SeriesResult",
     "barycentric_z",
     "ccf_order",
+    "combine_series",
     "excluded_bands_nm",
     "fit_peak",
     "load_mask",
@@ -359,7 +373,7 @@ def measure(
     hole_kms: float | None = None,
     line_range_kms: tuple[float, float] | None = None,
     min_lines: int = 10,
-    clip: float = 5.0,
+    clip: float | None = None,
 ) -> CCFResult:
     """Mask-CCF velocity of one spectrum: arrays of shape (n_orders, n_pix).
 
@@ -368,7 +382,11 @@ def measure(
     [nm] to leave out (:func:`excluded_bands_nm`). ``orders`` labels the
     rows (default 0..n-1). ``line_range_kms``: fix the line set over this
     range of topocentric velocities (km/s); use the same range for every
-    frame of a time series (see the module notes).
+    frame of a time series (see the module notes). ``clip``: drop orders
+    more than ``clip`` robust sigma from the median order velocity (off by
+    default). Order zero points differ by ~100 m/s, so this clip is only
+    for a lone frame: for a time series, combine with
+    :func:`combine_series`.
     """
     wave = np.atleast_2d(np.asarray(wave_A, dtype=float))
     fl = np.atleast_2d(np.asarray(flux, dtype=float))
@@ -427,6 +445,91 @@ def measure(
     return CCFResult(mean, float(np.sum(w) ** -0.5), chi2, len(use), res)
 
 
+@dataclass
+class SeriesResult:
+    """Mask-CCF velocities of a time series with per-order zero points."""
+
+    #: Per frame: topocentric redshift velocity [m/s] (NaN if no order).
+    v_mps: np.ndarray
+    sigma_mps: np.ndarray
+    #: Per frame: reduced chi-square of the order residuals (NaN if < 2).
+    chi2_red: np.ndarray
+    n_orders: np.ndarray
+    #: Orders of the fixed order set, and their zero points [m/s] (the
+    #: weighted mean zero point is 0, so ``v_mps`` keeps the mask's scale).
+    orders: np.ndarray
+    zero_points_mps: np.ndarray
+    #: (frame, order) entries removed by the residual clip.
+    clipped: np.ndarray
+
+
+def combine_series(
+    results, *, min_fraction: float = 0.5, clip: float | None = 5.0, n_iter: int = 20
+) -> SeriesResult:
+    """Combine the per-order velocities of many frames (:class:`CCFResult`
+    from :func:`measure`, all with the same mask and ``line_range_kms``).
+
+    The order set is fixed for the series: orders with a usable fit in at
+    least ``min_fraction`` of the frames. Each order gets a zero point
+    (alternating least squares: frame means of the zero-point-corrected
+    orders, then each order's weighted mean residual; gauge: weighted mean
+    zero point 0). Then one clip of entries whose residual exceeds ``clip``
+    times the larger of their error and the order's robust residual
+    scatter, and a refit. Frame errors are formal: the zero points'
+    own uncertainty is shared by all frames and is ignored.
+    """
+    labels = sorted({o.order for r in results for o in r.orders})
+    col = {o: j for j, o in enumerate(labels)}
+    nf, no = len(results), len(labels)
+    v = np.full((nf, no), np.nan)
+    s = np.full((nf, no), np.nan)
+    for i, r in enumerate(results):
+        for o in r.orders:
+            # a usable fit; a per-frame clip from measure() is ignored here
+            if (not o.flag or o.flag.startswith("clipped")) and np.isfinite(o.v_mps):
+                if np.isfinite(o.sigma_mps) and o.sigma_mps > 0:
+                    v[i, col[o.order]], s[i, col[o.order]] = o.v_mps, o.sigma_mps
+    keep = np.isfinite(v).sum(0) >= max(1, min_fraction * nf)
+    v, s, labels = v[:, keep], s[:, keep], np.asarray(labels)[keep]
+    clipped = np.zeros(v.shape, dtype=bool)
+
+    def solve(use):
+        w = np.where(use, 1.0 / np.where(use, s, 1.0) ** 2, 0.0)
+        vv = np.where(use, v, 0.0)
+        zp = np.zeros(v.shape[1])
+        frame = np.full(v.shape[0], np.nan)
+        for _ in range(n_iter):
+            sw = w.sum(1)
+            frame = np.where(sw > 0, (w * (vv - zp)).sum(1) / np.where(sw > 0, sw, 1), np.nan)
+            r = np.where(use, vv - zp - np.nan_to_num(frame)[:, None], 0.0)
+            wo = w.sum(0)
+            dz = np.where(wo > 0, (w * r).sum(0) / np.where(wo > 0, wo, 1), 0.0)
+            zp = zp + dz
+            zp -= np.sum(wo * zp) / max(np.sum(wo), 1e-300)
+            if np.max(np.abs(dz)) < 1e-6:
+                break
+        sw = w.sum(1)
+        frame = np.where(sw > 0, (w * (vv - zp)).sum(1) / np.where(sw > 0, sw, 1), np.nan)
+        return w, zp, frame
+
+    use = np.isfinite(v)
+    w, zp, frame = solve(use)
+    if clip and v.size:
+        r = np.where(use, v - zp - frame[:, None], np.nan)
+        scat = 1.4826 * np.nanmedian(np.abs(r - np.nanmedian(r, 0)), 0)
+        far = use & (np.abs(r) > clip * np.maximum(s, scat[None, :]))
+        if far.any():
+            clipped = far
+            use = use & ~far
+            w, zp, frame = solve(use)
+    sw = w.sum(1)
+    n = use.sum(1)
+    r = np.where(use, v - zp - frame[:, None], 0.0)
+    chi2 = np.where(n > 1, (w * r**2).sum(1) / np.maximum(n - 1, 1), np.nan)
+    sig = np.where(sw > 0, 1.0 / np.sqrt(np.where(sw > 0, sw, 1)), np.nan)
+    return SeriesResult(frame, sig, chi2, n, labels, zp, clipped)
+
+
 # ------------------------------------------------- barycentric correction
 _GM_SUN = 1.32712440041e20  # m^3 s^-2 (TDB-compatible, IAU 2015)
 _GM_EARTH = 3.986004415e14  # m^3 s^-2
@@ -436,6 +539,28 @@ _MAS = np.pi / 180.0 / 3.6e6
 _JYEAR_D = 365.25
 
 
+class _fields:
+    """Attribute access to an object's or a mapping's fields."""
+
+    def __init__(self, o):
+        self._o = o
+
+    def __getattr__(self, k):
+        o = self.__dict__["_o"]
+        if isinstance(o, dict):
+            if k in o:
+                return o[k]
+            if k in _STAR_DEFAULTS:
+                return _STAR_DEFAULTS[k]
+            raise AttributeError(k)
+        return getattr(o, k)
+
+
+_STAR_DEFAULTS = dict(
+    pmra_masyr=0.0, pmdec_masyr=0.0, parallax_mas=0.0, rv_kms=0.0, epoch_jyear=2000.0
+)
+
+
 def barycentric_z(time, star, site) -> np.ndarray:
     """Barycentric correction ``z_B`` (barycorrpy's convention:
     ``1 + z_true = (1 + z_meas)(1 + z_B)``) for a target at rest far away.
@@ -443,8 +568,10 @@ def barycentric_z(time, star, site) -> np.ndarray:
     ``time``: astropy ``Time`` (any scale), or MJD floats in UTC, at the
     flux-weighted mid-exposure. ``star``: ``ra_deg``, ``dec_deg``,
     ``pmra_masyr``, ``pmdec_masyr``, ``parallax_mas``, ``rv_kms`` and
-    ``epoch_jyear`` (as :class:`specfast.doppler.runconfig.StarConfig`).
-    ``site``: ``latitude_deg``, ``longitude_deg``, ``height_m``.
+    ``epoch_jyear`` (as :class:`specfast.doppler.runconfig.StarConfig`;
+    an object or a dict, where missing motions default to 0 and the
+    epoch to 2000.0). ``site``: ``latitude_deg``, ``longitude_deg``,
+    ``height_m`` (an object or a dict).
 
     For an observer with barycentric velocity ``beta c`` at potential
     ``phi`` (Sun and Earth), seeing the star along unit vector ``n``:
@@ -462,6 +589,8 @@ def barycentric_z(time, star, site) -> np.ndarray:
     import astropy.units as u
     from astropy.coordinates import EarthLocation, get_body_barycentric, get_body_barycentric_posvel
     from astropy.time import Time
+
+    star, site = _fields(star), _fields(site)
 
     t = time if isinstance(time, Time) else Time(np.atleast_1d(time), format="mjd", scale="utc")
     t = t if t.shape else t.reshape(1)

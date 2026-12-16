@@ -12,9 +12,12 @@ from specfast.conventions import C_KMS, C_MPS
 from specfast.doppler.engine import provisional_z_bary
 from specfast.doppler.maskccf import (
     DEFAULT_MASK,
+    CCFResult,
     LineMask,
+    OrderCCF,
     barycentric_z,
     ccf_order,
+    combine_series,
     excluded_bands_nm,
     load_mask,
     measure,
@@ -128,7 +131,7 @@ def test_bad_pixels_drop_their_lines(mask):
 def test_outlier_order_is_clipped(mask):
     w, f, v = _spectrum(mask, 0.0, nord=4)
     w[2] = w[2] * (1 + 3.0 / C_KMS)  # a 3 km/s wavelength error in one order
-    r = measure(w, f, v, v_center_kms=0.0, mask=mask, orders=[90, 91, 92, 93])
+    r = measure(w, f, v, v_center_kms=0.0, mask=mask, orders=[90, 91, 92, 93], clip=5.0)
     assert r.n_orders == 3
     assert r.orders[2].order == 92 and r.orders[2].flag.startswith("clipped")
     assert abs(r.v_mps) < 3.0
@@ -177,3 +180,76 @@ def test_topocentric_guess_inverts_the_correction():
     v = topocentric_guess_kms(20.0, zb)
     back = C_KMS * ((1 + v / C_KMS) * (1 + zb) - 1)
     np.testing.assert_allclose(back, 20.0, atol=1e-9)
+
+
+def _series(rng, signal, zps, sig, missing=()):
+    """CCFResults of frames whose orders see ``signal`` plus fixed order
+    zero points; (frame, order) pairs in ``missing`` failed their fit."""
+    out = []
+    for i, x in enumerate(signal):
+        orders = []
+        for j, (zp, sg) in enumerate(zip(zps, sig, strict=True)):
+            oc = OrderCCF(j, np.zeros(1), np.zeros(1), np.zeros(1), 50, 1.0)
+            if (i, j) in missing:
+                oc.flag = "no dip"
+            else:
+                oc.v_mps, oc.sigma_mps = x + zp + rng.normal(0, sg), sg
+            orders.append(oc)
+        out.append(CCFResult(np.nan, np.nan, np.nan, 0, orders))
+    return out
+
+
+def test_series_combination_is_stable_when_offset_orders_come_and_go():
+    """NEID tau Ceti: two orders ~150 m/s below the rest, missing from some
+    frames. Per-frame means jump by m/s; the series combination with order
+    zero points does not, and clips only on residuals."""
+    rng = np.random.default_rng(5)
+    nf = 40
+    signal = 3.0 * np.sin(np.arange(nf) / 4.0)
+    zps = np.concatenate([rng.normal(0, 60, 16), [-150.0, -160.0]])
+    sig = np.full(18, 2.0)
+    missing = {(i, 16) for i in range(0, nf, 3)} | {(i, 17) for i in range(1, nf, 2)}
+    res = _series(rng, signal, zps, sig, missing)
+    # per-frame weighted means: the order set changes, the zero point jumps
+    naive = []
+    for r in res:
+        v = np.array([o.v_mps for o in r.orders if not o.flag])
+        naive.append(v.mean())
+    naive = np.array(naive) - np.mean(naive)
+    assert np.std(naive - (signal - signal.mean())) > 3.0
+    sr = combine_series(res)
+    d = sr.v_mps - signal
+    assert np.std(d) < 1.0  # ~ 2 / sqrt(17) per frame
+    assert np.allclose(sr.sigma_mps, 2.0 / np.sqrt(sr.n_orders))
+    assert not sr.clipped.any()
+    # zero points recovered up to the gauge
+    zp_true = zps - np.mean(zps)
+    np.testing.assert_allclose(sr.zero_points_mps - sr.zero_points_mps.mean(), zp_true, atol=2.0)
+    # a gross outlier entry is clipped, the rest untouched
+    res[7].orders[3].v_mps += 80.0
+    sr2 = combine_series(res)
+    assert sr2.clipped[7, 3] and sr2.clipped.sum() == 1
+    assert abs(sr2.v_mps[7] - sr.v_mps[7]) < 1.0  # same gauge: mean zero point 0
+
+
+def test_series_drops_rare_orders_and_measure_does_not_clip_by_default(mask):
+    rng = np.random.default_rng(6)
+    res = _series(rng, np.zeros(10), [0.0, 50.0, 90.0], [2.0, 2.0, 2.0],
+                  missing={(i, 2) for i in range(7)})  # fmt: skip
+    sr = combine_series(res, min_fraction=0.5)
+    assert list(sr.orders) == [0, 1]
+    w, f, v = _spectrum(mask, 0.0, nord=4)
+    w[2] = w[2] * (1 + 3.0 / C_KMS)
+    r = measure(w, f, v, v_center_kms=0.0, mask=mask)
+    assert r.n_orders == 4 and not any(o.flag for o in r.orders)
+
+
+def test_barycentric_z_accepts_mappings():
+    site = load_instrument("neid").site
+    t = np.array([59100.3])
+    star = dict(ra_deg=26.0170, dec_deg=-15.9375)
+    s = dict(latitude_deg=site.latitude_deg, longitude_deg=site.longitude_deg,
+             height_m=site.height_m)  # fmt: skip
+    a = barycentric_z(t, star, s)
+    b = barycentric_z(t, StarConfig("x", 26.0170, -15.9375), site)
+    np.testing.assert_array_equal(a, b)
