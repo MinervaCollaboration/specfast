@@ -9,6 +9,11 @@ description: >-
   order.
 status: provisional
 gas_cell: iodine
+# Where the cell absorbs (vacuum nm), for methods that do not model it (the
+# mask CCF). Measured on the cell's FTS scan: from the dissociation edge
+# (~499.5 nm) to the scan's red end (645 nm) the absorption stays above the
+# scan's noise floor; the red limit is the scan's, extended to 650 nm.
+gas_cell_band_nm: [499.5, 650.0]
 # Vacuum. Blue edge: order index 0 (m = 122) at column 0. Red edge: the T1
 # trace of order index 28 (m = 94), which is on the chip only for columns
 # 0 to ~450 (see the order table below). Fully covered orders end at 646.0 nm.

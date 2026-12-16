@@ -13,6 +13,11 @@ description: >-
   only the green CCD carries the iodine orders.
 status: provisional
 gas_cell: iodine
+# Where the cell absorbs (vacuum nm), for methods that do not model it (the
+# mask CCF). Molecular iodine's band, as measured on MINERVA's cell (see
+# kiwispec.yaml); Keck's cell has the same lines at a different column
+# density, so the limits carry over.
+gas_cell_band_nm: [499.5, 650.0]
 # Vacuum (MAKEE level-1 wavelengths are air-to-vacuum converted and
 # heliocentric-corrected; the converter undoes the heliocentric correction).
 # Green CCD in the setting of the CPS iodine programmes.
