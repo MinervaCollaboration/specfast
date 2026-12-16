@@ -840,7 +840,7 @@ class OrderWorker:
                 if tg.companion is None:
                     stars.append(StarTemplate(lnlam=tln, flux=tfl, name="star"))
                 else:
-                    vmax2 = abs(tg.companion.rv_kms) + 40.0
+                    vmax2 = abs(tg.companion.rv_kms) + tg.companion.v_range_kms
                     cl, cf = self.cal.companions[ti]
                     cln, cfl = _cut(
                         cl, cf, lo - (vmax2 + 20) / C_KMS, hi + (vmax2 + 20) / C_KMS, 1.0
@@ -1478,6 +1478,12 @@ class OrderWorker:
         free = [] if comp.static else [("star", "v2")]
         return free + ([("star", "f")] if comp.fit_fraction else [])
 
+    def _companion_in_range(self, o, i, v2):
+        """Whether the companion velocity ``v2`` [m/s] is inside its
+        ``v_range_kms`` of ``rv_kms`` (the part its template is cut to)."""
+        comp = targets_of(self.cfg)[self.meta[o][i]["target"]].companion
+        return bool(np.isfinite(v2) and abs(v2 / 1e3 - comp.rv_kms) < comp.v_range_kms)
+
     @staticmethod
     def _companion_row(p, sol, free):
         """The companion's block results ({v2, sv2, f, sf}), None without one."""
@@ -1601,6 +1607,9 @@ class OrderWorker:
                     frac = float(np.sqrt(np.mean(((b.data - m) / m)[good] ** 2)))
                 k = float(p["iodine"]["k"][0]) if "iodine" in p else np.nan
                 cv = sol.converged and (flat or _velocity_informative(v, sv))
+                if extra is not None and not self._companion_in_range(o, i, extra["v2"]):
+                    cv = False
+                    self.log.append((fname, ch, o, "companion_v_range", f"v2 {extra['v2']:.0f}"))
                 row = (o, i, v, sv, sol.chi2, sol.ndata, cv, sol.niter, frac, k)
                 rows.append(row if extra is None else (*row, extra))
                 if want_schur:
@@ -3562,6 +3571,9 @@ def _write_outputs(
         erows.append(e)
     et = Table(rows=erows)
     et.meta["VERR"] = "formal error x sqrt(max(1, chi2r of the block velocities))"
+    if vel2 is not None:
+        et.meta["V2"] = "companion velocity: mean of converged blocks; v2_err 0 = held (static)"
+        et.meta["F"] = "companion light share: median of converged blocks (no error)"
     et.write(out / "exposures.fits", overwrite=True)
     _write_era_steps(cfg, ins, out, fr, vel, tnames, (chan or {}).get("gated", {}))
     if temps:

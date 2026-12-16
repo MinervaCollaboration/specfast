@@ -1421,3 +1421,30 @@ def test_engine_measures_a_blended_companion(tmp_path, static):
             assert np.all(np.abs(v2 - v2_true) < 4 * err2 + 5.0), (ch, v2 - v2_true, err2)
             assert np.median(err2) > np.median(err)
         assert np.allclose(s["f"], 0.3)
+
+
+def test_companion_leaving_its_velocity_range_is_flagged(tmp_path):
+    """A companion velocity that reaches ``v_range_kms`` (where its cut
+    template would turn flat) marks the block not converged and is logged."""
+    cfg, v_true, zb, v2_true = _world(tmp_path, companion=(0.3, -8000.0, 60.0))
+    cal = tmp_path / "cal"
+    cfg["model"].update(lsf=dict(model="gaussian", illumination="none"))
+    cfg["model"]["wavelength"]["base"] = "pipeline"
+    cfg["model"].pop("star")
+    cfg["solver"]["sweeps"] = 1
+    v0 = float(v2_true[0])
+    comp = dict(
+        template=str(cal / "companion.npz"), fraction=0.3, rv_kms=v0 / 1e3, v_range_kms=0.03
+    )
+    cfg["targets"] = [
+        dict(star=STAR, template=str(cal / "template.npz"), mode="fixed", companion=comp)
+    ]
+    out = run(parse_run_config(cfg))
+    t = Table.read(out / "blocks.fits")
+    t.sort(["channel", "file"])
+    off = np.abs(np.tile(v2_true, 2) - v0)
+    conv = np.asarray(t["converged"], bool)
+    assert not conv[off > 45.0].any()  # well outside the 30 m/s range
+    assert conv[off < 15.0].all()  # well inside
+    log = (out / "log.tsv").read_text()
+    assert log.count("companion_v_range") >= int(np.sum(off > 45.0))

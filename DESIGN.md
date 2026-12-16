@@ -351,6 +351,9 @@ may name a ``companion`` (``template``, ``fraction``, ``rv_kms``,
 component, ``(1 - f) S_A(v) + f S_B(v2)``. ``f`` is one number for the
 whole block, not yet linear in wavelength. It is held at ``fraction``
 unless ``fit_fraction``. ``v2`` is fitted per block unless ``static``.
+The companion template is cut to ``v_range_kms`` around ``rv_kms``. A
+block whose ``v2`` reaches that limit is marked not converged and logged
+(``companion_v_range``), since past the cut the template is flat.
 Targets without a companion still use ``StarTemplate``, so (a) holds by
 construction. ``v`` stays star A's velocity: the ``v`` / ``v_err`` columns
 and the order-offset solution are unchanged. The companion adds the

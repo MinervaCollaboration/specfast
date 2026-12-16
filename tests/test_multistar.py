@@ -97,3 +97,7 @@ def test_companion_config_parses_and_is_validated():
         parse_run_config(_cfg(mode="modify"))
     with pytest.raises(ConfigError, match="fraction"):
         parse_run_config(_cfg(fraction=1.0))
+    bad = _cfg()
+    bad["targets"][0]["companion"]["v_range_kms"] = 0.0
+    with pytest.raises(ConfigError, match="v_range_kms"):
+        parse_run_config(bad)

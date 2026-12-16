@@ -118,6 +118,11 @@ class CompanionConfig:
     static: bool = False
     #: Fit ``f`` per block (else held at ``fraction``).
     fit_fraction: bool = False
+    #: How far [km/s] ``v2`` may move from ``rv_kms``: the companion template
+    #: is cut to cover this. A block whose ``v2`` reaches it is marked not
+    #: converged (log ``companion_v_range``): beyond the cut the template is
+    #: flat and the companion would only dilute star A.
+    v_range_kms: float = 40.0
 
 
 @dataclass(frozen=True)
@@ -657,6 +662,8 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
                 raise ConfigError(f"targets: {t.star.name}: companion needs mode fixed")
             if not 0.0 < c.fraction < 1.0:
                 raise ConfigError(f"targets: {t.star.name}: companion.fraction must be in (0, 1)")
+            if c.v_range_kms <= 0:
+                raise ConfigError(f"targets: {t.star.name}: companion.v_range_kms must be > 0")
     for name, spec, nmin in (
         ("model.iodine.correction_groups", m.iodine.correction_groups,
          m.iodine.group_min_exposures),
