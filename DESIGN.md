@@ -345,6 +345,23 @@ be checked with injections.
   fractions.
 - ``separability.tsv`` gets the component pairs.
 
+**Phase 1 (implemented): two stars, fixed templates.** A ``fixed`` target
+may name a ``companion`` (``template``, ``fraction``, ``rv_kms``,
+``static``, ``fit_fraction``). Its star factor is the ``star``/``blend``
+component, ``(1 - f) S_A(v) + f S_B(v2)``. ``f`` is one number for the
+whole block, not yet linear in wavelength. It is held at ``fraction``
+unless ``fit_fraction``. ``v2`` is fitted per block unless ``static``.
+Targets without a companion still use ``StarTemplate``, so (a) holds by
+construction. ``v`` stays star A's velocity: the ``v`` / ``v_err`` columns
+and the order-offset solution are unchanged. The companion adds the
+``v2``, ``v2_err``, ``f`` and ``f_err`` columns to ``blocks.fits``. In
+``exposures.fits`` it adds ``v2`` and ``v2_err``, an inverse-variance mean
+of the converged blocks after a 5 x MAD clip, scaled by the Birge ratio,
+with no per-order zero points. It also adds ``f``, the median over those
+blocks. The per-segment projection marginalizes ``v2`` and ``f``. Learned
+(``modify`` / ``infer``) components, K > 2 and the component-pair
+separability check come later.
+
 ## Stellar signals (JDE 2026-11-24)
 
 The remaining MINERVA term is a night-to-night excess common to all

@@ -38,6 +38,7 @@ from specfast.doppler.library import (
     ObservedCorrection,
     PolynomialContinuum,
     PolynomialWavelength,
+    StarBlend,
     StarTemplate,
     Telluric,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "PolynomialContinuum",
     "PolynomialWavelength",
     "Scope",
+    "StarBlend",
     "StarTemplate",
     "ObservedCorrection",
     "Telluric",
