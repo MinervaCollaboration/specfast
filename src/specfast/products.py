@@ -157,6 +157,9 @@ class NormalizedHeader:
     target_dec_deg: float | None = None
     #: Gas cell in the beam (None = unknown or no cell).
     gas_cell_in: bool | None = None
+    #: The gas-cell state was assumed (``header.gas_cell_state_assumed``),
+    #: not measured.
+    gas_cell_assumed: bool = False
     #: Environment: name -> value (pressures [mbar], temperatures [C], ...).
     environment: dict[str, float] = field(default_factory=dict)
 

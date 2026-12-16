@@ -80,7 +80,7 @@ import numpy as np
 
 from specfast.config import TemplateConfig
 from specfast.conventions import C_KMS, C_MPS, measured_redshift
-from specfast.converters.kiwispec_proc import read_proc
+from specfast.converters.kiwispec_proc import gas_cell_state, read_proc
 from specfast.doppler import calib as CB
 from specfast.doppler import wavemap as WM
 from specfast.doppler.components import ExposureContext
@@ -144,6 +144,9 @@ class FrameInfo:
     site: Site | None = None
     #: Channels whose header pointing is another target's (not fitted).
     skip_channels: tuple = ()
+    #: The gas-cell state is assumed (``header.gas_cell_state_assumed``),
+    #: not measured: the frame's iodine strength is checked (:func:`iodine_check`).
+    gas_assumed: bool = False
 
 
 def frame_site(h, instrument: Instrument) -> Site | None:
@@ -482,10 +485,12 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
         if instrument.is_excluded(date):
             log.append((name, "", "", "excluded_window", str(date)))
             continue
-        gas = header_value(h, hk.gas_cell_state)
+        gas, gas_assumed = gas_cell_state(h, hk)
         if hk.gas_cell_in_value and str(gas).strip().lower() != hk.gas_cell_in_value.lower():
             log.append((name, "", "", "gas_cell_out", str(gas)))
             continue
+        if gas_assumed:
+            log.append((name, "", "", "gas_cell_assumed", str(gas)))
         skip: tuple = ()
         if by_coords:
             ti, skip = _match_target(
@@ -540,6 +545,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 target=ti,
                 site=site,
                 skip_channels=skip,
+                gas_assumed=gas_assumed,
             )
         )
     if by_coords and not frames:
@@ -2517,6 +2523,33 @@ def _usable(key, vel, gated) -> bool:
     return key in vel and key not in gated
 
 
+def iodine_check(bl, ok, assumed, kmin) -> dict:
+    """Channels of frames whose gas-cell state is assumed, not measured
+    (``assumed``: frame names; header ``gas_cell_state_assumed``), whose own
+    spectrum contradicts "cell in": the median fitted iodine strength ``k``
+    over the channel's usable blocks (``ok``) is below ``kmin`` (about 1 with
+    the cell in, 0 with it out), or no block fitted one. {key: reason}; empty
+    when nothing is assumed or ``kmin`` <= 0."""
+    if not assumed or kmin <= 0:
+        return {}
+    ks: dict = {}
+    for j in np.where(ok)[0]:
+        key = bl["key"][j]
+        if key[0] in assumed:
+            ks.setdefault(key, []).append(bl["k"][j])
+    bad = {}
+    for key, v in ks.items():
+        v = np.asarray(v, float)
+        v = v[np.isfinite(v)]
+        if v.size == 0:
+            bad[key] = "iodine check: no fitted iodine strength (cell state assumed)"
+            continue
+        m = float(np.median(v))
+        if m < kmin:
+            bad[key] = f"iodine k {m:.3g} < {kmin:g} (cell state assumed in)"
+    return bad
+
+
 def channel_gate(vel, solver, nblocks=None) -> dict:
     """(exposure, channel) velocities kept out of the convergence metric and
     the template step, as {key: reason}. ``vel``: {(frame, channel): (v,
@@ -2600,6 +2633,18 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     sets = [orders[i::nproc] for i in range(nproc)]
     conv = dict(sweeps=[], started=datetime.datetime.now(datetime.UTC).isoformat())
     _progress(out, f"{len(frames)} frames, orders {orders}, {nproc} processes")
+    assumed_gas = {f.name for f in frames if f.gas_assumed}
+    if assumed_gas:
+        kmin = cfg.solver.assumed_gas_cell_min_k
+        _progress(
+            out,
+            f"WARNING {len(assumed_gas)} frame(s) with an assumed, not measured, gas-cell "
+            + (
+                f"state: a channel whose median iodine k is below {kmin:g} is gated"
+                if kmin > 0
+                else "state, unchecked (solver.assumed_gas_cell_min_k = 0)"
+            ),
+        )
     wave_era, warm, drop_wave = None, None, False
     if cfg.model.wavelength.base == "era_map":
         wave_era = WM.prepare(cfg, ins, frames, orders, log, out)
@@ -2837,6 +2882,9 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             vel = scatter_inflated(vel, scat)
             nb_key = Counter(bl["key"][i] for i in np.where(ok)[0])
             gated = channel_gate(vel, cfg.solver, nb_key)
+            i2_bad = iodine_check(bl, ok, assumed_gas, cfg.solver.assumed_gas_cell_min_k)
+            for k, why in i2_bad.items():
+                gated.setdefault(k, why)
             rec = dict(
                 sweep=sweep,
                 seconds=time.time() - t0,
@@ -2861,6 +2909,8 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 rec["template_set_changes"] = int(np.sum(prev_use != use))
             prev_use = use
             rec["channels_gated"] = len(gated)
+            if assumed_gas:
+                rec["iodine_check_gated"] = len(i2_bad)
             if gated:
                 rec["gated"] = {f"{k[0]}/{k[1]}": why for k, why in sorted(gated.items())[:20]}
             if prev is not None:
@@ -3410,6 +3460,7 @@ def _write_outputs(
             e["nblocks"] = int(n)
             e["chi2r_blocks"] = float(c2)
             e["gated"] = (fname, ch) in chan["gated"]
+        e["gas_cell_assumed"] = bool(f.gas_assumed)
         for name, c in corrs.items():
             e[f"corr_{name}"] = c.get(fname, chans.index(ch))
         erows.append(e)

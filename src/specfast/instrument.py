@@ -237,6 +237,13 @@ class HeaderKeywords:
     #: [s], e.g. from an exposure meter; empty or missing: exptime / 2.
     midpoint_offset_s: tuple[str, ...] = ()
     gas_cell_state: tuple[str, ...] = ()
+    #: Keywords giving the gas-cell state when it is assumed rather than
+    #: measured (e.g. a cell stage that is no longer driven); read only when
+    #: no ``gas_cell_state`` keyword has a value. Each frame whose state comes
+    #: from here is checked against its own spectrum: a channel whose fitted
+    #: iodine strength contradicts "in" is gated
+    #: (``solver.assumed_gas_cell_min_k``).
+    gas_cell_state_assumed: tuple[str, ...] = ()
     #: Value of ``gas_cell_state`` meaning "cell in the beam" (case-insensitive).
     gas_cell_in_value: str | None = None
     #: Target RA / Dec [deg, J2000], per telescope.
