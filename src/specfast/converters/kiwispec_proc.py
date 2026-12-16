@@ -69,6 +69,17 @@ def header_value(header, keys, default=None):
     return default
 
 
+def gas_cell_state(header, hk) -> tuple[object, bool]:
+    """(value, assumed) of the gas-cell state: the measured keywords
+    (``hk.gas_cell_state``) first; failing those, the assumed ones
+    (``hk.gas_cell_state_assumed``), with ``assumed`` True."""
+    v = header_value(header, hk.gas_cell_state)
+    if v is not None or not hk.gas_cell_state_assumed:
+        return v, False
+    v = header_value(header, hk.gas_cell_state_assumed)
+    return v, v is not None
+
+
 def parse_angle(value, hours: bool) -> float | None:
     """Degrees from a number (degrees) or a sexagesimal string (hours for RA)."""
     if value is None:
@@ -101,7 +112,7 @@ def _normalized_header(hdr, instrument: Instrument, raw_file: str, nchan: int) -
     hk = instrument.header
     date_obs = str(header_value(hdr, hk.date_obs or ("DATE-OBS",), "")).strip()
     exptime = _float(header_value(hdr, hk.exptime or ("EXPTIME",), 0.0)) or 0.0
-    gas = header_value(hdr, hk.gas_cell_state)
+    gas, gas_assumed = gas_cell_state(hdr, hk)
     gas_in = None
     if gas is not None and hk.gas_cell_in_value is not None:
         gas_in = str(gas).strip().lower() == hk.gas_cell_in_value.lower()
@@ -139,6 +150,7 @@ def _normalized_header(hdr, instrument: Instrument, raw_file: str, nchan: int) -
         target_ra_deg=ra,
         target_dec_deg=dec,
         gas_cell_in=gas_in,
+        gas_cell_assumed=gas_assumed,
         environment=env,
     )
 

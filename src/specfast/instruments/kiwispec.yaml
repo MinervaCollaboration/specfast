@@ -159,6 +159,10 @@ header:
   date_obs: [DATE-OBS]           # shutter-open UTC; present in every era
   exptime: [EXPTIME]             # see notes for frames without it
   gas_cell_state: [I2POSAS]      # values: in, out, flat
+  # robofast frames: I2POSAS is UNKNOWN (stage not driven) and I2FIXED gives
+  # the assumed position; such frames are checked against their own iodine
+  # strength (solver.assumed_gas_cell_min_k)
+  gas_cell_state_assumed: [I2FIXED]
   gas_cell_in_value: in
   # Per telescope; TARGRAT{t} / TARGDECT{t} (HIERARCH) from 2018-02-24 to
   # 2018-06-14 (switch between 02-21 and 02-24, back between 06-14 and 06-17).
@@ -184,7 +188,13 @@ header:
     VAC_PRES placeholder instead of SPECPRES, and a warm CCD. SPECPRES is
     -999 when the gauge was not read (e.g. 2018-12-23..25, 2025-12-29):
     treat as missing. Frames taken by robofast (2026-11 on) have OBJECT and
-    FIBFEED (feeding telescopes) but no SPECPRES and no target coordinates.
+    FIBFEED (feeding telescopes); until 2026-12-14 no SPECPRES and no target
+    coordinates. From 2026-12-15 they carry the legacy key names, SPECPRES,
+    TARGRA{t} / TARGDEC{t} in decimal degrees and PMRA{t} / PMDEC{t}, but
+    not the bench thermometers TEMPA1..TEMPD1 / TEMPE02; I2POSAS is UNKNOWN
+    with I2FIXED = in (cell stage not driven), and the CCD set point is
+    -80 C (legacy -90 C). Their FLUXMID is FAU-flux weighted (FLUXSRC) and
+    still unused. Diagnostic frames have IMAGETYP = test.
     CCD-TEMP reads about +23 C (warm; frames saturated) on 2023-03-27..04-04,
     2023-06-13..06-24 and 2023-09-06..2024-03-13 (see excluded).
 

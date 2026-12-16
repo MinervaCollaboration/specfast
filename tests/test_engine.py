@@ -7,6 +7,7 @@ velocities recovered.
 """
 
 import datetime
+import json
 
 import numpy as np
 import pytest
@@ -51,6 +52,7 @@ header:
   date_obs: [DATE-OBS]
   exptime: [EXPTIME]
   gas_cell_state: [I2POSAS]
+  gas_cell_state_assumed: [I2FIXED]
   gas_cell_in_value: in
 """
 ).replace("NPIXVAL", str(NPIX))
@@ -58,9 +60,11 @@ header:
 STAR = dict(name="S", ra_deg=26.0, dec_deg=-15.9, rv_kms=-10.0)
 
 
-def _world(tmp_path, n_exp=8, seed=4, true_wave=False):
+def _world(tmp_path, n_exp=8, seed=4, true_wave=False, iodine_k=None, cards=None):
     """Synthetic products; ``true_wave``: the stored wavelengths are the
-    true ones (with each frame's drift), else the drift-free base."""
+    true ones (with each frame's drift), else the drift-free base.
+    ``iodine_k``: per-exposure iodine strength (default 1); ``cards``:
+    per-exposure header cards replacing ``I2POSAS = in``."""
     rng = np.random.default_rng(seed)
     disp = LAM0 * 1.2 / C_KMS
     half = 0.5 * (NPIX - 1)
@@ -145,7 +149,7 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False):
                     "map": np.array([s0, 0.03 if c == 0 else 0, 0, 0.01 if c == 0 else 0, 0, 0])
                 },
                 "star": {"v": np.array([v_true[e]])},
-                "iodine": {"k": np.array([1.0])},
+                "iodine": {"k": np.array([1.0 if iodine_k is None else iodine_k[e]])},
             }
             f = m.evaluate(p, ExposureContext(z_bary=zb[e]))
             f = f + rng.normal(0, 1, NPIX) * np.sqrt(f)
@@ -155,7 +159,8 @@ def _world(tmp_path, n_exp=8, seed=4, true_wave=False):
         h = fits.PrimaryHDU(flux.astype(np.float32))
         h.header["DATE-OBS"] = d.isoformat(timespec="milliseconds")
         h.header["EXPTIME"] = 300.0
-        h.header["I2POSAS"] = "in"
+        for kw, val in ({"I2POSAS": "in"} if cards is None else cards[e]).items():
+            h.header[kw] = val
         h.header["OBJECT1"] = "S"
         fits.HDUList(
             [
@@ -1286,3 +1291,64 @@ def test_warm_keep_resets_across_a_change_of_base_curve(tmp_path):
     dis = dict(old, distortion=True, pipeline_table=True)
     assert _check_warm_wavelength(rc, {"wavelength_model": dis}, tmp_path, log)
     assert "keep is unsafe across distortion" in (tmp_path / "progress.log").read_text()
+
+
+def test_assumed_gas_cell_state_is_checked_against_the_spectrum(tmp_path):
+    """A frame whose cell state is only assumed (``I2FIXED`` with ``I2POSAS``
+    unknown, as robofast writes while the stage is not driven) is fitted, and
+    its channels are gated when the fitted iodine strength says the cell was
+    out; measured states are untouched, and a measured "out" still drops the
+    frame."""
+    n = 8
+    cards = [{"I2POSAS": "in"} for _ in range(n)]
+    for e in (2, 5):
+        cards[e] = {"I2POSAS": "UNKNOWN", "I2FIXED": "in"}  # assumed, cell really in
+    # assumed in, but the spectrum's iodine is weak (a cell out of the beam
+    # fits k ~ 0 or not at all; 0.2 keeps the fit converging, so the check
+    # itself is what gates it)
+    cards[6] = {"I2POSAS": "UNKNOWN", "I2FIXED": "in"}
+    cards[7] = {"I2POSAS": "out"}  # measured out: never fitted
+    k = np.ones(n)
+    k[6] = 0.2
+    cfg, v_true, zb = _world(tmp_path, n_exp=n, iodine_k=k, cards=cards)
+    cfg["model"].update(lsf=dict(model="gaussian", illumination="none"), star=dict(mode="fixed"))
+    cfg["model"]["wavelength"]["base"] = "pipeline"
+    cfg["solver"]["sweeps"] = 1
+    out = run(parse_run_config(cfg))
+    log = (out / "progress.log").read_text()
+    assert "WARNING 3 frame(s) with an assumed" in log
+    t = Table.read(out / "exposures.fits")
+    files = sorted(set(t["file"]))
+    assert len(files) == n - 1  # the measured "out" frame is not fitted
+    assumed = {str(f) for f in t["file"][np.asarray(t["gas_cell_assumed"], bool)]}
+    assert len(assumed) == 3
+    gated = {str(f) for f in t["file"][np.asarray(t["gated"], bool)]}
+    out_frame = files[6]
+    assert out_frame in assumed and out_frame in gated
+    assert not (gated & (assumed - {out_frame}))
+    conv = json.loads((out / "convergence.json").read_text())
+    assert conv["sweeps"][-1]["iodine_check_gated"] == 2  # both channels
+
+
+def test_gas_cell_state_prefers_measured_keywords():
+    from specfast.converters.kiwispec_proc import gas_cell_state
+    from specfast.instrument import HeaderKeywords
+
+    hk = HeaderKeywords(gas_cell_state=("I2POSAS",), gas_cell_state_assumed=("I2FIXED",))
+    assert gas_cell_state({"I2POSAS": "out", "I2FIXED": "in"}, hk) == ("out", False)
+    assert gas_cell_state({"I2POSAS": "UNKNOWN", "I2FIXED": "in"}, hk) == ("in", True)
+    assert gas_cell_state({"I2POSAS": "UNKNOWN"}, hk) == (None, False)
+    assert gas_cell_state({}, HeaderKeywords(gas_cell_state=("I2POSAS",))) == (None, False)
+
+
+def test_iodine_check_gates_only_assumed_frames_with_weak_iodine():
+    from specfast.doppler.engine import iodine_check
+
+    key = [("a", "A"), ("a", "A"), ("b", "A"), ("c", "A"), ("d", "A")]
+    bl = {"key": key, "k": np.array([0.1, 0.2, 0.1, 1.0, np.nan])}
+    ok = np.ones(5, bool)
+    bad = iodine_check(bl, ok, {"a", "c", "d"}, 0.5)
+    assert set(bad) == {("a", "A"), ("d", "A")}  # "b" is measured, "c" passes
+    assert "0.15 < 0.5" in bad[("a", "A")]
+    assert iodine_check(bl, ok, {"a"}, 0.0) == {}
+    assert iodine_check(bl, ok, set(), 0.5) == {}

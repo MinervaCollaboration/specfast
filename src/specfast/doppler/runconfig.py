@@ -527,6 +527,11 @@ class SolverConfig:
     #: fraction of the median number of usable blocks of that channel's
     #: velocities (0 = off).
     channel_min_block_frac: float = 0.25
+    #: Frames whose gas-cell state is assumed, not measured (instrument
+    #: ``header.gas_cell_state_assumed``): gate a channel whose median fitted
+    #: iodine strength k is below this (about 1 with the cell in, 0 with it
+    #: out; 0 = no check).
+    assumed_gas_cell_min_k: float = 0.5
 
 
 @dataclass(frozen=True)
