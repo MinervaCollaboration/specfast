@@ -119,7 +119,16 @@ from specfast.instrument import Instrument, Site, load_instrument
 from specfast.products import Mask
 from specfast.provenance import Provenance
 
-__all__ = ["FrameInfo", "list_frames", "provisional_z_bary", "run"]
+__all__ = [
+    "ExposureVelocities",
+    "FrameInfo",
+    "block_table_from_fits",
+    "exposure_velocities",
+    "list_frames",
+    "provisional_z_bary",
+    "recompute_exposure_velocities",
+    "run",
+]
 
 #: Normalization of the polynomial basis of the optics curves (KiwiSpec
 #: optical-model tables: (p - 1023.5) / 1024); overridden by the file.
@@ -1132,6 +1141,19 @@ class OrderWorker:
             sig = np.where((lw >= lo_a) & (lw <= hi_a), np.inf, sig)
         if tel_mask_fn is not None:
             sig = np.where(tel_mask_fn(lw), np.inf, sig)
+        bands = mcfg.exclude_nm
+        if bands:
+            n0 = int(np.sum(np.isfinite(sig)))
+            inband = np.zeros(lw.size, bool)
+            for lo_n, hi_n in bands:
+                inband |= (lw >= 10.0 * lo_n) & (lw <= 10.0 * hi_n)
+            sig = np.where(inband, np.inf, sig)
+            ngood = int(np.sum(np.isfinite(sig)))
+            if ngood < n0 and ngood < max(50, 0.1 * sig.size):
+                self.log.append(
+                    (fr.name, ch, o, "excluded_band", f"sub {k}: {ngood} of {sig.size} px left")
+                )
+                return None, None, None
         ngood = int(np.sum(np.isfinite(sig)))
         if nsub > 1 and ngood < max(50, 0.1 * sig.size):
             self.log.append((fr.name, ch, o, "sub_block_masked", f"sub {k}: {ngood} px"))
@@ -2672,6 +2694,174 @@ def channel_gate(vel, solver, nblocks=None) -> dict:
     return gated
 
 
+@dataclass
+class ExposureVelocities:
+    """The (exposure, channel) velocities of one set of block fits, as the
+    engine combines and gates them (:func:`exposure_velocities`)."""
+
+    #: {(frame, channel): (v, error)}, errors inflated by the block scatter
+    #: (the ``v`` / ``v_err`` of ``exposures.fits``).
+    vel: dict
+    #: The same before inflation (``v_err_formal``).
+    formal: dict
+    #: {(frame, channel): (number of blocks, chi2_r of their velocities)}.
+    scatter: dict
+    #: Zero-point offsets {zero-point key: (offset, error)} [m/s].
+    offsets: dict
+    #: Gated (exposure, channel) velocities {key: reason}, iodine check
+    #: included; and the iodine check's alone.
+    gated: dict
+    iodine_gated: dict
+    #: Blocks used (after every block cut).
+    ok: np.ndarray
+    #: Chunk zero-point keys dropped as outliers (``local_wavelength``).
+    dropped_chunks: set
+    #: BERV pattern per block [m/s] and its coefficients (None: off).
+    berv_pattern: np.ndarray | None = None
+    berv_coefficients: dict | None = None
+
+
+def exposure_velocities(bl: dict, cfg: DopplerRunConfig, assumed_gas=()) -> ExposureVelocities:
+    """Combine and gate block velocities into (exposure, channel) velocities,
+    exactly as each sweep of :func:`run` does: the block cuts (finite,
+    0 < error < 1e3 m/s, converged, ``frac_rms`` <= ``template_max_frac_rms``,
+    within ``template_max_dev_mps`` of its zero-point group's median),
+    the combination with per-group zero points (chunk outliers dropped and
+    the BERV pattern removed when configured), the scatter inflation of
+    the errors, :func:`channel_gate` and :func:`iodine_check`.
+
+    ``bl``: a block table (``_block_table``, or :func:`block_table_from_fits`
+    for a saved ``blocks.fits``); its ``zkey`` (and with the BERV pattern
+    ``v_berv_corr``) column is set here. ``assumed_gas``: frame names whose
+    gas-cell state is assumed (``exposures.fits`` ``gas_cell_assumed``).
+    Raises RuntimeError when no block passes."""
+    sv_ = cfg.solver
+    ok = np.isfinite(bl["v"]) & np.isfinite(bl["sv"]) & (bl["sv"] > 0) & (bl["sv"] < 1e3)
+    ok &= bl["conv"] & (bl["frac"] <= sv_.template_max_frac_rms)
+    if not ok.any():
+        raise RuntimeError(_gate_failure(bl, sv_.template_max_frac_rms))
+    # zero-point keys: per order, or per chunk when each chunk has
+    # its own wavelength solution (its own velocity zero point)
+    sub_zp = cfg.model.blocks.local_wavelength
+    bl["zkey"] = bl["group"] * 1000 + bl["sub"] if sub_zp else bl["group"]
+    # outlying blocks (failed fits, wrong minima): more than the
+    # tolerance from their zero-point group's median velocity
+    for o in np.unique(bl["zkey"]):
+        so = ok & (bl["zkey"] == o)
+        if so.any():
+            med = np.median(bl["v"][so])
+            ok &= ~((bl["zkey"] == o) & (np.abs(bl["v"] - med) > sv_.template_max_dev_mps))
+    if not ok.any():
+        raise RuntimeError(_gate_failure(bl, sv_.template_max_frac_rms))
+
+    def comb(v):
+        return combine_velocities(
+            v[ok],
+            bl["sv"][ok],
+            [bl["key"][i] for i in np.where(ok)[0]],
+            bl["zkey"][ok],
+            fit_offsets=True,
+        )
+
+    vel, off = comb(bl["v"])
+    bad: set = set()
+    if sub_zp:
+        # chunks whose zero point is far from their group's (a chunk
+        # wavelength solution gone astray): out, and combine again
+        bad = _chunk_outliers(off, sv_.template_max_dev_mps)
+        if bad:
+            ok &= ~np.isin(bl["zkey"], list(bad))
+            if not ok.any():
+                raise RuntimeError(_gate_failure(bl, sv_.template_max_frac_rms))
+            vel, off = comb(bl["v"])
+    f_berv, bcoef = None, None
+    if cfg.model.berv_pattern.enabled:
+        f_berv, bcoef = _berv_pattern(cfg, bl, vel, off)
+        bl["v_berv_corr"] = bl["v"] - f_berv
+        vel, off = comb(bl["v_berv_corr"])
+    # errors that reflect the block-to-block scatter, and the channel
+    # consistency gate (convergence metric and template step)
+    vb = bl["v_berv_corr"] if f_berv is not None else bl["v"]
+    scat = velocity_scatter(
+        vb[ok],
+        bl["sv"][ok],
+        [bl["key"][i] for i in np.where(ok)[0]],
+        bl["zkey"][ok],
+        vel,
+        off,
+    )
+    vel_formal = vel
+    vel = scatter_inflated(vel, scat)
+    nb_key = Counter(bl["key"][i] for i in np.where(ok)[0])
+    gated = channel_gate(vel, sv_, nb_key)
+    i2_bad = iodine_check(bl, ok, set(assumed_gas), sv_.assumed_gas_cell_min_k)
+    for k, why in i2_bad.items():
+        gated.setdefault(k, why)
+    return ExposureVelocities(
+        vel=vel,
+        formal=vel_formal,
+        scatter=scat,
+        offsets=off,
+        gated=gated,
+        iodine_gated=i2_bad,
+        ok=ok,
+        dropped_chunks=bad,
+        berv_pattern=f_berv,
+        berv_coefficients=bcoef,
+    )
+
+
+def block_table_from_fits(blocks, cfg: DopplerRunConfig) -> dict:
+    """The block table :func:`exposure_velocities` needs, rebuilt from a
+    run's ``blocks.fits`` (a path or an astropy Table) and its run
+    configuration (for the zero-point groups: the order, or ``100 * order
+    + target index`` in a multi-star run). Row order is kept."""
+    from astropy.table import Table
+
+    t = blocks if isinstance(blocks, Table) else Table.read(blocks, mask_invalid=False)
+    tnames = [tg.star.name for tg in targets_of(cfg)]
+    order = np.asarray(t["order"], int)
+    tidx = np.array([tnames.index(str(x)) for x in t["target"]], int)
+    group = order if len(tnames) == 1 else 100 * order + tidx
+    files = [str(x) for x in t["file"]]
+    chans = [str(x) for x in t["channel"]]
+    return dict(
+        order=order,
+        group=np.asarray(group, int),
+        sub=np.asarray(t["sub"], int),
+        v=np.asarray(t["v"], np.float64),
+        sv=np.asarray(t["v_err"], np.float64),
+        conv=np.asarray(t["converged"], bool),
+        frac=np.asarray(t["frac_rms"], np.float64),
+        k=np.asarray(t["iodine_k"], np.float64),
+        key=list(zip(files, chans, strict=True)),
+        ch=np.array(chans, object),
+        berv_kms=-np.asarray(t["z_bary_prov"], np.float64) * C_KMS,
+        chi2=np.asarray(t["chi2"], np.float64),
+        ndata=np.asarray(t["ndata"], int),
+    )
+
+
+def recompute_exposure_velocities(out_dir, cfg: DopplerRunConfig) -> ExposureVelocities:
+    """:func:`exposure_velocities` from a finished run's output directory
+    (``blocks.fits``; the assumed gas-cell frames from ``exposures.fits``)
+    and its run configuration, e.g. with other gate settings
+    (``dataclasses.replace(cfg, solver=...)``). With the run's own
+    configuration it reproduces ``exposures.fits`` (``v``, ``v_err``,
+    ``v_err_formal``, ``nblocks``, ``chi2r_blocks``, ``gated``)."""
+    from astropy.table import Table
+
+    out_dir = Path(out_dir)
+    bl = block_table_from_fits(out_dir / "blocks.fits", cfg)
+    assumed: set = set()
+    ex = out_dir / "exposures.fits"
+    if ex.exists():
+        et = Table.read(ex, mask_invalid=False)
+        if "gas_cell_assumed" in et.colnames:
+            assumed = {str(f) for f, a in zip(et["file"], et["gas_cell_assumed"], strict=True) if a}
+    return exposure_velocities(bl, cfg, assumed)
+
+
 # -------------------------------------------------------------------- run
 def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
     t_start = time.time()
@@ -2868,77 +3058,11 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             for kk in pool.call("keys"):
                 keys.update(kk)
             bl = _block_table(rows, keys, zb)
-            ok = np.isfinite(bl["v"]) & np.isfinite(bl["sv"]) & (bl["sv"] > 0) & (bl["sv"] < 1e3)
-            ok &= bl["conv"] & (bl["frac"] <= cfg.solver.template_max_frac_rms)
-            if not ok.any():
-                raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
-            # zero-point keys: per order, or per chunk when each chunk has
-            # its own wavelength solution (its own velocity zero point)
+            ev = exposure_velocities(bl, cfg, assumed_gas)
+            ok, vel, off, bad = ev.ok, ev.vel, ev.offsets, ev.dropped_chunks
+            f_berv, scat, vel_formal = ev.berv_pattern, ev.scatter, ev.formal
+            gated, i2_bad = ev.gated, ev.iodine_gated
             sub_zp = cfg.model.blocks.local_wavelength
-            bl["zkey"] = bl["group"] * 1000 + bl["sub"] if sub_zp else bl["group"]
-            # outlying blocks (failed fits, wrong minima): more than the
-            # tolerance from their zero-point group's median velocity
-            for o in np.unique(bl["zkey"]):
-                so = ok & (bl["zkey"] == o)
-                if so.any():
-                    med = np.median(bl["v"][so])
-                    ok &= ~(
-                        (bl["zkey"] == o)
-                        & (np.abs(bl["v"] - med) > cfg.solver.template_max_dev_mps)
-                    )
-            if not ok.any():
-                raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
-            vel, off = combine_velocities(
-                bl["v"][ok],
-                bl["sv"][ok],
-                [bl["key"][i] for i in np.where(ok)[0]],
-                bl["zkey"][ok],
-                fit_offsets=True,
-            )
-            bad: set = set()
-            if sub_zp:
-                # chunks whose zero point is far from their group's (a chunk
-                # wavelength solution gone astray): out, and combine again
-                bad = _chunk_outliers(off, cfg.solver.template_max_dev_mps)
-                if bad:
-                    ok &= ~np.isin(bl["zkey"], list(bad))
-                    if not ok.any():
-                        raise RuntimeError(_gate_failure(bl, cfg.solver.template_max_frac_rms))
-                    vel, off = combine_velocities(
-                        bl["v"][ok],
-                        bl["sv"][ok],
-                        [bl["key"][i] for i in np.where(ok)[0]],
-                        bl["zkey"][ok],
-                        fit_offsets=True,
-                    )
-            if cfg.model.berv_pattern.enabled:
-                f_berv, bcoef = _berv_pattern(cfg, bl, vel, off)
-                bl["v_berv_corr"] = bl["v"] - f_berv
-                vel, off = combine_velocities(
-                    bl["v_berv_corr"][ok],
-                    bl["sv"][ok],
-                    [bl["key"][i] for i in np.where(ok)[0]],
-                    bl["zkey"][ok],
-                    fit_offsets=True,
-                )
-            # errors that reflect the block-to-block scatter, and the channel
-            # consistency gate (convergence metric and template step)
-            vb = bl["v_berv_corr"] if f_berv is not None else bl["v"]
-            scat = velocity_scatter(
-                vb[ok],
-                bl["sv"][ok],
-                [bl["key"][i] for i in np.where(ok)[0]],
-                bl["zkey"][ok],
-                vel,
-                off,
-            )
-            vel_formal = vel
-            vel = scatter_inflated(vel, scat)
-            nb_key = Counter(bl["key"][i] for i in np.where(ok)[0])
-            gated = channel_gate(vel, cfg.solver, nb_key)
-            i2_bad = iodine_check(bl, ok, assumed_gas, cfg.solver.assumed_gas_cell_min_k)
-            for k, why in i2_bad.items():
-                gated.setdefault(k, why)
             rec = dict(
                 sweep=sweep,
                 seconds=time.time() - t0,
@@ -3304,11 +3428,13 @@ def _check_warm_illumination(cfg, shared, hyper, sizes, out, log) -> int:
 
 def run_config_hash(cfg) -> str:
     """sha256 of the run configuration's canonical JSON (dates as ISO). An
-    unset ``error_model`` is left out, so configurations written before it
-    existed keep their hash."""
+    unset ``error_model`` and an empty ``model.exclude_nm`` are left out, so
+    configurations written before they existed keep their hash."""
     d = dataclasses.asdict(cfg)
     if d.get("error_model", 0) is None:
         del d["error_model"]
+    if not d["model"].get("exclude_nm", 1):
+        del d["model"]["exclude_nm"]
     text = json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 

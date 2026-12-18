@@ -22,6 +22,18 @@ differences of those steps with errors from the scatter. When several stars
 share era zero-points, the star with most exposures sets them and a
 star-dependent step lands on the others; a pairwise difference beyond
 3 sigma flags it.
+
+Gauge. With offsets per (group, era), a constant per era moves freely
+between that era's RVs and its offsets: one star alone cannot tell an era
+step from an offset change. ``combine(..., gauge="rv")`` (the default)
+fixes only the overall constant (sum of RVs = 0) and takes the
+minimum-norm solution of the rest, so how an era step splits between the
+RVs and the offsets is an artefact of the pseudo-inverse.
+``gauge="era"`` fixes it explicitly: within each connected set of
+measurements (exposures linked through shared offsets; one per era when
+eras split the exposures) the weighted mean offset is zero, so each era's
+level stays in its RVs, where :func:`era_zero_points` or a multi-star fit
+can remove it (DESIGN.md, "Combination").
 """
 
 from __future__ import annotations
@@ -72,9 +84,32 @@ class CombinedVelocities:
     keep: np.ndarray | None = None
 
 
-def _solve(exp_i, off_i, n_exp, n_off, y, var):
-    """GLS for [RV | offsets]; gauge: sum of RVs = 0 (a constant moves
-    between RVs and offsets)."""
+def _components(exp_i, off_i, n_exp, n_off):
+    """Connected-component label per offset of the exposure-offset graph."""
+    parent = list(range(n_exp + n_off))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for e, o in zip(exp_i, off_i, strict=True):
+        ra, rb = find(int(e)), find(n_exp + int(o))
+        if ra != rb:
+            parent[rb] = ra
+    roots = [find(n_exp + k) for k in range(n_off)]
+    _, lab = np.unique(roots, return_inverse=True)
+    return lab
+
+
+def _solve(exp_i, off_i, n_exp, n_off, y, var, gauge="rv"):
+    """GLS for [RV | offsets]. Gauge ``rv``: sum of RVs = 0 (a constant
+    moves between RVs and offsets), solved by pseudo-inverse; ``era``: per
+    connected component, the weighted mean offset is zero (module
+    docstring)."""
+    if gauge == "era":
+        return _solve_era(exp_i, off_i, n_exp, n_off, y, var)
     n = n_exp + n_off
     w = 1.0 / var
     A = np.zeros((n, n))
@@ -96,13 +131,58 @@ def _solve(exp_i, off_i, n_exp, n_off, y, var):
     return theta, Kinv[:n, :n], A
 
 
+def _normal(exp_i, off_i, n_exp, n_off, y, var):
+    n = n_exp + n_off
+    w = 1.0 / var
+    A = np.zeros((n, n))
+    np.add.at(A, (exp_i, exp_i), w)
+    np.add.at(A, (n_exp + off_i, n_exp + off_i), w)
+    np.add.at(A, (exp_i, n_exp + off_i), w)
+    np.add.at(A, (n_exp + off_i, exp_i), w)
+    b = np.zeros(n)
+    np.add.at(b, exp_i, w * y)
+    np.add.at(b, n_exp + off_i, w * y)
+    return A, b, w
+
+
+def _solve_era(exp_i, off_i, n_exp, n_off, y, var):
+    """GLS with one gauge row per connected component: the offsets'
+    weighted mean (weights: their summed measurement weights) is zero.
+    Exactly the null space of the normal matrix, so the solve is unique and
+    the fit is the same as with any other gauge."""
+    n = n_exp + n_off
+    A, b, w = _normal(exp_i, off_i, n_exp, n_off, y, var)
+    comp = _components(exp_i, off_i, n_exp, n_off)
+    nc = int(comp.max()) + 1 if n_off else 0
+    wo = np.bincount(off_i, w, n_off)
+    G = np.zeros((nc, n))
+    G[comp, n_exp + np.arange(n_off)] = wo
+    K = np.zeros((n + nc, n + nc))
+    K[:n, :n] = A
+    K[:n, n:] = G.T
+    K[n:, :n] = G
+    try:
+        Kinv = np.linalg.inv(K)
+    except np.linalg.LinAlgError:
+        Kinv = np.linalg.pinv(K)
+    theta = (Kinv @ np.r_[b, np.zeros(nc)])[:n]
+    return theta, Kinv[:n, :n], A
+
+
 def combine(
     segments: SegmentVelocities,
     clip: float = 5.0,
     max_clip_iter: int = 5,
     fit_error_model: bool = True,
+    gauge: str = "rv",
 ) -> CombinedVelocities:
-    """Joint offset / error-model solve (see the module docstring)."""
+    """Joint offset / error-model solve (see the module docstring).
+
+    ``gauge``: ``rv`` (default; sum of RVs = 0, minimum-norm otherwise) or
+    ``era`` (weighted mean offset zero per connected set of eras, so the RVs
+    carry each era's level)."""
+    if gauge not in ("rv", "era"):
+        raise ValueError(f"gauge must be 'rv' or 'era', got {gauge!r}")
     v = np.asarray(segments.velocity, dtype=np.float64)
     s = np.asarray(segments.sigma, dtype=np.float64)
     ok = np.isfinite(v) & np.isfinite(s) & (s > 0)
@@ -119,7 +199,7 @@ def combine(
         def nll(q, ei=ei, gi=gi, ne=ue.size, ng=ug.size, y=y, si=si):
             bb, jj = np.exp(q)
             var = bb * bb * si * si + jj * jj
-            theta, _, A = _solve(ei, gi, ne, ng, y, var)
+            theta, _, A = _solve(ei, gi, ne, ng, y, var, gauge)
             r = y - theta[ei] - theta[ne + gi]
             ev = np.linalg.eigvalsh(A)
             logdet = np.sum(np.log(ev[ev > 1e-12 * ev.max()]))
@@ -134,7 +214,7 @@ def combine(
             )
             beta, jit = (float(x) for x in np.exp(res.x))
         var = beta * beta * si * si + jit * jit
-        theta, cov, _ = _solve(ei, gi, ue.size, ug.size, y, var)
+        theta, cov, _ = _solve(ei, gi, ue.size, ug.size, y, var, gauge)
         epos = {e: k for k, e in enumerate(ue)}
         gpos = {g: k for k, g in enumerate(ug)}
         resid_all = np.full(v.size, np.nan)
