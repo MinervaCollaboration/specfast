@@ -155,8 +155,10 @@ class TargetConfig:
 class CorrectionConfig:
     """A per-(frame, channel) velocity correction table (CSV with columns
     ``file``, ``tel`` (0-based channel index) or ``channel``, and the value
-    column), recorded with the outputs and applied to the corrected column,
-    never to the raw redshift."""
+    column). Recorded only: the value is written as a ``corr_<name>``
+    column of ``blocks.fits`` and ``exposures.fits`` and is never applied,
+    not to ``v``, ``cz`` or the raw redshift; no output column holds a
+    corrected velocity. Applying it is the caller's choice."""
 
     name: str
     path: str
