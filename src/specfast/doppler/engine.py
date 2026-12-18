@@ -1132,6 +1132,19 @@ class OrderWorker:
             sig = np.where((lw >= lo_a) & (lw <= hi_a), np.inf, sig)
         if tel_mask_fn is not None:
             sig = np.where(tel_mask_fn(lw), np.inf, sig)
+        bands = mcfg.exclude_nm
+        if bands:
+            n0 = int(np.sum(np.isfinite(sig)))
+            inband = np.zeros(lw.size, bool)
+            for lo_n, hi_n in bands:
+                inband |= (lw >= 10.0 * lo_n) & (lw <= 10.0 * hi_n)
+            sig = np.where(inband, np.inf, sig)
+            ngood = int(np.sum(np.isfinite(sig)))
+            if ngood < n0 and ngood < max(50, 0.1 * sig.size):
+                self.log.append(
+                    (fr.name, ch, o, "excluded_band", f"sub {k}: {ngood} of {sig.size} px left")
+                )
+                return None, None, None
         ngood = int(np.sum(np.isfinite(sig)))
         if nsub > 1 and ngood < max(50, 0.1 * sig.size):
             self.log.append((fr.name, ch, o, "sub_block_masked", f"sub {k}: {ngood} px"))
@@ -3304,11 +3317,13 @@ def _check_warm_illumination(cfg, shared, hyper, sizes, out, log) -> int:
 
 def run_config_hash(cfg) -> str:
     """sha256 of the run configuration's canonical JSON (dates as ISO). An
-    unset ``error_model`` is left out, so configurations written before it
-    existed keep their hash."""
+    unset ``error_model`` and an empty ``model.exclude_nm`` are left out, so
+    configurations written before they existed keep their hash."""
     d = dataclasses.asdict(cfg)
     if d.get("error_model", 0) is None:
         del d["error_model"]
+    if not d["model"].get("exclude_nm", 1):
+        del d["model"]["exclude_nm"]
     text = json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 

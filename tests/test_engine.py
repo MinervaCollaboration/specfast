@@ -808,6 +808,36 @@ def test_zero_blocks_names_the_build_reasons(tmp_path):
     assert "built 0 blocks" in prog and "no_signal" in prog
 
 
+def _fast(cfg):
+    cfg["model"].update(lsf=dict(model="gaussian", illumination="none"), star=dict(mode="fixed"))
+    cfg["model"]["wavelength"]["base"] = "pipeline"
+    cfg["solver"]["sweeps"] = 1
+    return cfg
+
+
+def test_exclude_nm_masks_pixels_and_drops_covered_blocks(tmp_path):
+    cfg, _, _ = _world(tmp_path, n_exp=3)
+    cfg = _fast(cfg)
+    ref = run(parse_run_config(dict(cfg, output=str(tmp_path / "ref"))))
+    band = dict(cfg, output=str(tmp_path / "band"))
+    band["model"] = dict(cfg["model"], exclude_nm=[[549.8, 550.2]])
+    out = run(parse_run_config(band))
+    a, b = Table.read(ref / "blocks.fits"), Table.read(out / "blocks.fits")
+    assert len(a) == len(b) == 6
+    # a 0.4 nm band near the order centre: fewer data points in every block
+    assert np.all(np.asarray(b["ndata"]) < np.asarray(a["ndata"]))
+    assert np.all(np.asarray(a["ndata"]) - np.asarray(b["ndata"]) < 0.5 * np.asarray(a["ndata"]))
+    # a band over the whole order leaves no block, and says so
+    cover = dict(cfg, output=str(tmp_path / "cover"))
+    cover["model"] = dict(cfg["model"], exclude_nm=[[500.0, 600.0]])
+    with pytest.raises(RuntimeError, match=r"built 0 blocks; build log: excluded_band \d+"):
+        run(parse_run_config(cover))
+    for bad in ([[595.8, 579.7]], [[579.7]], [[0.0, 10.0]]):
+        c = dict(cfg, model=dict(cfg["model"], exclude_nm=bad))
+        with pytest.raises(ConfigError, match="exclude_nm"):
+            parse_run_config(c)
+
+
 def test_runaway_block_is_not_converged():
     # the fitter reports "converged" when no step lowers chi2, also for a
     # velocity that has left the template grid (model flat in v, error zero

@@ -490,6 +490,11 @@ class ModelConfig:
     channels: tuple[str, ...] | None = None
     #: Wavelength margin dropped at each order end [Angstrom].
     buffer_angstrom: float = 2.0
+    #: Vacuum wavelength bands [nm] left out of every block's fit, as
+    #: [[lo, hi], ...] (e.g. a telluric water band and the Na D lines,
+    #: [[579.7, 595.8]]). A block left with fewer than max(50, 10%) of its
+    #: pixels is dropped (log ``excluded_band``). Empty: nothing excluded.
+    exclude_nm: tuple[tuple[float, ...], ...] = ()
     continuum_degree: int = 2
     wavelength: WavelengthModel = field(default_factory=WavelengthModel)
     lsf: LsfModel = field(default_factory=LsfModel)
@@ -645,6 +650,11 @@ def parse_run_config(data: dict) -> DopplerRunConfig:
     m = cfg.model
     if m.grid_step_kms <= 0:
         raise ConfigError("model.grid_step_kms must be > 0")
+    for band in m.exclude_nm:
+        if len(band) != 2 or not 0 < band[0] < band[1]:
+            raise ConfigError(
+                f"model.exclude_nm: each band is [lo, hi] with 0 < lo < hi, got {band}"
+            )
     if m.lsf.model == "gaussian" and m.lsf.illumination != "none":
         raise ConfigError("model.lsf: a Gaussian LSF has no illumination kernel")
     if m.star.mode != "fixed" and m.berv_pattern.enabled and m.berv_pattern.degree < 1:
