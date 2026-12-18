@@ -38,6 +38,64 @@ def test_combine_recovers_rvs_offsets_and_error_model():
     assert res.covariance.shape == (ne, ne)
 
 
+def _era_step_data(rng, step=20.0, ne=30, ng=8, sig=4.0):
+    """Two eras split the exposures; era 1 carries a +step in the RVs. The
+    true offsets have zero mean per era (equal weights), so the era gauge
+    recovers the RVs including the step."""
+    rv = rng.normal(0, 5, ne) + step * (np.arange(ne) >= ne // 2)
+    off = rng.normal(0, 50, (ng, 2))
+    off -= off.mean(axis=0)
+    rows = []
+    for e in range(ne):
+        era = int(e >= ne // 2)
+        for g in range(ng):
+            rows.append((e, f"g{g}", era, rv[e] + off[g, era] + rng.normal(0, sig), sig))
+    e, g, era, v, s = (np.array(x) for x in zip(*rows, strict=True))
+    return SegmentVelocities(e, g, era, v, s), rv
+
+
+def test_era_gauge_recovers_a_known_era_step():
+    rng = np.random.default_rng(5)
+    seg, rv = _era_step_data(rng)
+    res = combine(seg, fit_error_model=False, gauge="era")
+    half = rv.size // 2
+    step = res.rv[half:].mean() - res.rv[:half].mean()
+    assert abs(step - (rv[half:].mean() - rv[:half].mean())) < 1.0
+    assert np.std(res.rv - rv) < 2.0  # sigma 4 over 8 groups: ~1.4 per RV
+    assert abs(np.mean(res.rv - rv)) < 1.0
+    # the fit is gauge invariant: same residuals and keep mask as the default
+    ref = combine(seg, fit_error_model=False)
+    assert np.array_equal(ref.keep, res.keep)
+    assert np.allclose(ref.residual, res.residual, atol=1e-8)
+    # the default (pseudo-inverse) split of the step is not the era gauge's
+    assert not np.allclose(ref.rv, res.rv, atol=1.0)
+
+
+def test_era_gauge_with_a_shared_exposure_has_one_constraint():
+    """An exposure measured in both eras (a per-channel break) links them:
+    one degeneracy, one gauge row; the fit equals the default's."""
+    rng = np.random.default_rng(6)
+    seg, _ = _era_step_data(rng, ne=12, ng=4)
+    era = seg.era.copy()
+    era[seg.exposure == 0] = np.where(np.arange((seg.exposure == 0).sum()) % 2, 1, 0)
+    seg = SegmentVelocities(seg.exposure, seg.group, era, seg.velocity, seg.sigma)
+    a = combine(seg, fit_error_model=False, gauge="era")
+    b = combine(seg, fit_error_model=False)
+    assert np.allclose(a.residual, b.residual, atol=1e-8)
+    assert np.allclose(a.rv - a.rv.mean(), b.rv - b.rv.mean(), atol=1e-6)
+
+
+def test_combine_rejects_an_unknown_gauge():
+    rng = np.random.default_rng(7)
+    seg, _ = _era_step_data(rng, ne=6, ng=3)
+    try:
+        combine(seg, gauge="star")
+    except ValueError as e:
+        assert "gauge" in str(e)
+    else:
+        raise AssertionError("no error")
+
+
 def test_era_zero_points():
     mjd = np.arange(10.0)
     rv = np.r_[np.zeros(5), np.full(5, 7.0)]

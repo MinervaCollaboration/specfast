@@ -643,6 +643,23 @@ Choices:
   step and the convergence metric (`solver.channel_max_*`).
 - Line-by-line and activity indicators are computed here from stored
   segment or line velocities, without refitting spectra.
+- **Gauge (2026-12-18).** With offsets per (group, era), one star cannot
+  tell an era step from a change of all that era's offsets: each connected
+  set of eras adds a degeneracy. The default `specfast.combine.combine`
+  gauge (sum of RVs = 0) fixes only the overall constant and takes the
+  pseudo-inverse's minimum-norm split of the rest, so where an era step
+  lands is an artefact. `gauge="era"` fixes the weighted mean offset to
+  zero within each connected set (one per era when eras split the
+  exposures, fewer when an exposure has measurements in two eras, as at a
+  per-channel break), exactly one row per degeneracy, so the fit is the
+  same and only the split changes: each era's level stays in its RVs,
+  for `era_zero_points` or a multi-star fit. The alternative, offsets per
+  group shared across eras plus explicit era steps, was not taken: for
+  one star the era steps are just as degenerate with the RVs, so it needs
+  the same extra constraint and in addition assumes the offsets do not
+  change at a break, which is what an era break means they may do. The
+  engine's own combination (`template.combine_velocities`: one offset per
+  order shared by every era) is unchanged.
 
 ## Error model
 
