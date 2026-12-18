@@ -641,6 +641,13 @@ Choices:
   trace whose blocks disagree cannot pass as well measured; channels with
   an outlying error or channel differential are kept out of the template
   step and the convergence metric (`solver.channel_max_*`).
+- One code path for those velocities: each sweep calls
+  `engine.exposure_velocities` (block cuts, combination, scatter
+  inflation, channel gate, iodine check), and
+  `engine.recompute_exposure_velocities(out_dir, cfg)` runs it on a
+  finished run's `blocks.fits`, reproducing `exposures.fits` exactly with
+  the run's own configuration, or with other gate settings without
+  refitting any spectrum.
 - Line-by-line and activity indicators are computed here from stored
   segment or line velocities, without refitting spectra.
 - **Gauge (2026-12-18).** With offsets per (group, era), one star cannot
