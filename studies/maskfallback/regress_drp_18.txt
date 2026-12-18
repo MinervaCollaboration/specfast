@@ -1,0 +1,9 @@
+series: 18 orders in the fixed set; 6 (frame, order) entries clipped; zero points span 261 m/s
+NEID regression arm (18 orders): 122/122 frames; module - DRP mean +562.55 m/s, rms about the mean 1.340 m/s (<= 2 m/s: PASS)
+  median sigma: module 0.451, DRP 0.329 m/s; r(module, DRP) +0.777
+  flux-weighting offset SSBJD - shutter mid: median +0.38 s, range [-5.17, +8.68] s
+  module z_B - DRP SSBZ100: rms 0.273 m/s, mean +2.813 m/s
+  2023B: 57 frames; module - DRP mean +563.20, rms about own mean 0.703 m/s
+  2024B: 31 frames; module - DRP mean +561.89, rms about own mean 1.009 m/s
+  2025B: 34 frames; module - DRP mean +562.07, rms about own mean 1.829 m/s
+  median chi2_red 4.16; orders used median 18
