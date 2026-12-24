@@ -25,19 +25,22 @@ star-dependent step lands on the others; a pairwise difference beyond
 
 Gauge. With offsets per (group, era), a constant per era moves freely
 between that era's RVs and its offsets: one star alone cannot tell an era
-step from an offset change. ``combine(..., gauge="rv")`` (the default)
-fixes only the overall constant (sum of RVs = 0) and takes the
-minimum-norm solution of the rest, so how an era step splits between the
-RVs and the offsets is an artefact of the pseudo-inverse.
-``gauge="era"`` fixes it explicitly: within each connected set of
-measurements (exposures linked through shared offsets; one per era when
-eras split the exposures) the weighted mean offset is zero, so each era's
-level stays in its RVs, where :func:`era_zero_points` or a multi-star fit
-can remove it (DESIGN.md, "Combination").
+step from an offset change. ``combine(..., gauge="era")`` (the default)
+fixes it per connected set of measurements (exposures linked through
+shared offsets; one per era when eras split the exposures): the weighted
+mean offset is zero, so each era's level stays in its RVs, where
+:func:`era_zero_points` or a multi-star fit can remove it (DESIGN.md,
+"Combination"). ``gauge="rv"`` fixes only the overall constant (sum of
+RVs = 0) and takes the minimum-norm solution of the rest, so how an era
+step splits between the RVs and the offsets is an artefact of the
+pseudo-inverse. Either way the step between sets is not measured: the
+result labels each exposure's set (``component``), sets the covariance
+between sets to NaN, and warns when there is more than one set.
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -79,9 +82,14 @@ class CombinedVelocities:
     jitter: float
     #: Exposure labels of ``rv`` (exposures with at least one kept value).
     exposures: np.ndarray | None = None
-    #: Per-measurement residual and keep mask (after clipping).
+    #: Per-measurement residual and keep mask (after clipping); ``rv`` is
+    #: the solution on exactly the kept measurements.
     residual: np.ndarray | None = None
     keep: np.ndarray | None = None
+    #: Connected set per exposure of ``rv`` (exposures linked through shared
+    #: offsets). RV differences between sets are not measured: they are set
+    #: by the gauge, so their covariance entries are NaN.
+    component: np.ndarray | None = None
 
 
 def _components(exp_i, off_i, n_exp, n_off):
@@ -174,13 +182,14 @@ def combine(
     clip: float = 5.0,
     max_clip_iter: int = 5,
     fit_error_model: bool = True,
-    gauge: str = "rv",
+    gauge: str = "era",
 ) -> CombinedVelocities:
     """Joint offset / error-model solve (see the module docstring).
 
-    ``gauge``: ``rv`` (default; sum of RVs = 0, minimum-norm otherwise) or
-    ``era`` (weighted mean offset zero per connected set of eras, so the RVs
-    carry each era's level)."""
+    ``gauge``: ``era`` (default; weighted mean offset zero per connected
+    set, so the RVs carry each era's level) or ``rv`` (sum of RVs = 0,
+    minimum-norm otherwise). At most ``max_clip_iter`` clipping passes; the
+    returned solution is always re-solved on the returned ``keep``."""
     if gauge not in ("rv", "era"):
         raise ValueError(f"gauge must be 'rv' or 'era', got {gauge!r}")
     v = np.asarray(segments.velocity, dtype=np.float64)
@@ -191,7 +200,7 @@ def combine(
     keep = ok.copy()
     beta, jit = 1.0, 0.0
     resid_all = np.full(v.size, np.nan)
-    for _ in range(max_clip_iter):
+    for it in range(max_clip_iter + 1):
         ue, ei = np.unique(exp_lab[keep], return_inverse=True)
         ug, gi = np.unique(grp[keep], return_inverse=True)
         y, si = v[keep], s[keep]
@@ -221,19 +230,35 @@ def combine(
         for i in np.where(ok)[0]:
             if exp_lab[i] in epos and grp[i] in gpos:
                 resid_all[i] = v[i] - theta[epos[exp_lab[i]]] - theta[ue.size + gpos[grp[i]]]
+        if it == max_clip_iter:
+            break  # never clip after the last solve: rv matches keep
         z = resid_all / np.sqrt(beta * beta * s * s + jit * jit)
         new = ok & np.isfinite(z) & (np.abs(z) < clip)
         if np.array_equal(new, keep):
             break
         keep = new
+    comp_g = _components(ei, gi, ue.size, ug.size)
+    comp = np.zeros(ue.size, int)
+    comp[ei] = comp_g[gi]
+    rcov = np.array(cov[: ue.size, : ue.size], float)
+    ncomp = int(np.unique(comp).size)
+    if ncomp > 1:
+        rcov[comp[:, None] != comp[None, :]] = np.nan
+        warnings.warn(
+            f"combine: {ncomp} disconnected sets of exposures (no shared "
+            "offsets); RV differences between them are set by the gauge, not "
+            "measured (covariance NaN)",
+            stacklevel=2,
+        )
     return CombinedVelocities(
         rv=theta[: ue.size],
-        covariance=cov[: ue.size, : ue.size],
+        covariance=rcov,
         beta=beta,
         jitter=jit,
         exposures=ue,
         residual=resid_all,
         keep=keep,
+        component=comp,
     )
 
 

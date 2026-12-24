@@ -309,6 +309,28 @@ def test_jacobian_matches_finite_differences(cti, illumination, trend, along, sa
         assert np.max(np.abs(J[:, col] - fd)) / scale < tol, (c, name, j)
 
 
+def test_fast_fit_converges_with_a_parameter_held_at_its_bound():
+    """A parameter pinned at a bound keeps proposing the same clipped step;
+    convergence must judge the step taken, or the block runs to max_iter
+    and is reported unconverged (and dropped by the engine's gate)."""
+    model, p = _rich_model()
+    ctx = ExposureContext(z_bary=2e-5, airmass=1.1)
+    truth = {c: dict(d) for c, d in p.items()}
+    truth["star"] = {"v": np.array([123.4])}
+    data = model.evaluate(truth, ctx)
+    sigma = np.sqrt(np.abs(data))
+    noisy = data + np.random.default_rng(0).normal(0, 1, data.size) * sigma
+    start = {c: dict(d) for c, d in truth.items()}
+    start["star"] = {"v": np.array([0.0])}
+    start["iodine"] = {"k": np.array([0.9])}
+    free = [("star", "v"), ("iodine", "k"), ("continuum", "coeffs")]
+    sol = fit_block_fast(
+        model, noisy, sigma, ctx, start, free, bounds={("iodine", "k"): (0.8, 0.95)}
+    )
+    assert sol.params["iodine"]["k"][0] == 0.95
+    assert sol.converged and sol.niter < 30
+
+
 def test_fast_fit_recovers_velocity_and_projection():
     model, p = _rich_model()
     ctx = ExposureContext(z_bary=2e-5, airmass=1.1)

@@ -1,6 +1,7 @@
 """Joint offset / error-model combination (specfast.combine)."""
 
 import numpy as np
+import pytest
 
 from specfast.combine import (
     SegmentVelocities,
@@ -63,26 +64,63 @@ def test_era_gauge_recovers_a_known_era_step():
     assert abs(step - (rv[half:].mean() - rv[:half].mean())) < 1.0
     assert np.std(res.rv - rv) < 2.0  # sigma 4 over 8 groups: ~1.4 per RV
     assert abs(np.mean(res.rv - rv)) < 1.0
-    # the fit is gauge invariant: same residuals and keep mask as the default
-    ref = combine(seg, fit_error_model=False)
+    # the fit is gauge invariant: same residuals and keep mask as gauge rv
+    ref = combine(seg, fit_error_model=False, gauge="rv")
     assert np.array_equal(ref.keep, res.keep)
     assert np.allclose(ref.residual, res.residual, atol=1e-8)
-    # the default (pseudo-inverse) split of the step is not the era gauge's
+    # the pseudo-inverse split of the step is not the era gauge's
     assert not np.allclose(ref.rv, res.rv, atol=1.0)
 
 
 def test_era_gauge_with_a_shared_exposure_has_one_constraint():
     """An exposure measured in both eras (a per-channel break) links them:
-    one degeneracy, one gauge row; the fit equals the default's."""
+    one degeneracy, one gauge row; the fit equals gauge rv's."""
     rng = np.random.default_rng(6)
     seg, _ = _era_step_data(rng, ne=12, ng=4)
     era = seg.era.copy()
     era[seg.exposure == 0] = np.where(np.arange((seg.exposure == 0).sum()) % 2, 1, 0)
     seg = SegmentVelocities(seg.exposure, seg.group, era, seg.velocity, seg.sigma)
-    a = combine(seg, fit_error_model=False, gauge="era")
-    b = combine(seg, fit_error_model=False)
+    a = combine(seg, fit_error_model=False)
+    b = combine(seg, fit_error_model=False, gauge="rv")
+    assert np.unique(a.component).size == 1 and np.all(np.isfinite(a.covariance))
     assert np.allclose(a.residual, b.residual, atol=1e-8)
     assert np.allclose(a.rv - a.rv.mean(), b.rv - b.rv.mean(), atol=1e-6)
+
+
+def test_step_between_unlinked_eras_is_reported_unmeasured():
+    """Eras that share no offsets: their relative level is not measured.
+    The default gauge keeps each era's level in its RVs and the result says
+    so (two components, NaN covariance between them, a warning); gauge rv
+    used to return a 100 m/s step as ~49 +- 0.07 m/s with no sign of it."""
+    rng = np.random.default_rng(8)
+    seg, rv = _era_step_data(rng, step=100.0)
+    with pytest.warns(UserWarning, match="not\\s+measured"):
+        res = combine(seg, fit_error_model=False)
+    half = rv.size // 2
+    assert np.unique(res.component).size == 2
+    assert np.all(res.component[:half] != res.component[half:][0])
+    assert np.isnan(res.covariance[0, -1]) and np.isfinite(res.covariance[0, 1])
+    with pytest.warns(UserWarning):
+        ref = combine(seg, fit_error_model=False, gauge="rv")
+    assert np.isnan(ref.covariance[0, -1])
+
+
+def test_rv_is_solved_on_the_returned_keep_mask():
+    """The last clipping pass must not change ``keep`` after the solve:
+    the RVs returned must be the solution on exactly the kept rows."""
+    rng = np.random.default_rng(9)
+    seg, _ = _era_step_data(rng, ne=20, ng=10)
+    v = seg.velocity.copy()
+    m0 = seg.exposure == 3
+    v[np.where(m0)[0][:3]] += [400.0, 60.0, 35.0]
+    seg = SegmentVelocities(seg.exposure, seg.group, seg.era, v, seg.sigma)
+    with pytest.warns(UserWarning):
+        res = combine(seg, fit_error_model=False, max_clip_iter=1)
+    k = res.keep
+    sub = SegmentVelocities(seg.exposure[k], seg.group[k], seg.era[k], v[k], seg.sigma[k])
+    with pytest.warns(UserWarning):
+        ref = combine(sub, fit_error_model=False, clip=np.inf)
+    np.testing.assert_allclose(res.rv, ref.rv, atol=1e-8)
 
 
 def test_combine_rejects_an_unknown_gauge():

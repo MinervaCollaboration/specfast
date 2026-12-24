@@ -238,7 +238,14 @@ def read_proc(
     flux_e = np.where(np.isfinite(flux), flux * g, 0.0)
     diag, dark, have_diag = _diagnostics(diag_path, nchan, norder)
     mask[dark] |= np.uint32(Mask.DARK_TRACE)
-    orders = tuple(range(norder)) if len(a.orders) != norder else tuple(a.orders)
+    if len(a.orders) != norder:
+        # renumbering from 0 would silently attach every order-dependent
+        # calibration (LSF map, era tables, bands) to the wrong order
+        raise ValueError(
+            f"{path.name}: {norder} orders, instrument arm {a.name!r} has "
+            f"{len(a.orders)}; the frame does not match the instrument description"
+        )
+    orders = tuple(a.orders)
     src = None
     if wave is not None:
         src = str(hdr.get("X2WAVE") or "legacy-pipeline").strip() or "legacy-pipeline"

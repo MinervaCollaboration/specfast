@@ -510,6 +510,33 @@ def _design(
 # ---------------------------------------------------------------------------
 # the linear model: unit velocities and offsets, profiled out
 # ---------------------------------------------------------------------------
+def _worst_outliers(z, ui, gi, nu, ng, clip):
+    """Rows to clip in one pass: beyond ``clip`` AND the largest |z| of
+    their unit AND of their offset group. One gross outlier drags its
+    unit's solution (and its group's offset), so the good rows beside it
+    also exceed the cut; removing every failing row at once throws those
+    good rows away (or the whole unit). Only the row that is worst on both
+    axes is certainly bad; the rest are re-judged next pass. Each pass
+    removes at least the global worst, so clipping always progresses."""
+    a = np.abs(z)
+    umax = np.zeros(nu)
+    gmax = np.zeros(ng)
+    np.maximum.at(umax, ui, a)
+    np.maximum.at(gmax, gi, a)
+    return (a > clip) & (a >= umax[ui]) & (a >= gmax[gi])
+
+
+def _warn_dropped_units(all_units, kept_units, what):
+    lost = np.setdiff1d(np.unique(all_units), np.unique(kept_units))
+    if lost.size:
+        warnings.warn(
+            f"{what}: {lost.size} unit(s) lost every row to clipping: "
+            + ", ".join(map(str, lost[:10]))
+            + (" ..." if lost.size > 10 else ""),
+            stacklevel=3,
+        )
+
+
 class _Linear:
     """GLS of ``v = mu_unit + O_group`` with fixed per-row variances; one
     reference group per connected component carries O = 0 (the gauge).
@@ -834,7 +861,8 @@ def fit(
     keep = ok.copy()
     theta = None
     n_clip_total = 0
-    for it in range(6):
+    n_pass = 11
+    for it in range(n_pass):
         idx = np.where(keep)[0]
         lin = _Linear(units[idx], groups[idx])
         y, sig2, Xk = y_all[idx], s2_all[idx], X[idx]
@@ -853,12 +881,12 @@ def fit(
         )
         theta = res.x
         nll, _, sol, var = _objective(theta, y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor)
-        if cfg.clip is None or it == 5:
+        if cfg.clip is None or it == n_pass - 1:
             break
         h = sol["h"]
         with np.errstate(divide="ignore", invalid="ignore"):
             z = np.where(h < 1 - 1e-9, sol["r"] / np.sqrt(var * (1 - h)), 0.0)
-        bad = np.abs(z) > cfg.clip
+        bad = _worst_outliers(z, lin.ui, lin.gi, lin.nu, lin.ng, cfg.clip)
         if not bad.any():
             break
         keep[idx[bad]] = False
@@ -936,7 +964,7 @@ def combine_exposures(
     mask=None,
     config: ErrorModelConfig | None = None,
     clip: float | None = 5.0,
-    max_clip_iter: int = 5,
+    max_clip_iter: int = 20,
 ):
     """Combine block velocities into exposure velocities with weights
     ``1 / var_b``: the joint GLS of ``v_b = RV_(exposure) + O_(group)``
@@ -946,6 +974,10 @@ def combine_exposures(
     ``variance``: per-row variances (default: ``model.predict``). ``by``:
     the exposure columns (default ``config.combine_by``, else file and
     channel if present). ``mask``: rows allowed in (default all usable).
+    Clipping removes, per pass, only rows that are the worst of both their
+    exposure and their offset group (see ``_worst_outliers``), for at most
+    ``max_clip_iter`` passes; an exposure that loses every row is warned
+    about.
 
     Returns (exposures, blocks): {name: array} tables. Exposures: the
     ``by`` columns, ``target`` and ``mjd_mid_utc`` when present, ``rv``,
@@ -968,7 +1000,7 @@ def combine_exposures(
     groups = _labels(cols, _offset_columns(cfg, cols), "offsets")
     y_all = np.asarray(cols[cfg.velocity], float)
     keep = ok.copy()
-    for _ in range(max_clip_iter + 1):
+    for it in range(max_clip_iter + 1):
         idx = np.where(keep)[0]
         if idx.size == 0:
             raise ValueError("combine_exposures: no usable rows")
@@ -979,10 +1011,20 @@ def combine_exposures(
         h = sol["h"]
         with np.errstate(divide="ignore", invalid="ignore"):
             z = np.where(h < 1 - 1e-9, sol["r"] / np.sqrt(var[idx] * (1 - h)), 0.0)
-        bad = np.abs(z) > clip
+        bad = _worst_outliers(z, lin.ui, lin.gi, lin.nu, lin.ng, clip)
         if not bad.any():
             break
+        if it == max_clip_iter:
+            # the solution returned is for the rows in ``used``: never clip
+            # after the last solve
+            warnings.warn(
+                f"combine_exposures: {int(bad.sum())} row(s) still beyond the "
+                f"clip after {max_clip_iter} passes (kept)",
+                stacklevel=2,
+            )
+            break
         keep[idx[bad]] = False
+    _warn_dropped_units(units[ok], units[idx], "combine_exposures")
     r = sol["r"]
     nb = np.bincount(lin.ui, minlength=lin.nu)
     c2 = np.bincount(lin.ui, r * r / var[idx], lin.nu)

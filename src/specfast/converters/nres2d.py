@@ -123,32 +123,47 @@ def horne_extract(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Optimal extraction across axis 0 of ``(nrow, ncol)`` cut-outs.
 
-    ``profile`` need not be normalised (it is, per column, over its positive
-    pixels); NaN data pixels are ignored. The variance model is
-    ``max(f P, 0) + max(B, 0) + read_var``. Each pass rejects the worst pixel
-    per column if it deviates by more than ``clip`` sigma.
+    ``profile`` need not be normalised: it is normalised per column over
+    all its positive pixels, before any are masked, so a NaN or rejected
+    pixel costs information (a larger variance), never flux. NaN data
+    pixels are ignored. The variance model is ``max(f P, 0) + max(B, 0) +
+    read_var``. Each pass rejects the worst pixel per column if it deviates
+    by more than ``clip`` sigma; the flux and variance returned are solved
+    on exactly the pixels in the returned mask.
     Returns flux, variance (inf where nothing was usable) and the boolean
     mask of pixels used.
     """
     D = np.asarray(data, float)
-    P = np.where(np.isfinite(D), np.clip(np.asarray(profile, float), 0, None), 0.0)
+    P = np.clip(np.nan_to_num(np.asarray(profile, float)), 0, None)
     B = np.zeros_like(D) if background is None else np.asarray(background, float)
     s = P.sum(0)
     Pn = np.where(s > 0, P / np.where(s > 0, s, 1.0), 0.0)
     Dm = np.nan_to_num(D - B)
-    use = Pn > 0
-    f = (Dm * use).sum(0)
-    den = np.zeros(D.shape[1])
-    for _ in range(max(1, npass)):
+    use = (Pn > 0) & np.isfinite(D - B)
+    cols = np.arange(D.shape[1])
+
+    def solve(f):
         V = np.maximum(f[None, :] * Pn, 0) + np.maximum(B, 0) + read_var
         den = (use * Pn**2 / V).sum(0)
         num = (use * Pn * Dm / V).sum(0)
         f = np.where(den > 0, num / np.where(den > 0, den, 1.0), 0.0)
+        return f, den, V
+
+    # start: the profile-weighted sum over usable pixels, scaled for the
+    # profile fraction they cover
+    cover = (use * Pn).sum(0)
+    f = np.where(cover > 0, (Dm * use).sum(0) / np.where(cover > 0, cover, 1.0), 0.0)
+    for _ in range(max(1, npass)):
+        f, den, V = solve(f)
         r = np.where(use, (Dm - f[None, :] * Pn) / np.sqrt(V), -np.inf)
         j = np.argmax(r, axis=0)
-        cols = np.arange(D.shape[1])
         bad = r[j, cols] > clip
+        if not bad.any():
+            break
         use[j[bad], cols[bad]] = False
+    # re-solve on the final mask (twice: the variance depends on f)
+    f, den, V = solve(f)
+    f, den, V = solve(f)
     var = np.where(den > 0, 1.0 / np.where(den > 0, den, 1.0), np.inf)
     return f, var, use
 

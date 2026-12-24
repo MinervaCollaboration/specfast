@@ -39,14 +39,16 @@ behind it.
 
 ## Status
 
-Skeleton (2026-11). Working and tested: conventions, run config, provenance,
-instrument descriptions (KiwiSpec, G-CLEF, NEID and NRES provisional), the
-NEID and NRES converters, the emission-line wavelength model
-(`specfast.wavecal`), the Zemax-design
-to instrument-description tool (`specfast-zemax2instrument`), the
-`ExtractedSpectrum` FITS format, and the Doppler forward model with its
-injection-recovery tests. Interfaces only: extraction, the multi-block
-fitting engine, combination.
+Working and tested: conventions, run config, provenance, instrument
+descriptions (KiwiSpec, G-CLEF, NEID, NRES and HIRES), the KiwiSpec, NEID,
+NRES and HIRES converters, the emission-line wavelength model
+(`specfast.wavecal`), the Zemax-design to instrument-description tool
+(`specfast-zemax2instrument`), the `ExtractedSpectrum` FITS format, the
+Doppler forward model with its injection-recovery tests, the multi-block
+fitting engine (`specfast-doppler`), the error model
+(`specfast-errmodel`), combination (`specfast.combine`) and the mask CCF
+(`specfast.doppler.maskccf`). Interface only: extraction
+(`specfast.extract`).
 
 ## Running
 
