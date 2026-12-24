@@ -105,6 +105,24 @@ def test_step_between_unlinked_eras_is_reported_unmeasured():
     assert np.isnan(ref.covariance[0, -1])
 
 
+def test_rv_is_solved_on_the_returned_keep_mask():
+    """The last clipping pass must not change ``keep`` after the solve:
+    the RVs returned must be the solution on exactly the kept rows."""
+    rng = np.random.default_rng(9)
+    seg, _ = _era_step_data(rng, ne=20, ng=10)
+    v = seg.velocity.copy()
+    m0 = seg.exposure == 3
+    v[np.where(m0)[0][:3]] += [400.0, 60.0, 35.0]
+    seg = SegmentVelocities(seg.exposure, seg.group, seg.era, v, seg.sigma)
+    with pytest.warns(UserWarning):
+        res = combine(seg, fit_error_model=False, max_clip_iter=1)
+    k = res.keep
+    sub = SegmentVelocities(seg.exposure[k], seg.group[k], seg.era[k], v[k], seg.sigma[k])
+    with pytest.warns(UserWarning):
+        ref = combine(sub, fit_error_model=False, clip=np.inf)
+    np.testing.assert_allclose(res.rv, ref.rv, atol=1e-8)
+
+
 def test_combine_rejects_an_unknown_gauge():
     rng = np.random.default_rng(7)
     seg, _ = _era_step_data(rng, ne=6, ng=3)

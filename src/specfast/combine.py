@@ -82,7 +82,8 @@ class CombinedVelocities:
     jitter: float
     #: Exposure labels of ``rv`` (exposures with at least one kept value).
     exposures: np.ndarray | None = None
-    #: Per-measurement residual and keep mask (after clipping).
+    #: Per-measurement residual and keep mask (after clipping); ``rv`` is
+    #: the solution on exactly the kept measurements.
     residual: np.ndarray | None = None
     keep: np.ndarray | None = None
     #: Connected set per exposure of ``rv`` (exposures linked through shared
@@ -187,7 +188,8 @@ def combine(
 
     ``gauge``: ``era`` (default; weighted mean offset zero per connected
     set, so the RVs carry each era's level) or ``rv`` (sum of RVs = 0,
-    minimum-norm otherwise)."""
+    minimum-norm otherwise). At most ``max_clip_iter`` clipping passes; the
+    returned solution is always re-solved on the returned ``keep``."""
     if gauge not in ("rv", "era"):
         raise ValueError(f"gauge must be 'rv' or 'era', got {gauge!r}")
     v = np.asarray(segments.velocity, dtype=np.float64)
@@ -198,7 +200,7 @@ def combine(
     keep = ok.copy()
     beta, jit = 1.0, 0.0
     resid_all = np.full(v.size, np.nan)
-    for _ in range(max_clip_iter):
+    for it in range(max_clip_iter + 1):
         ue, ei = np.unique(exp_lab[keep], return_inverse=True)
         ug, gi = np.unique(grp[keep], return_inverse=True)
         y, si = v[keep], s[keep]
@@ -228,6 +230,8 @@ def combine(
         for i in np.where(ok)[0]:
             if exp_lab[i] in epos and grp[i] in gpos:
                 resid_all[i] = v[i] - theta[epos[exp_lab[i]]] - theta[ue.size + gpos[grp[i]]]
+        if it == max_clip_iter:
+            break  # never clip after the last solve: rv matches keep
         z = resid_all / np.sqrt(beta * beta * s * s + jit * jit)
         new = ok & np.isfinite(z) & (np.abs(z) < clip)
         if np.array_equal(new, keep):
