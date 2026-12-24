@@ -54,8 +54,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import yaml
 
+from specfast.config import strict_yaml_load
 from specfast.instrument import load_instrument
 from specfast.optics import emit
 from specfast.optics.echellogram import Echellogram, InputPoint, build
@@ -214,8 +214,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--summary", type=Path, help="also write a per-order text summary")
     args = ap.parse_args(argv)
 
-    params = yaml.safe_load(args.params.read_text()) if args.params else {}
-    overrides = yaml.safe_load(args.overrides.read_text()) if args.overrides else {}
+    # strict: a duplicate key is an error, not a silent override
+    params = strict_yaml_load(args.params.read_text()) if args.params else {}
+    overrides = strict_yaml_load(args.overrides.read_text()) if args.overrides else {}
     params = params or {}
     overrides = overrides or {}
     lens, glasses, blackboxes = load_design(args.design, args.glass)

@@ -49,7 +49,7 @@ from scipy.linalg import cho_factor, cho_solve
 from scipy.optimize import minimize
 from scipy.sparse.csgraph import connected_components
 
-from specfast.config import ConfigError
+from specfast.config import ConfigError, strict_yaml_load
 
 __all__ = [
     "CovariateSpec",
@@ -230,10 +230,9 @@ def parse_config(data: dict | None = None, **overrides) -> ErrorModelConfig:
 
 def load_config(path: str | Path) -> ErrorModelConfig:
     """Read a YAML file holding an ``error_model`` mapping (top level or
-    under an ``error_model`` key)."""
-    import yaml
-
-    data = yaml.safe_load(Path(path).read_text()) or {}
+    under an ``error_model`` key). Parsed strictly: a duplicate key is a
+    :class:`ConfigError`, as for run configs."""
+    data = strict_yaml_load(Path(path).read_text()) or {}
     if isinstance(data, dict) and "error_model" in data:
         data = data["error_model"]
     return parse_config(data)
@@ -526,6 +525,36 @@ def _worst_outliers(z, ui, gi, nu, ng, clip):
     return (a > clip) & (a >= umax[ui]) & (a >= gmax[gi])
 
 
+def _minimize_reml(theta0, args):
+    return minimize(
+        _objective,
+        theta0,
+        args=args,
+        jac=True,
+        method="L-BFGS-B",
+        options=dict(maxiter=2000, ftol=1e-12, gtol=1e-7),
+    )
+
+
+def _clip_rows(ok, y, var, units, groups, clip, max_pass: int = 1000):
+    """The rows kept after iterative clipping of all ``ok`` rows under fixed
+    variances ``var``: each pass re-solves and removes the rows that
+    :func:`_worst_outliers` names, until none is beyond ``clip``."""
+    keep = ok.copy()
+    for _ in range(max_pass):
+        idx = np.where(keep)[0]
+        lin = _Linear(units[idx], groups[idx])
+        sol = lin.solve(y[idx], var[idx], leverage=True)
+        h = sol["h"]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            z = np.where(h < 1 - 1e-9, sol["r"] / np.sqrt(var[idx] * (1 - h)), 0.0)
+        bad = _worst_outliers(z, lin.ui, lin.gi, lin.nu, lin.ng, clip)
+        if not bad.any():
+            break
+        keep[idx[bad]] = False
+    return keep
+
+
 def _warn_dropped_units(all_units, kept_units, what):
     lost = np.setdiff1d(np.unique(all_units), np.unique(kept_units))
     if lost.size:
@@ -557,23 +586,35 @@ class _Linear:
         ncomp, lab = connected_components(graph, directed=False)
         self.comp_u = lab[:nu]
         comp_g = lab[nu:]
-        cnt = np.bincount(self.gi, minlength=ng)
-        free = np.ones(ng, bool)
-        for c in range(ncomp):
-            gs = np.where(comp_g == c)[0]
-            if gs.size:
-                free[gs[np.argmax(cnt[gs])]] = False
-        self.free = np.full(ng, -1)
-        self.free[free] = np.arange(free.sum())
-        self.nf = int(free.sum())
         self.comp_g = comp_g
         self.ncomp = ncomp
+        self._comp_groups = [np.where(comp_g == c)[0] for c in range(ncomp)]
+        self.nf = ng - sum(1 for gs in self._comp_groups if gs.size)
+        self._set_gauge(np.bincount(self.gi, minlength=ng).astype(float))
+
+    def _set_gauge(self, size: np.ndarray) -> None:
+        """Pin (O = 0) the group of largest ``size`` in each component.
+
+        The choice is a reparametrization: residuals, leverages, ``log
+        det(D^T W D)`` and the re-gauged unit velocities do not depend on
+        it. Numerically it matters: pinned on a group whose rows all have a
+        negligible weight, the other offsets and the unit means share a
+        common mode fixed only by those rows, and the normal matrix is
+        singular to rounding. :meth:`solve` therefore pins by weight.
+        """
+        free = np.ones(self.ng, bool)
+        for gs in self._comp_groups:
+            if gs.size:
+                free[gs[np.argmax(size[gs])]] = False
+        self.free = np.full(self.ng, -1)
+        self.free[free] = np.arange(free.sum())
         self.fr = self.free[self.gi]
         self.m = self.fr >= 0
 
     def solve(self, y, var, leverage=True, unit_var=False):
-        ui, fr, m, nu, nf = self.ui, self.fr, self.m, self.nu, self.nf
         w = 1.0 / var
+        self._set_gauge(np.bincount(self.gi, w, self.ng))
+        ui, fr, m, nu, nf = self.ui, self.fr, self.m, self.nu, self.nf
         De = np.bincount(ui, w, nu)
         be = np.bincount(ui, w * y, nu)
         out = {}
@@ -584,10 +625,22 @@ class _Linear:
             Do = np.bincount(fr[m], w[m], nf)
             bo = np.bincount(fr[m], (w * y)[m], nf)
             S = np.diag(Do) - (CtD @ C).toarray()
-            L = cho_factor(S)
-            off = cho_solve(L, bo - CtD @ be)
+            # Factor the diagonally scaled S: a group whose rows all carry
+            # a huge variance (a trial step of the optimizer can push a
+            # cell's s^2 up by e^60) has a diagonal many orders below the
+            # others, and an unscaled Cholesky then fails on rounding at
+            # the scale of the largest entry. Scaling is exact algebra.
+            dS = np.sqrt(np.diag(S))
+            L = cho_factor(S / np.outer(dS, dS))
+
+            def s_solve(b):  # S^-1 b through the scaled factor
+                return cho_solve(L, b / (dS if b.ndim == 1 else dS[:, None])) / (
+                    dS if b.ndim == 1 else dS[:, None]
+                )
+
+            off = s_solve(bo - CtD @ be)
             mu = (be - C @ off) / De
-            logdet += 2.0 * float(np.sum(np.log(np.diag(L[0]))))
+            logdet += 2.0 * float(np.sum(np.log(np.diag(L[0])))) + 2.0 * float(np.sum(np.log(dS)))
             Of = np.zeros(self.ng)
             Of[self.free >= 0] = off
         else:
@@ -598,8 +651,8 @@ class _Linear:
         if leverage or unit_var:
             dmd_u = 1.0 / De
             if nf:
-                Q = cho_solve(L, CtD.toarray())  # S^-1 C^T De^-1, (nf, nu)
-                Sinv = cho_solve(L, np.eye(nf))
+                Q = s_solve(CtD.toarray())  # S^-1 C^T De^-1, (nf, nu)
+                Sinv = s_solve(np.eye(nf))
                 cq = np.asarray(C.multiply(Q.T).sum(axis=1)).ravel()
                 dmd_u = dmd_u + cq / De
             dmd = dmd_u[ui].copy()
@@ -859,38 +912,64 @@ def fit(
     reml = cfg.method == "reml"
     names = (["log_a"] if fit_scale else []) + [f"log_s2:{x}" for x in names_c]
     keep = ok.copy()
-    theta = None
-    n_clip_total = 0
+    # Clipping alternates a fit of the variance model with a fresh choice
+    # of the clipped rows, made from ALL usable rows under the latest
+    # model, so rows clipped under an earlier, contaminated model come back.
+    # Refits start warm (fast), but once the clipped set settles the fit is
+    # repeated from the cold start: a gross outlier can drive the first fit
+    # to a saturated corner (one cell's s^2 near e^60, others near e^-60)
+    # where the gradient of the log-variance coefficients vanishes, and
+    # warm starts from there never return to the clean optimum. The lower
+    # criterion wins; if it moves the clipped set, the alternation goes on.
     n_pass = 11
+    warm = None
+    cold_checked = False
     for it in range(n_pass):
         idx = np.where(keep)[0]
         lin = _Linear(units[idx], groups[idx])
         y, sig2, Xk = y_all[idx], s2_all[idx], X[idx]
-        if theta is None:
-            # start: s^2 ~ a quarter of the median formal variance
-            c0 = np.zeros(Xk.shape[1])
-            c0[0] = np.log(0.25 * np.median(sig2))
-            theta = np.r_[0.0, c0] if fit_scale else c0
-        res = minimize(
-            _objective,
-            theta,
-            args=(y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor),
-            jac=True,
-            method="L-BFGS-B",
-            options=dict(maxiter=2000, ftol=1e-12, gtol=1e-7),
+        args = (y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor)
+        # cold start: s^2 ~ a quarter of the median formal variance
+        c0 = np.zeros(Xk.shape[1])
+        c0[0] = np.log(0.25 * np.median(sig2))
+        cold = np.r_[0.0, c0] if fit_scale else c0
+        res = _minimize_reml(cold if warm is None else warm, args)
+        if cfg.clip is None:
+            break
+        new = _clip_rows(
+            ok,
+            y_all,
+            _variance(res.x, s2_all, X, fit_scale, cfg.s2_floor)[0],
+            units,
+            groups,
+            cfg.clip,
         )
-        theta = res.x
-        nll, _, sol, var = _objective(theta, y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor)
-        if cfg.clip is None or it == n_pass - 1:
+        if np.array_equal(new, keep) and warm is not None and not cold_checked:
+            cold_checked = True
+            res_c = _minimize_reml(cold, args)
+            if res_c.fun < res.fun - 1e-9 * max(1.0, abs(res.fun)):
+                res = res_c
+                new = _clip_rows(
+                    ok,
+                    y_all,
+                    _variance(res.x, s2_all, X, fit_scale, cfg.s2_floor)[0],
+                    units,
+                    groups,
+                    cfg.clip,
+                )
+        if np.array_equal(new, keep):
             break
-        h = sol["h"]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            z = np.where(h < 1 - 1e-9, sol["r"] / np.sqrt(var * (1 - h)), 0.0)
-        bad = _worst_outliers(z, lin.ui, lin.gi, lin.nu, lin.ng, cfg.clip)
-        if not bad.any():
+        if it == n_pass - 1:
+            warnings.warn(
+                f"errmodel.fit: the clipped set had not settled after {n_pass} fits",
+                stacklevel=2,
+            )
             break
-        keep[idx[bad]] = False
-        n_clip_total += int(bad.sum())
+        keep = new
+        warm = res.x
+    theta = res.x
+    nll, _, sol, var = _objective(theta, *args)
+    n_clip_total = int(np.sum(ok & ~keep))
     H = _hessian(theta, (y, sig2, Xk, lin, fit_scale, reml, cfg.s2_floor))
     try:
         cov = np.linalg.inv(H)
