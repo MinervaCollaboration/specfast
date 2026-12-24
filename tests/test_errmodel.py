@@ -403,11 +403,14 @@ def test_unset_error_model_keeps_the_run_config_hash():
     cfg = parse_run_config(base)
     d = dataclasses.asdict(cfg)
     del d["error_model"]
+    del d["model"]["exclude_nm"]  # likewise left out while empty
     text = json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
     assert run_config_hash(cfg) == hashlib.sha256(text.encode()).hexdigest()
     with_em = parse_run_config(dict(base, error_model={"file": "m.json"}))
     assert with_em.error_model.file == "m.json"
     assert run_config_hash(with_em) != run_config_hash(cfg)
+    with_band = parse_run_config(dict(base, model={"exclude_nm": [[579.7, 595.8]]}))
+    assert run_config_hash(with_band) != run_config_hash(cfg)
 
 
 def test_split_join_matches_int_and_float_nights():

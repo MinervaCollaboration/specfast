@@ -256,6 +256,7 @@ def test_engine_recovers_injected_velocities(tmp_path, variant):
         assert np.allclose(cz, s["cz"])
     assert (out / "convergence.json").exists() and (out / "provenance.json").exists()
     assert np.all(np.isfinite(np.asarray(t["vseg"], float)))
+    _assert_recomputed(out, cfg)
 
 
 def test_engine_infers_the_template_from_cold(tmp_path):
@@ -665,6 +666,7 @@ def test_multi_star_shares_the_learned_iodine_correction(tmp_path):
     )
     assert "obs_share" in conv
     assert r_all > 0.5 and r_all > r_one - 0.05
+    _assert_recomputed(out, cfg)
 
 
 def test_engine_writes_the_shape_diagnostic(tmp_path):
@@ -806,6 +808,81 @@ def test_zero_blocks_names_the_build_reasons(tmp_path):
         run(parse_run_config(cfg))
     prog = (tmp_path / "out" / "progress.log").read_text()
     assert "built 0 blocks" in prog and "no_signal" in prog
+
+
+def _assert_recomputed(out, cfg):
+    """``recompute_exposure_velocities`` from the saved blocks reproduces
+    exposures.fits exactly (one code path with the run)."""
+    from specfast.doppler.engine import recompute_exposure_velocities
+
+    rc = cfg if not isinstance(cfg, dict) else parse_run_config(cfg)
+    ev = recompute_exposure_velocities(out, rc)
+    e = Table.read(out / "exposures.fits", mask_invalid=False)
+    assert len(e) == len(ev.vel)
+    for r in e:
+        key = (str(r["file"]), str(r["channel"]))
+        assert ev.vel[key] == (r["v"], r["v_err"]), key
+        assert ev.formal[key][1] == r["v_err_formal"]
+        assert ev.scatter[key][0] == r["nblocks"]
+        assert ev.scatter[key][1] == r["chi2r_blocks"] or (
+            np.isnan(ev.scatter[key][1]) and np.isnan(r["chi2r_blocks"])
+        )
+        assert (key in ev.gated) == bool(r["gated"])
+    return ev
+
+
+def _fast(cfg):
+    cfg["model"].update(lsf=dict(model="gaussian", illumination="none"), star=dict(mode="fixed"))
+    cfg["model"]["wavelength"]["base"] = "pipeline"
+    cfg["solver"]["sweeps"] = 1
+    return cfg
+
+
+def test_recompute_exposure_velocities_with_other_gates(tmp_path):
+    import dataclasses
+
+    from specfast.doppler.engine import recompute_exposure_velocities
+
+    cfg, _, _ = _world(tmp_path, n_exp=4)
+    cfg = _fast(cfg)
+    out = run(parse_run_config(cfg))
+    rc = parse_run_config(cfg)
+    ev = _assert_recomputed(out, rc)
+    assert not ev.gated
+    # a tight error gate (any velocity above 0.5 x median error) gates some
+    tight = dataclasses.replace(
+        rc, solver=dataclasses.replace(rc.solver, channel_max_err_factor=0.5)
+    )
+    ev2 = recompute_exposure_velocities(out, tight)
+    assert ev2.gated and all("error" in why for why in ev2.gated.values())
+    assert ev2.vel == ev.vel
+    # a frac_rms cut that no block passes fails like the run would
+    none = dataclasses.replace(rc, solver=dataclasses.replace(rc.solver, template_max_frac_rms=0.0))
+    with pytest.raises(RuntimeError):
+        recompute_exposure_velocities(out, none)
+
+
+def test_exclude_nm_masks_pixels_and_drops_covered_blocks(tmp_path):
+    cfg, _, _ = _world(tmp_path, n_exp=3)
+    cfg = _fast(cfg)
+    ref = run(parse_run_config(dict(cfg, output=str(tmp_path / "ref"))))
+    band = dict(cfg, output=str(tmp_path / "band"))
+    band["model"] = dict(cfg["model"], exclude_nm=[[549.8, 550.2]])
+    out = run(parse_run_config(band))
+    a, b = Table.read(ref / "blocks.fits"), Table.read(out / "blocks.fits")
+    assert len(a) == len(b) == 6
+    # a 0.4 nm band near the order centre: fewer data points in every block
+    assert np.all(np.asarray(b["ndata"]) < np.asarray(a["ndata"]))
+    assert np.all(np.asarray(a["ndata"]) - np.asarray(b["ndata"]) < 0.5 * np.asarray(a["ndata"]))
+    # a band over the whole order leaves no block, and says so
+    cover = dict(cfg, output=str(tmp_path / "cover"))
+    cover["model"] = dict(cfg["model"], exclude_nm=[[500.0, 600.0]])
+    with pytest.raises(RuntimeError, match=r"built 0 blocks; build log: excluded_band \d+"):
+        run(parse_run_config(cover))
+    for bad in ([[595.8, 579.7]], [[579.7]], [[0.0, 10.0]]):
+        c = dict(cfg, model=dict(cfg["model"], exclude_nm=bad))
+        with pytest.raises(ConfigError, match="exclude_nm"):
+            parse_run_config(c)
 
 
 def test_runaway_block_is_not_converged():
@@ -991,6 +1068,7 @@ def test_engine_chunks_with_local_wavelength_recover_velocities(tmp_path):
         err = np.asarray(s["v_err"], float)
         resid = v - v_true - np.mean(v - v_true)
         assert np.std(resid) < 2.5 * np.median(err), (ch, resid, np.median(err))
+    _assert_recomputed(out, cfg)
 
 
 def test_local_wavelength_needs_a_low_degree(tmp_path):
@@ -1355,6 +1433,8 @@ def test_assumed_gas_cell_state_is_checked_against_the_spectrum(tmp_path):
     assert not (gated & (assumed - {out_frame}))
     conv = json.loads((out / "convergence.json").read_text())
     assert conv["sweeps"][-1]["iodine_check_gated"] == 2  # both channels
+    ev = _assert_recomputed(out, cfg)
+    assert {k[0] for k in ev.iodine_gated} == {out_frame}
 
 
 def test_gas_cell_state_prefers_measured_keywords():
