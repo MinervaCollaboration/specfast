@@ -7295,3 +7295,49 @@ W, 7-day block bootstrap. sigma Dra was excluded by the pre-declared separabilit
   pipeline-weighted W, but not better. The TOI fits keep W. A future error-model study must handle unseen
   era cells by design, for example by pooling cells by site and fibre or by giving a cell-free fallback,
   and must pre-register that choice.
+
+## 2026-12-24: maskfallback NEID result: the mask CCF does not pass as the fallback (branch maskfallback)
+
+Locked PREREG `studies/maskfallback/PREREG.md` (sha256 3edd77b2...6b71,
+commit 3d1ab39). Implementation notes reviewed by core and committed
+before any run (0cf3b32). Output: `studies/maskfallback/score_out.txt`.
+
+- **Data:** HD 26965 gave one window, so HD 10476 was added, as locked.
+  Four windows, 35 nights, 70 frames, all in the 20201216_v002 era.
+  Every window is degenerate in 18/18 orders (separability 0.24-0.32), so
+  all entered.
+  - No frame failed any method.
+- **Injection check (verdict rule):** A, B and C all pass. K_hat is
+  0.9987, 0.9987 and 1.0003 m/s; tolerances are 0.50, 0.52 and 0.022 m/s.
+  - The pre-declared supplementary flags all three (|z| = 3.7, 4.7 and
+    19.9). sigma_K is 0.0003 m/s or less, because injected-minus-null is
+    nearly noiseless.
+  - The deviations are 0.13% of K (A, B) and 0.03% (C).
+- **Statistic:** s_A 1.556, s_B 1.614, s_C 1.336 m/s.
+  - D_A = -0.220 m/s, 95% [-0.379, +0.087].
+  - D_B = -0.278 m/s, 95% [-0.466, +0.073].
+- **DECISION: FAIL.** Both upper bounds must be < 0. Do not adopt the
+  fallback role; the documented remedy stays B. The cross-check and
+  regression roles are unaffected.
+- **Reported without verdicts:**
+  - **Per-window D_A / D_B:**
+    - HD 26965 2023B: -0.035 / -0.041;
+    - HD 10476 2021B: +0.128 / +0.137;
+    - HD 10476 2022B: -0.502 / -0.623;
+    - HD 10476 2023B: -0.089 / -0.115 m/s.
+  - **The 2022B window dominates the pooled numbers.** s is 2.2-2.9 m/s
+    for every method there, against 0.7-1.0 elsewhere. Its C minus DRP
+    CCFRVMOD rms is 3.69 m/s, against 0.35-0.73 in the other windows.
+  - **R:** s_R 1.444 m/s; s_A - s_R = +0.111 m/s. Degradation costs A
+    little here.
+  - **C on all usable orders:** s 1.207 m/s.
+  - **C minus DRP, per window:** rms about the mean 0.35 / 0.50 / 3.69 /
+    0.73 m/s.
+- **Against the expectation stated in advance** (the CCF does not win):
+  the point estimate favours C in 3 of 4 windows, but the locked test
+  does not support adoption.
+- **Not yet done:**
+  - the post-hoc timing re-score (README note 8);
+  - a look at the 2022B window;
+  - the secondary stars.
+  - Any of these is labelled post hoc and cannot change the verdict.

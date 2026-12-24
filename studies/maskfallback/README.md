@@ -122,3 +122,13 @@ Where the PREREG leaves a detail open, it is fixed here.
    - It is reported with the measured offsets per window, plus a
      sensitivity re-score with A and B moved to the flux-weighted time.
    - Labelled post hoc, not used for the verdict.
+
+## Result (2026-12-24; `score_out.txt`)
+
+- **DECISION: FAIL.**
+  - s_A 1.556, s_B 1.614, s_C 1.336 m/s.
+  - D_A -0.220, 95% [-0.379, +0.087]; D_B -0.278, 95% [-0.466, +0.073].
+  - Both upper bounds must be < 0, so the fallback is not adopted.
+- Injection: all three methods pass the verdict rule. The supplementary
+  z flags all three, with sigma_K <= 0.0003 m/s.
+- Details and reported items: FINDINGS 2026-12-24. Ledger rows maskfb_*.

@@ -1,0 +1,25 @@
+Injection check (K = 1 m/s, P = 7.3 d; pass iff |K_hat - 1| <= 3 x rms_null):
+  A: 70 frames; K_hat +0.9987 m/s; null: rms 0.1682 m/s, K_null +0.0005; tolerance 0.5045 -> PASS; supplementary (no verdict): sigma_K 0.0003, z -3.70  FLAG |z| > 3
+  B: 70 frames; K_hat +0.9987 m/s; null: rms 0.1748 m/s, K_null +0.0001; tolerance 0.5245 -> PASS; supplementary (no verdict): sigma_K 0.0003, z -4.67  FLAG |z| > 3
+  C: 70 frames; K_hat +1.0003 m/s; null: rms 0.0072 m/s, K_null +0.0002; tolerance 0.0217 -> PASS; supplementary (no verdict): sigma_K 0.0000, z +19.88  FLAG |z| > 3
+HD26965_w16: 20 frames, 20 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+HD10476_w0: 16 frames, 16 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+HD10476_w7: 18 frames, 18 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+HD10476_w11: 16 frames, 16 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+
+Pooled over 35 nights in 4 windows: s_A 1.556, s_B 1.614, s_C 1.336 m/s
+  D_A = s_C - s_A = -0.220 m/s, 95% [-0.379, +0.087]
+  D_B = s_C - s_B = -0.278 m/s, 95% [-0.466, +0.073]
+DECISION: FAIL (upper bounds D_A +0.087, D_B +0.073; excluded none)
+
+Reported without verdicts:
+  HD10476_w0: 8 nights; s_A 0.864, s_B 0.855, s_C 0.991; D_A +0.128, D_B +0.137 m/s
+  HD10476_w11: 8 nights; s_A 0.907, s_B 0.932, s_C 0.817; D_A -0.089, D_B -0.115 m/s
+  HD10476_w7: 9 nights; s_A 2.731, s_B 2.852, s_C 2.228; D_A -0.502, D_B -0.623 m/s
+  HD26965_w16: 10 nights; s_A 0.711, s_B 0.718, s_C 0.677; D_A -0.035, D_B -0.041 m/s
+  s_R 1.444 m/s; s_A - s_R +0.111 m/s
+  C on all usable orders: s 1.207 m/s
+  HD10476_w0: C - DRP CCFRVMOD per exposure: 16 frames, mean +579.40, rms about the mean 0.501 m/s
+  HD10476_w11: C - DRP CCFRVMOD per exposure: 16 frames, mean +579.24, rms about the mean 0.734 m/s
+  HD10476_w7: C - DRP CCFRVMOD per exposure: 18 frames, mean +579.71, rms about the mean 3.691 m/s
+  HD26965_w16: C - DRP CCFRVMOD per exposure: 20 frames, mean +587.61, rms about the mean 0.346 m/s
