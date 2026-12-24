@@ -43,6 +43,7 @@ in Angstrom (vacuum, as the line list), orders are physical echelle orders.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -396,7 +397,14 @@ def fit_stable_model(
     B = basis(terms, t_meas, u_meas)
     r = np.zeros(nk)
     pruned = np.zeros(nk, bool)
+    # an exposure with too few lines for its drift is excluded (its drift
+    # and error NaN), never given a zero drift: its lines would otherwise
+    # pull the reference and it would carry a drift of minus the gauge
+    # mean with an error of 0
+    min_meas = 3 * len(terms)
+    failed = np.zeros(nexp, bool)
     for it in range(n_iter):
+        good &= ~failed[meas.exposure]
         w = np.where(good, 1.0 / err2, 0.0)
         d = np.einsum("ij,ij->i", B, C[meas.exposure])
         num = np.bincount(inv, w * (meas.x - d), minlength=nk)
@@ -406,21 +414,30 @@ def fit_stable_model(
         res0 = meas.x - r[inv]
         for e in range(nexp):
             s = (meas.exposure == e) & good & np.isfinite(res0)
-            if s.sum() > 3 * len(terms):
+            if s.sum() > min_meas:
                 C[e] = _wls(B[s], res0[s], w[s])
             else:
                 C[e] = np.nan
-        C[~np.isfinite(C).all(axis=1)] = 0.0
-        # gauge: mean drift over exposures = 0 (absorbed into r)
-        cbar = C.mean(axis=0)
-        C -= cbar
+        failed |= ~np.isfinite(C).all(axis=1)
+        if failed.all():
+            raise ValueError("fit_stable_model: no exposure has enough lines for its drift")
+        C[failed] = 0.0
+        # gauge: mean drift over the fitted exposures = 0 (absorbed into r)
+        cbar = C[~failed].mean(axis=0)
+        C[~failed] -= cbar
         # residuals and clipping
         d = np.einsum("ij,ij->i", B, C[meas.exposure])
         res = meas.x - d - r[inv]
         z = res / np.sqrt(err2)
         zg = z[good & np.isfinite(z)]
         rs = 1.4826 * np.median(np.abs(zg - np.median(zg))) if zg.size else 1.0
-        good = use & np.isfinite(z) & (np.abs(z) < clip * max(rs, 1.0)) & ~pruned[inv]
+        good = (
+            use
+            & np.isfinite(z)
+            & (np.abs(z) < clip * max(rs, 1.0))
+            & ~pruned[inv]
+            & ~failed[meas.exposure]
+        )
         if it >= 2:
             c2 = np.bincount(inv, np.where(good, z**2, 0), minlength=nk)
             nn = np.bincount(inv, good.astype(float), minlength=nk)
@@ -444,6 +461,16 @@ def fit_stable_model(
             except np.linalg.LinAlgError:
                 Cerr[e] = np.nan
             per_rms[e] = np.sqrt(np.mean(res[s] ** 2))
+    if failed.any():
+        C[failed] = np.nan
+        Cerr[failed] = np.nan
+        per_rms[failed] = np.nan
+        warnings.warn(
+            f"fit_stable_model: {int(failed.sum())} exposure(s) with too few lines "
+            f"(<= {min_meas}) for a drift fit are excluded (drift NaN): "
+            + ", ".join(map(str, np.where(failed)[0][:20])),
+            stacklevel=2,
+        )
     nn = np.bincount(inv, good.astype(float), minlength=nk)
     rerr = np.where(
         nn > 0, 1.0 / np.sqrt(np.maximum(np.bincount(inv, w, minlength=nk), 1e-30)), np.nan

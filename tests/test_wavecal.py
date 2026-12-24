@@ -247,3 +247,36 @@ def test_fibre_offset_series_is_null_for_a_static_fibre(synthetic):
     out = fibre_offset_series(model, meas)
     for f in (0, 2):
         assert np.all(np.abs(out[f][1]) < 5 * out[f][2] + 2e-3)
+
+
+def test_stable_model_flags_an_exposure_too_sparse_for_its_drift():
+    """An exposure with too few lines gets drift NaN (and a warning), not a
+    drift of ~0 +- 0; the others are unaffected (the gauge is over the
+    fitted exposures)."""
+    rng = np.random.default_rng(7)
+    cat = make_catalogue(rng)
+    nexp = 8
+    drifts = rng.normal(0, [0.3, 0.05, 0.05, 0.02], size=(nexp, 4))
+    drifts[3, 0] = 0.30
+    lit = [(0, 1)] * 4 + [(1, 2)] * 4
+    meas = synth_measurements(rng, cat, drifts, lit)
+    e3 = np.where(meas.exposure == 3)[0]
+    keep = np.ones(meas.x.size, bool)
+    keep[e3[8:]] = False
+    meas = meas.subset(keep)
+    with pytest.warns(UserWarning, match="too few lines"):
+        model = fit_stable_model(
+            meas,
+            cat,
+            SC,
+            ref_fibre=1,
+            drift="bilinear",
+            disp_deg=(4, 2),
+            offset_deg=(1, 1),
+            offset_order_constants=False,
+        )
+    assert np.all(np.isnan(model.drift[3])) and np.all(np.isnan(model.drift_err[3]))
+    others = np.arange(nexp) != 3
+    d_true = drifts[others] - drifts[others].mean(axis=0)
+    assert np.allclose(model.drift[others], d_true, atol=2e-3)
+    assert np.all(model.drift_err[others] > 0)
