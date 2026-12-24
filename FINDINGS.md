@@ -7409,6 +7409,9 @@ no verdict. Real frames only, with no injection check (`score.py score2`).
     DRP shows the same offset.
   - The offset is shared by all methods and the DRP, not a method
     effect. Its cause was not investigated (POST HOC note).
+  - For the next design: a pre-declared night-quality rule (a drift-ref
+    or calibration flag) would catch nights like this. Core suggested
+    it. Not applied here.
 - **R:** s_R 5.161 (s_A - s_R -0.032). C on all orders: 5.469 m/s.
 - **Taken with the primary:**
   - on degenerate windows the CCF is not better than the engine's
