@@ -1,0 +1,19 @@
+SECONDARY STARS (disclosed partly contaminated): real frames only, no injection check, NO VERDICT
+HD127334_w0: 47 frames, 47 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+HD127334_w7: 29 frames, 29 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+HD127334_w13: 32 frames, 32 common; failing per method {'A': 0, 'B': 0, 'C': 0}
+
+Pooled over 31 nights in 3 windows: s_A 5.129, s_B 5.141, s_C 5.398 m/s
+  D_A = s_C - s_A = +0.269 m/s, 95% [-0.042, +0.454]
+  D_B = s_C - s_B = +0.257 m/s, 95% [-0.045, +0.439]
+(secondary: no verdict)
+
+Reported without verdicts:
+  HD127334_w0: 12 nights; s_A 8.197, s_B 8.215, s_C 8.574; D_A +0.378, D_B +0.359 m/s
+  HD127334_w13: 9 nights; s_A 0.461, s_B 0.433, s_C 0.599; D_A +0.138, D_B +0.166 m/s
+  HD127334_w7: 10 nights; s_A 0.858, s_B 0.875, s_C 1.336; D_A +0.477, D_B +0.461 m/s
+  s_R 5.161 m/s; s_A - s_R -0.032 m/s
+  C on all usable orders: s 5.469 m/s
+  HD127334_w0: C - DRP CCFRVMOD per exposure: 47 frames, mean +602.70, rms about the mean 0.553 m/s
+  HD127334_w13: C - DRP CCFRVMOD per exposure: 32 frames, mean +601.70, rms about the mean 0.541 m/s
+  HD127334_w7: C - DRP CCFRVMOD per exposure: 29 frames, mean +602.09, rms about the mean 0.557 m/s

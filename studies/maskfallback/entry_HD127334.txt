@@ -1,0 +1,4 @@
+HD127334_w0: BERV range 4.53 km/s, separability 0.243; degenerate in 18/18 orders -> ENTERS
+HD127334_w7: BERV range 4.44 km/s, separability 0.248; degenerate in 18/18 orders -> ENTERS
+HD127334_w13: BERV range 4.88 km/s, separability 0.307; degenerate in 18/18 orders -> ENTERS
+windows entering: HD127334_w0,HD127334_w7,HD127334_w13

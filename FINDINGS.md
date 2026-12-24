@@ -7387,3 +7387,34 @@ Script `studies/maskfallback/posthoc.py`, output `posthoc_out.txt`.
   drove the pooled result. A pre-declared per-exposure SNR floor
   (core's suggestion) would have kept it out. This study keeps it, as
   locked.
+
+## 2026-12-24 (evening): maskfallback NEID secondaries: HD 127334 (no verdict; tau Ceti on hold for disk) (branch maskfallback)
+
+The PREREG's secondary stars are disclosed as partly contaminated and get
+no verdict. Real frames only, with no injection check (`score.py score2`).
+
+- **HD 127334 windows:** the same rule gives 4 windows with >= 8 nights.
+  - Window 6 (2020B) mixes the HR master with an HE-mode master in 5 of
+    its nights, so the era rule drops it.
+  - The other 3 windows enter, each degenerate in 18/18 orders
+    (separability 0.24-0.31): 31 nights, 108 frames. No frame failed any
+    method.
+- **Pooled:** s_A 5.129, s_B 5.141, s_C 5.398 m/s.
+  - D_A +0.269 [-0.042, +0.454], D_B +0.257 [-0.045, +0.439].
+  - **C is worse than both engine options in every window:** D_A +0.378,
+    +0.477, +0.138 m/s.
+- **Window 0 (2021 May-June):** s is about 8.2 m/s for every method.
+  - One night, 2021-06-27, sits -27 to -28 m/s in A, B and C alike.
+  - C minus DRP CCFRVMOD stays at 0.55 m/s rms in every window, so the
+    DRP shows the same offset.
+  - The offset is shared by all methods and the DRP, not a method
+    effect. Its cause was not investigated (POST HOC note).
+- **R:** s_R 5.161 (s_A - s_R -0.032). C on all orders: 5.469 m/s.
+- **Taken with the primary:**
+  - on degenerate windows the CCF is not better than the engine's
+    options;
+  - with the one bad night out, it ties on the primary stars and is
+    slightly worse on HD 127334.
+- **tau Ceti** (5 windows, 333 frames) is on hold. Its about 56 GB of L2
+  and proc would take the shared disk below the 2% floor until a scratch
+  cleanup frees space.

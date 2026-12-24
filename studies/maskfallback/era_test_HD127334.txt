@@ -1,0 +1,4 @@
+HD127334 window 0 {'neidMaster_HR_LFCMode20201216_v002.npy': 12} ONE ERA
+HD127334 window 6 {'neidMaster_HR_LFCMode20201216_v002.npy': 9, 'neidMaster_candidateHE_LFCModes20210331T005340_v002.npy': 5} MIXED
+HD127334 window 7 {'neidMaster_HR_LFCMode20201216_v002.npy': 10} ONE ERA
+HD127334 window 13 {'neidMaster_HR_LFCMode20201216_v002.npy': 9} ONE ERA

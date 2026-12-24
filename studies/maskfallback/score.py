@@ -1,6 +1,7 @@
 """maskfallback NEID arm: entry condition, method C, injection check and the locked statistic.
 
 usage:
+  (ccf2 / score2: the same for the secondary stars, real frames only, no injection check, no verdict)
   python score.py entry WORK_DIR WINDOWS              # step 5: method A's separability.tsv, before any velocity
   python score.py ccf   WORK_DIR WINDOWS [all]        # method C per window and variant -> WORK_DIR/ccf/*.npz
   python score.py score WORK_DIR WINDOWS              # injection check, statistic, decision, reported items
@@ -202,9 +203,13 @@ def pooled_rms(nm, win, idx=None):
     return float(np.sqrt(np.mean(r**2)))
 
 
-def score(w, tags):
+def score(w, tags, secondary=False):
     S = load(w, tags)
-    inj = injection(w, tags, S)
+    if secondary:
+        print("SECONDARY STARS (disclosed partly contaminated): real frames only, no injection check, NO VERDICT")
+        inj = {m: True for m in ("A", "B", "C")}
+    else:
+        inj = injection(w, tags, S)
     methods = ("A", "B", "C")
     rows = {m: [] for m in methods + ("R", "Call")}
     win_of, keys = [], []
@@ -255,7 +260,7 @@ def score(w, tags):
         need = [(lab, hi) for lab, hi, m in (("D_A", hiA, "A"), ("D_B", hiB, "B")) if m not in excluded]
         verdict = ("PASS" if all(hi < 0 for _, hi in need) else "FAIL") + \
             f" (upper bounds {', '.join(f'{lab} {hi:+.3f}' for lab, hi in need)}; excluded {excluded or 'none'})"
-    print(f"DECISION: {verdict}")
+    print("(secondary: no verdict)" if secondary else f"DECISION: {verdict}")
     print("\nReported without verdicts:")
     for q in np.unique(win):
         m = win == q
@@ -277,5 +282,8 @@ def score(w, tags):
 
 if __name__ == "__main__":
     cmd, work, tags = sys.argv[1], Path(sys.argv[2]).resolve(), sys.argv[3].split(",")
+    if cmd.endswith("2"):  # secondary stars: real frames only (ccf2, score2)
+        VARIANTS = ("real",)
     {"entry": lambda: entry(work, tags), "ccf": lambda: ccf(work, tags, *sys.argv[4:]),
-     "score": lambda: score(work, tags)}[cmd]()
+     "score": lambda: score(work, tags), "ccf2": lambda: ccf(work, tags, *sys.argv[4:]),
+     "score2": lambda: score(work, tags, secondary=True)}[cmd]()
