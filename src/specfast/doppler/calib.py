@@ -40,6 +40,7 @@ before the first).
 from __future__ import annotations
 
 import csv
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -238,9 +239,17 @@ class StaticPositions:
 
 
 class Corrections:
-    """{(frame name stem, channel index): value} from a CSV correction table."""
+    """{(frame name stem, channel index): value} from a CSV correction table.
+
+    A (frame, channel) not in the table reads as NaN, not 0: the value is
+    only recorded (``corr_<name>`` columns), and a recorded 0 would claim a
+    correction of zero was measured. The first miss per table warns; every
+    miss is kept in ``missing``."""
 
     def __init__(self, path, column: str, channels: tuple[str, ...]):
+        self.path = str(path)
+        self.column = column
+        self.missing: set[tuple[str, int]] = set()
         self.values = {}
         with open(path, newline="") as fh:
             for row in csv.DictReader(fh):
@@ -256,7 +265,18 @@ class Corrections:
                     self.values[(stem(row["file"]), ch)] = v
 
     def get(self, name: str, ch: int) -> float:
-        return self.values.get((stem(name), ch), 0.0)
+        key = (stem(name), ch)
+        if key in self.values:
+            return self.values[key]
+        if not self.missing:
+            warnings.warn(
+                f"correction table {Path(self.path).name} ({self.column}): frame "
+                f"{key[0]} channel {ch} is not in the table; recorded as NaN "
+                "(further misses from this table are not warned)",
+                stacklevel=2,
+            )
+        self.missing.add(key)
+        return float("nan")
 
 
 def stem(name: str) -> str:
