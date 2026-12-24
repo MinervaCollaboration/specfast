@@ -49,7 +49,7 @@ from scipy.linalg import cho_factor, cho_solve
 from scipy.optimize import minimize
 from scipy.sparse.csgraph import connected_components
 
-from specfast.config import ConfigError
+from specfast.config import ConfigError, strict_yaml_load
 
 __all__ = [
     "CovariateSpec",
@@ -230,10 +230,9 @@ def parse_config(data: dict | None = None, **overrides) -> ErrorModelConfig:
 
 def load_config(path: str | Path) -> ErrorModelConfig:
     """Read a YAML file holding an ``error_model`` mapping (top level or
-    under an ``error_model`` key)."""
-    import yaml
-
-    data = yaml.safe_load(Path(path).read_text()) or {}
+    under an ``error_model`` key). Parsed strictly: a duplicate key is a
+    :class:`ConfigError`, as for run configs."""
+    data = strict_yaml_load(Path(path).read_text()) or {}
     if isinstance(data, dict) and "error_model" in data:
         data = data["error_model"]
     return parse_config(data)

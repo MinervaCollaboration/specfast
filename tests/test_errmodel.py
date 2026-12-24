@@ -522,3 +522,14 @@ def test_fit_clip_is_not_dragged_by_a_gross_outlier():
     v[rows] += 100.0 * t["v_err"][rows]
     m = EM.fit(dict(t, v=v), ["cell"], offsets=["channel", "order"], clip=5.0)
     np.testing.assert_allclose(m.theta, clean.theta, atol=0.1)
+
+
+def test_load_config_rejects_duplicate_keys(tmp_path):
+    """A repeated key must not silently replace the first (strict YAML,
+    as for run configs)."""
+    p = tmp_path / "em.yaml"
+    p.write_text("error_model:\n  clip: 4.0\n  clip: 9.0\n")
+    with pytest.raises(ConfigError, match="duplicate key 'clip'"):
+        EM.load_config(p)
+    p.write_text("error_model:\n  clip: 4.0\n")
+    assert EM.load_config(p).clip == 4.0
