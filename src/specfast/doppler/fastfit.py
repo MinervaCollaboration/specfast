@@ -267,16 +267,22 @@ class BlockSolution:
         )
 
 
-def _apply_step(params, labels, step, bounds):
+def _apply_step(params, labels, step, bounds, applied=None):
+    """``params`` + ``step``, each parameter clipped to its bounds. If
+    ``applied`` (an array like ``step``) is given, it receives the step
+    actually taken (zero for a parameter held at its bound)."""
     out = {
         c: {k: np.array(v, dtype=np.float64, copy=True) for k, v in d.items()}
         for c, d in params.items()
     }
-    for (c, p, j), s in zip(labels, step, strict=True):
+    for i, ((c, p, j), s) in enumerate(zip(labels, step, strict=True)):
         a = np.atleast_1d(out[c][p])
+        a0 = a[j]
         a[j] += s
         lo, hi = bounds.get((c, p), (-np.inf, np.inf))
         a[j] = min(max(a[j], lo), hi)
+        if applied is not None:
+            applied[i] = a[j] - a0
         out[c][p] = a
     return out
 
@@ -293,7 +299,8 @@ def fit_block_fast(
     bounds: Mapping | None = None,
 ) -> BlockSolution:
     """Damped Gauss-Newton on the semi-analytic Jacobian. Stops when every
-    step is below ``rel_tol`` of that parameter's 1-sigma uncertainty.
+    step taken (after clipping to the bounds) is below ``rel_tol`` of that
+    parameter's 1-sigma uncertainty.
     ``bounds``: {(component, parameter): (lo, hi)} (clipped)."""
     bounds = dict(bounds or {})
     for c, p in free:
@@ -328,7 +335,8 @@ def fit_block_fast(
             except np.linalg.LinAlgError:
                 lam *= 10
                 continue
-            pt = _apply_step(p, labels, step, bounds)
+            taken = np.empty_like(step)
+            pt = _apply_step(p, labels, step, bounds, taken)
             ft = model.evaluate(pt, ctx)
             rt = (d - ft) * w
             ct = float(rt @ rt)
@@ -348,7 +356,9 @@ def fit_block_fast(
         flux, J, labels, _ = model_and_jacobian(model, p, ctx, free)
         r = (d - flux) * w
         chi2 = float(r @ r)
-        if np.all(np.abs(step) <= rel_tol * np.maximum(sig, 1e-300)):
+        # judge the step actually taken: a parameter held at its bound keeps
+        # proposing the same clipped step and would never count as converged
+        if np.all(np.abs(taken) <= rel_tol * np.maximum(sig, 1e-300)):
             converged = True
             break
     Jw = J * w[:, None]
