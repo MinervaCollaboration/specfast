@@ -117,7 +117,7 @@ from specfast.doppler.template import (
 )
 from specfast.instrument import Instrument, Site, load_instrument
 from specfast.products import Mask
-from specfast.provenance import Provenance
+from specfast.provenance import Provenance, sha256_file
 
 __all__ = [
     "ExposureVelocities",
@@ -2971,7 +2971,11 @@ def _run(cfg: DopplerRunConfig, config_path: str | None, log: list) -> Path:
         for row in log:
             if row[3] == "era_map_few_nights":
                 _progress(out, row[4])
+    warm_sha = None
     if cfg.solver.warm_start:
+        # hashed as read: a warm start from this run's own state.pkl is
+        # overwritten as the run saves its state
+        warm_sha = sha256_file(cfg.solver.warm_start)
         with open(cfg.solver.warm_start, "rb") as fh:
             warm = pickle.load(fh)
         drop_wave = _check_warm_wavelength(cfg, warm, out, log)
@@ -3250,6 +3254,7 @@ def _run(cfg: DopplerRunConfig, config_path: str | None, log: list) -> Path:
             f_berv,
             config_path,
             chan=dict(formal=vel_formal, scatter=scat, gated=gated),
+            warm_sha=warm_sha,
         )
         if cfg.error_model is not None:
             _progress(out, _apply_error_model(cfg, ins, out, frames))
@@ -3614,7 +3619,20 @@ def _companion_exposures(bl, nsig=5.0):
 
 
 def _write_outputs(
-    cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_berv, config_path, chan=None
+    cfg,
+    ins,
+    out,
+    frames,
+    bl,
+    proj,
+    vel,
+    off,
+    shared,
+    temps,
+    f_berv,
+    config_path,
+    chan=None,
+    warm_sha=None,
 ):
     from astropy.table import Table
 
@@ -3797,6 +3815,14 @@ def _write_outputs(
     for t in cfg.targets:
         if t.template:
             inputs[f"template_{t.star.name}"] = t.template
+        if t.companion is not None:
+            inputs[f"companion_template_{t.star.name}"] = t.companion.template
+        if getattr(t, "frame_list", None):
+            inputs[f"frame_list_{t.star.name}"] = t.frame_list
+    if cfg.inputs.simulated_flux:
+        inputs["simulated_flux"] = cfg.inputs.simulated_flux
+    if cfg.inputs.frame_list:
+        inputs["frame_list"] = cfg.inputs.frame_list
     if cfg.model.iodine.correction_file:
         inputs["iodine_correction"] = cfg.model.iodine.correction_file
     if cfg.error_model is not None:
@@ -3814,6 +3840,10 @@ def _write_outputs(
                 config_path=config_path,
                 order_offsets={int(o): list(v) for o, v in off.items()},
                 nframes=len(frames),
+                # the input frames themselves (the config names only where
+                # they are): file name -> sha256 of its bytes
+                frames_sha256={Path(f.path).name: sha256_file(f.path) for f in frames},
+                warm_start_sha256=warm_sha,
             ),
             fh,
             indent=1,

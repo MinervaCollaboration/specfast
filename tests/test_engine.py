@@ -29,6 +29,7 @@ from specfast.doppler.library import (
 )
 from specfast.doppler.runconfig import ConfigError, parse_run_config
 from specfast.instrument import load_instrument
+from specfast.provenance import sha256_file
 
 NPIX = 700
 GAIN = 1.0
@@ -255,6 +256,10 @@ def test_engine_recovers_injected_velocities(tmp_path, variant):
         cz = C_MPS * measured_redshift(v, np.asarray(s["z_bary_prov"], float))
         assert np.allclose(cz, s["cz"])
     assert (out / "convergence.json").exists() and (out / "provenance.json").exists()
+    # every input frame's bytes are in the provenance
+    fsha = json.loads((out / "provenance.json").read_text())["frames_sha256"]
+    files = sorted((tmp_path / "data").glob("*.proc.fits"))
+    assert fsha == {p.name: sha256_file(p) for p in files}
     assert np.all(np.isfinite(np.asarray(t["vseg"], float)))
     _assert_recomputed(out, cfg)
 
@@ -330,7 +335,9 @@ def test_engine_warm_start_with_new_frames(tmp_path):
     run(parse_run_config(first))
     second = dict(cfg, output=str(tmp_path / "second"))
     second["solver"] = dict(cfg["solver"], warm_start=str(tmp_path / "first" / "state.pkl"))
+    state_sha = sha256_file(tmp_path / "first" / "state.pkl")
     out = run(parse_run_config(second))
+    assert json.loads((out / "provenance.json").read_text())["warm_start_sha256"] == state_sha
     t = Table.read(out / "blocks.fits")
     assert len(t) == 2 * len(v_true)
     log = (out / "progress.log").read_text()
@@ -1487,6 +1494,11 @@ def test_engine_measures_a_blended_companion(tmp_path, static):
         dict(star=STAR, template=str(cal / "template.npz"), mode="fixed", companion=comp)
     ]
     out = run(parse_run_config(cfg))
+    roles = {
+        r["role"]: r["sha256"]
+        for r in json.loads((out / "provenance.json").read_text())["provenance"]["inputs"]
+    }
+    assert roles["companion_template_S"] == sha256_file(cal / "companion.npz")
     t = Table.read(out / "blocks.fits")
     e = Table.read(out / "exposures.fits")
     assert {"v2", "v2_err", "f", "f_err"} <= set(t.colnames)
