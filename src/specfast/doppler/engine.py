@@ -2978,7 +2978,7 @@ def _run(cfg: DopplerRunConfig, config_path: str | None, log: list) -> Path:
         warm_sha = sha256_file(cfg.solver.warm_start)
         with open(cfg.solver.warm_start, "rb") as fh:
             warm = pickle.load(fh)
-        drop_wave = _check_warm_wavelength(cfg, warm, out, log)
+        drop_wave = _check_warm_wavelength(cfg, warm, out, log, wave_era)
     pool = _Pool(cfg, ins, frames, sets, wave_era)
     _progress(
         out,
@@ -3188,7 +3188,7 @@ def _run(cfg: DopplerRunConfig, config_path: str | None, log: list) -> Path:
                 json.dump(conv, fh, indent=1, default=float)
             converged = prev is not None and rec.get("dv_p95", np.inf) < cfg.solver.tol_mps
             prev, prev_gated = vel, gated
-            _save_state(out, pool, shared, hyper, WM.wavelength_identity(cfg))
+            _save_state(out, pool, shared, hyper, WM.wavelength_identity(cfg, wave_era))
             if sweep == cfg.solver.sweeps or converged:
                 break
             if templ:
@@ -3417,12 +3417,12 @@ def _era_map_summary(m) -> str:
     return " ".join(parts)
 
 
-def _check_warm_wavelength(cfg, warm, out, log) -> bool:
+def _check_warm_wavelength(cfg, warm, out, log, era_maps=None) -> bool:
     """Is the warm state's wavelength model this run's? Returns True when
     its per-block wavelength coefficients must be dropped (logged), raises
     under ``solver.warm_start_wavelength: error``. States saved before the
     identity was stored get one inferred from their coefficients."""
-    current = WM.wavelength_identity(cfg)
+    current = WM.wavelength_identity(cfg, era_maps)
     saved = warm.get("wavelength_model")
     how = "saved"
     if saved is None:

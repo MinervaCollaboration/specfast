@@ -240,6 +240,20 @@ class EraMaps:
         self._fidx = {f: i for i, f in enumerate(self.frames)}
         self._basis: dict = {}
 
+    def static_sha256(self) -> str:
+        """sha256 of the static era maps: what per-block wavelength
+        coefficients perturb. Excludes this run's frame drifts and the
+        provenance (timestamps), so a rebuilt but identical map matches."""
+        h = hashlib.sha256()
+        h.update(
+            json.dumps(
+                [list(self.eras), list(self.channels), [int(o) for o in self.orders],
+                 int(self.drift_order), list(self.lnlam.shape)]
+            ).encode()
+        )  # fmt: skip
+        h.update(np.ascontiguousarray(self.lnlam, dtype=np.float64).tobytes())
+        return h.hexdigest()
+
     @property
     def npix(self) -> int:
         return int(self.lnlam.shape[-1])
@@ -574,10 +588,12 @@ def prepare(cfg, instrument, frames, orders, log: list, out) -> EraMaps:
 KEEP_SAFE_KEYS = frozenset({"degree"})
 
 
-def wavelength_identity(cfg) -> dict:
+def wavelength_identity(cfg, era_maps: EraMaps | None = None) -> dict:
     """What the per-block wavelength coefficients of a saved state mean: the
     base curve they perturb and their number. A warm start across a change
-    of any of these must not reuse them."""
+    of any of these must not reuse them. With ``era_maps`` (the run's maps),
+    the era map is identified by its content (:meth:`EraMaps.static_sha256`),
+    not only its file name: every run writes ``wavelength_era_map.npz``."""
     w = cfg.model.wavelength
     ident = dict(base=w.base, degree=int(w.degree))
     if w.base != "era_map":
@@ -592,6 +608,8 @@ def wavelength_identity(cfg) -> dict:
             source=e.source,
             file=Path(e.file).name if e.file else None,
         )
+        if era_maps is not None:
+            ident["era_map"]["map_sha256"] = era_maps.static_sha256()
     if w.base == "pipeline":
         ident["pipeline_table"] = bool(w.pipeline_table)
     return ident
@@ -615,6 +633,19 @@ def identity_mismatch(saved: dict | None, current: dict) -> list[str]:
     saved or inferred (a state without wavelength coefficients)."""
     if saved is None:
         return []
+    se, ce = saved.get("era_map"), current.get("era_map")
+    if isinstance(se, dict) and isinstance(ce, dict):
+        if "map_sha256" in se and "map_sha256" in ce:
+            # content decides; the file name does not (every run's is the same)
+            se, ce = dict(se), dict(ce)
+            se.pop("file", None)
+            ce.pop("file", None)
+        else:
+            # a state saved before map hashes: compare as then (by name)
+            se, ce = dict(se), dict(ce)
+            se.pop("map_sha256", None)
+            ce.pop("map_sha256", None)
+        saved, current = {**saved, "era_map": se}, {**current, "era_map": ce}
     if saved.get("base") == "pipeline" and "pipeline_table" not in saved:
         # saved before the tabulated base existed: a fitted polynomial
         saved = {**saved, "pipeline_table": False}
