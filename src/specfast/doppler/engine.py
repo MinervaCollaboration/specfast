@@ -308,6 +308,34 @@ def _near_match(contains: str, name: str) -> bool:
     return norm(contains) in norm(name)
 
 
+def _airmass_value(h, key):
+    try:
+        v = float(h[key])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return v if np.isfinite(v) and v >= 1.0 else None
+
+
+def _frame_airmass(h, chan_names) -> tuple[tuple, list]:
+    """Per-channel airmass ``AIRMASS<t>`` (t = channel index + 1), falling back
+    to the frame's ``AIRMASS`` (single-telescope instruments: every channel sees
+    the same sky). A channel with neither gets 1.0 and is returned in the
+    second element so the caller can log it. Always four values (the
+    ``FrameInfo.airmass`` layout)."""
+    generic = _airmass_value(h, "AIRMASS")
+    am, missing = [], []
+    for t in range(1, 5):
+        v = _airmass_value(h, f"AIRMASS{t}")
+        if v is None:
+            v = generic
+        if v is None:
+            v = 1.0
+            if t <= len(chan_names):
+                missing.append(str(chan_names[t - 1]))
+        am.append(v)
+    return tuple(am), missing
+
+
 def _header_pointings(h, hk, chan_names) -> list:
     """(ra, dec) [deg] of the header pointing per channel (keywords with
     ``{t}`` per telescope, t = 1..; others the same for every channel);
@@ -528,12 +556,9 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                     mid = m
             except (TypeError, ValueError):
                 pass
-        am = []
-        for t in range(1, 5):
-            try:
-                am.append(float(h.get(f"AIRMASS{t}", 1.0)))
-            except (TypeError, ValueError):
-                am.append(1.0)
+        am, no_am = _frame_airmass(h, chan_names)
+        if no_am:
+            log.append((name, "", "", "no_airmass", f"{','.join(no_am)}: airmass 1.0 assumed"))
         site = frame_site(h, instrument)
         if site is None:
             log.append((name, "", "", "no_site", "no header position and no instrument site"))
@@ -551,7 +576,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 mjd_start=float(t0.mjd),
                 exptime=exptime,
                 mjd_mid=float(t0.mjd) + mid / 86400.0,
-                airmass=tuple(am),
+                airmass=am,
                 target=ti,
                 site=site,
                 skip_channels=skip,

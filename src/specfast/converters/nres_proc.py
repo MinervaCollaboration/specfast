@@ -34,7 +34,8 @@ the lamp flat's own pixel-scale structure (about 0.5% rms in the red, several
 percent in the blue NRES orders) is otherwise stamped into every frame as a
 fixed detector-frame pattern, which a data-learned template partly absorbs and
 which then pulls velocities toward the observed frame. ``AIRMASS`` is also
-written as ``AIRMASS1`` (the engine reads airmass per channel).
+written as ``AIRMASS<c+1>`` for the science fibre c (header ``SCIFIBER``, or the
+fibre given to ``write_proc_arrays``): the engine reads airmass per channel.
 
 BANZAI-NRES ``e92-1d`` headers carry ``SITEID`` but not the observatory's
 position, which the engine reads per frame (``LATITUDE``, ``LONGITUD``,
@@ -56,7 +57,10 @@ from specfast.converters.nres import CHANNELS, NPIX, ORDERS, read_banzai_1d, rea
 __all__ = ["SITES", "write_nres_proc", "write_proc_arrays"]
 
 #: Header cards not copied (structure, or rewritten here).
-_SKIP = ("SIMPLE", "BITPIX", "NAXIS", "EXTEND", "BSCALE", "BZERO", "X2GAIN", "AIRMASS1")
+_SKIP = (
+    "SIMPLE", "BITPIX", "NAXIS", "EXTEND", "BSCALE", "BZERO", "X2GAIN",
+    "AIRMASS1", "AIRMASS2", "AIRMASS3",
+)  # fmt: skip
 SHAPE = (len(CHANNELS), len(ORDERS), NPIX)
 #: SITEID -> (latitude [deg], east longitude [deg], height [m]), from the raw
 #: NRES frame headers (LATITUDE, LONGITUD, HEIGHT).
@@ -136,7 +140,7 @@ def complete_wavelength(wave, n_edge=200):
     return wave
 
 
-def _write(dest, flux, var, wave, good, header, overwrite, note):
+def _write(dest, flux, var, wave, good, header, overwrite, note, science_fibre=None):
     with np.errstate(divide="ignore", invalid="ignore"):
         ivar = np.where(good, 1.0 / np.where(good, var, 1.0), 0.0)
     hdr = fits.Header()
@@ -165,10 +169,16 @@ def _write(dest, flux, var, wave, good, header, overwrite, note):
         hdr["X2SITE"] = ("nres_proc.SITES", "LATITUDE/LONGITUD/HEIGHT filled in from")
         hdr.add_history(f"specfast nres_proc: site position filled in from SITES[{site!r}]")
     hdr["X2GAIN"] = (1.0, "flux already in electrons (specfast nres_proc)")
+    # the engine reads airmass per channel (AIRMASS<c+1> for fibre c): write it
+    # for the science fibre, which is fibre 2 for half the two-telescope sites
     try:
-        hdr["AIRMASS1"] = (float(hdr.get("AIRMASS")), "AIRMASS of the science fibre")
+        am = float(hdr.get("AIRMASS"))
     except (TypeError, ValueError):
-        pass
+        am = None
+    if am is not None:
+        sci = science_fibre if science_fibre is not None else hdr.get("SCIFIBER")
+        if sci in CHANNELS:
+            hdr[f"AIRMASS{int(sci) + 1}"] = (am, f"AIRMASS of science fibre {int(sci)}")
     for k, (v, c) in note.items():
         hdr[k] = (v, c)
     hl = fits.HDUList(
@@ -273,4 +283,4 @@ def write_proc_arrays(
         "X2WAVE": (wavelength_source[:68], "wavelength source"),
         "X2SRC": (source_name[:68], "converted by specfast.converters.nres_proc"),
     }
-    return _write(dest, fl, va, wv, gd, header, overwrite, note)
+    return _write(dest, fl, va, wv, gd, header, overwrite, note, science_fibre=fibre)

@@ -171,3 +171,30 @@ def test_smoothed_blaze_keeps_the_flat_pixel_pattern_out_of_the_spectrum(tmp_pat
     assert hdr["raw_rms"] > 0.02  # the flat's pattern, stamped in
     assert hdr["sg_rms"] < 0.004  # gone, apart from the smoothing's own noise
     assert "SG-smoothed 201 px" in hdr["sg"] and "SG" not in hdr["raw"]
+
+
+def test_airmass_card_follows_the_science_fibre(tmp_path):
+    """A fibre-2 frame's airmass lands in AIRMASS3, where the engine reads
+    fibre2's airmass (review finding: it was always AIRMASS1, so fibre2
+    frames got 1.0)."""
+    from specfast.doppler.engine import _frame_airmass
+
+    orders = [80]
+    w = np.linspace(5000.0, 5010.0, NPIX)[None]
+    one = np.ones((1, NPIX))
+    hdr = {"DATE-OBS": "2021-01-01T00:00:00", "EXPTIME": 600.0, "AIRMASS": 1.8, "SITEID": "lsc"}
+    dest = write_proc_arrays(tmp_path / "f2.proc.fits", 2, orders, one, one, w, one > 0, hdr)
+    h = fits.getheader(dest)
+    assert h["AIRMASS3"] == 1.8 and "AIRMASS1" not in h
+    am, missing = _frame_airmass(h, ("fibre0", "fibre1", "fibre2"))
+    assert am[2] == 1.8 and missing == []
+
+
+def test_engine_airmass_falls_back_and_reports_missing():
+    from specfast.doppler.engine import _frame_airmass
+
+    chans = ("fibre0", "fibre1", "fibre2")
+    am, missing = _frame_airmass(fits.Header({"AIRMASS": 1.4}), chans)
+    assert am[:3] == (1.4, 1.4, 1.4) and missing == []
+    am, missing = _frame_airmass(fits.Header({"AIRMASS1": 1.3}), chans)
+    assert am[:3] == (1.3, 1.0, 1.0) and missing == ["fibre1", "fibre2"]
