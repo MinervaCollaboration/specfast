@@ -121,3 +121,39 @@ def test_leakage_coefficient_recovers_injected_crosstalk():
         ft, _, _ = horne_extract(noisy[rt, x[None, :]], Pt, B[rt, x[None, :]], clip=50.0)
         k, err = leakage_coefficient(fu, ft, vu, width=15)
         assert abs(k - leak) < 4 * err + 2e-4
+
+
+def _column(nx=200, flux=5000.0, sigma_y=1.5, seed=0):
+    rng = np.random.default_rng(seed)
+    y = np.arange(-6, 7)[:, None]
+    P = np.exp(-0.5 * (y / sigma_y) ** 2) * np.ones((1, nx))
+    Pn = P / P.sum(0)
+    D = rng.normal(flux * Pn, np.sqrt(flux * Pn + 7.3**2))
+    return D, P, flux
+
+
+def test_horne_nan_pixel_keeps_the_flux_and_widens_its_error():
+    """A NaN in the profile's central row loses information, not flux: the
+    profile is normalised over the whole column before masking (it was
+    renormalised over the remaining pixels, giving ~73% of the flux)."""
+    D, P, flux = _column()
+    f0, v0, _ = horne_extract(D, P, clip=50.0)
+    D[6] = np.nan
+    f, v, use = horne_extract(D, P, clip=50.0)
+    assert not use[6].any()
+    pull = (f - flux) / np.sqrt(v)
+    assert abs(np.mean(pull)) < 4 / np.sqrt(f.size)
+    assert 0.8 < np.std(pull) < 1.25
+    assert np.all(v > v0)
+
+
+def test_horne_flux_matches_the_returned_mask_after_cosmic_rays():
+    """Three cosmic-ray hits in a column: the flux must be recomputed after
+    the last rejection (it was returned from before it, 3.9x too high)."""
+    D, P, flux = _column(nx=50)
+    D[[4, 6, 8], 10] += [8000.0, 12000.0, 9000.0]
+    f, v, use = horne_extract(D, P, npass=3)
+    assert not use[[4, 6, 8], 10].any()
+    assert abs(f[10] - flux) < 5 * np.sqrt(v[10])
+    f_ref, _, _ = horne_extract(np.where(use, D, np.nan), P, npass=1, clip=1e9)
+    np.testing.assert_allclose(f, f_ref, rtol=1e-5)
