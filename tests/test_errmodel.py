@@ -474,3 +474,51 @@ def test_s2_floor_bounds_a_sparse_level():
     assert EM.ErrorModel.from_dict(d).config.s2_floor == 0.25
     with pytest.raises(ConfigError, match="s2_floor"):
         EM.parse_config({"s2_floor": -1.0})
+
+
+def _clip_sim(seed, n_out, amp, ne=40, nb=30, s=10.0):
+    """40 exposures x 30 blocks at 10 m/s with per-block offsets; ``n_out``
+    outliers of ``amp`` sigma in exposure e00 (its rows come first)."""
+    rng = np.random.default_rng(seed)
+    rv = rng.normal(0, 20, ne)
+    off = rng.normal(0, 50, nb)
+    f = np.repeat(np.arange(ne), nb)
+    o = np.tile(np.arange(nb), ne)
+    v = rv[f] + off[o] + rng.normal(0, s, f.size)
+    bad = np.zeros(f.size, bool)
+    bad[rng.choice(nb, n_out, replace=False)] = True
+    v[bad] += amp * s
+    t = dict(file=np.array([f"e{i:02d}" for i in f]), order=o, v=v, v_err=np.full(f.size, s))
+    return t, rv, bad
+
+
+@pytest.mark.parametrize("n_out,amp", [(1, 160.0), (3, 60.0), (1, 1000.0)])
+def test_combine_clip_keeps_the_good_blocks_beside_an_outlier(n_out, amp):
+    """One gross outlier drags its exposure's mean, pushing the good blocks
+    beside it past the cut too; clipping must remove only the outlier (the
+    old all-at-once clip kept ~10 of 29 good blocks at 160 sigma, and lost
+    the whole exposure at 1000 sigma)."""
+    cfg = EM.ErrorModelConfig(offsets=("order",))
+    for seed in range(5):
+        t, rv, bad = _clip_sim(seed, n_out, amp)
+        e, b = EM.combine_exposures(t, variance=t["v_err"] ** 2, by=["file"], config=cfg)
+        assert "e00" in set(e["file"])
+        assert np.array_equal(b["used"], ~bad)
+        d = e["rv"] - rv[[int(x[1:]) for x in e["file"]]]
+        d -= np.median(d)
+        i = list(e["file"]).index("e00")
+        assert abs(d[i]) < 4 * e["rv_err"][i]
+        assert e["nblocks"][i] == 30 - n_out
+
+
+def test_fit_clip_is_not_dragged_by_a_gross_outlier():
+    """Two 100-sigma blocks in one exposure: the fitted variance model must
+    stay close to the clean fit (the all-at-once clip moved it by ~0.2 in
+    log s^2 by also clipping the good blocks beside them)."""
+    t = simulate(seed=3, nights=12, orders=8)
+    clean = EM.fit(t, ["cell"], offsets=["channel", "order"], clip=5.0)
+    v = t["v"].copy()
+    rows = np.where(t["file"] == t["file"][0])[0][:2]
+    v[rows] += 100.0 * t["v_err"][rows]
+    m = EM.fit(dict(t, v=v), ["cell"], offsets=["channel", "order"], clip=5.0)
+    np.testing.assert_allclose(m.theta, clean.theta, atol=0.1)
