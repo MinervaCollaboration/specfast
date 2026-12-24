@@ -91,7 +91,7 @@ def ccf(w, tags, which="18"):
                 offs.append(off)
             ser = maskccf.combine_series(results)
             vb = np.array([barycentric_velocity(ser.v_mps[i] / C_MPS, zbs[i]) for i in range(len(names))])
-            np.savez(dest, file=np.array(names), v=vb, v_err=np.asarray(ser.sigma_mps, float), mjd=np.array(mjd),
+            np.savez(dest, frame=np.array(names), v=vb, v_err=np.asarray(ser.sigma_mps, float), mjd=np.array(mjd),
                      bjd=np.array(bjd), off_s=np.array(offs), n_orders=np.asarray(ser.n_orders),
                      n_fixed=len(ser.orders), clipped=int(np.sum(ser.clipped)))
             print(f"{tag} {var} ({which}): {len(names)} frames, {len(ser.orders)} orders fixed, "
@@ -108,7 +108,7 @@ def engine_series(run):
 
 def ccf_series(path):
     d = np.load(path)
-    return {str(f): (float(v), float(s), float(m)) for f, v, s, m in zip(d["file"], d["v"], d["v_err"], d["mjd"],
+    return {str(f): (float(v), float(s), float(m)) for f, v, s, m in zip(d["frame"], d["v"], d["v_err"], d["mjd"],
                                                                           strict=True)}
 
 
