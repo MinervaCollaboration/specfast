@@ -245,3 +245,17 @@ def test_cli_writes_loadable_yaml(tmp_path):
     assert pair.arms[0].slit_pitch_px == arm.slit_pitch_px
     assert {t.channel for t in inst.traces("main", "wide")} == {"A"}
     assert {t.channel for t in inst.traces("main")} == {"A", "B"}
+
+
+def test_cli_rejects_duplicate_keys_in_params(tmp_path):
+    """A repeated key in the parameter or override YAML is an error, not a
+    silent override; it is caught before the design is read."""
+    from specfast.config import ConfigError
+
+    for flag in ("--params", "--overrides"):
+        p = tmp_path / f"{flag[2:]}.yaml"
+        p.write_text("pixel_um: 15.0\npixel_um: 9.0\n")
+        with pytest.raises(ConfigError, match="duplicate key 'pixel_um'"):
+            cli.main(
+                [str(tmp_path / "missing.zar"), flag, str(p), "--out", str(tmp_path / "o.yaml")]
+            )
