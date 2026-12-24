@@ -1544,3 +1544,83 @@ def test_companion_leaving_its_velocity_range_is_flagged(tmp_path):
     assert conv[off < 15.0].all()  # well inside
     log = (out / "log.tsv").read_text()
     assert log.count("companion_v_range") >= int(np.sum(off > 45.0))
+
+
+def _midpoint_world(tmp_path):
+    """Four synthetic frames on an instrument that names a seconds-after-open
+    midpoint (MIDSEC) and a JD (UTC) one (FLUXMID): one of each, one out of
+    the exposure, one UNKNOWN."""
+    from astropy.time import Time
+
+    cfg, _, _ = _world(tmp_path, n_exp=4)
+    ins_path = tmp_path / "synth.yaml"
+    ins_path.write_text(
+        ins_path.read_text().replace(
+            "header:\n",
+            "header:\n  midpoint_offset_s: [MIDSEC]\n  midpoint_jd_utc: [FLUXMID]\n",
+        )
+    )
+    files = sorted((tmp_path / "data").glob("*.proc.fits"))
+    opens = []
+    for i, p in enumerate(files):
+        with fits.open(p, mode="update") as hl:
+            h = hl[0].header
+            t0 = Time(h["DATE-OBS"], scale="utc")
+            opens.append(float(t0.mjd))
+            if i == 0:
+                h["MIDSEC"] = 10.0
+            elif i == 1:
+                h["FLUXMID"] = float(t0.jd) + 20.0 / 86400.0
+            elif i == 2:
+                h["FLUXMID"] = float(t0.jd) + (h["EXPTIME"] + 100.0) / 86400.0
+            else:
+                h["FLUXMID"] = "UNKNOWN"
+    return cfg, load_instrument(ins_path), opens
+
+
+def test_flux_weighted_midpoint_from_the_header(tmp_path):
+    # the default takes the header's flux-weighted midpoint where it lies in
+    # the exposure, falls back to the geometric one (counted in the log), and
+    # the provisional barycentric correction follows the time used
+    from specfast.doppler.engine import list_frames
+
+    cfg, ins, opens = _midpoint_world(tmp_path)
+    log: list = []
+    fr = list_frames(parse_run_config(cfg), ins, log)
+    assert [f.t_source for f in fr] == ["flux_weighted", "flux_weighted", "geometric", "geometric"]
+    for f, t0, mid in zip(fr, opens, (10.0, 20.0, 150.0, 150.0), strict=True):
+        assert f.mjd_mid == pytest.approx(t0 + mid / 86400.0, abs=2e-9)
+    row = [r for r in log if r[3] == "midpoint_geometric"]
+    assert len(row) == 1 and row[0][4].startswith("2 of 4 frames")
+    from specfast.doppler.runconfig import StarConfig
+
+    want = provisional_z_bary(np.array([f.mjd_mid for f in fr]), StarConfig(**STAR), ins.site)
+    assert [f.z_bary for f in fr] == pytest.approx(list(want), abs=1e-15)
+    # geometric: every frame at shutter open + exptime / 2, nothing logged
+    cfg["inputs"]["midpoint"] = "geometric"
+    log = []
+    fr = list_frames(parse_run_config(cfg), ins, log)
+    assert {f.t_source for f in fr} == {"geometric"}
+    for f, t0 in zip(fr, opens, strict=True):
+        assert f.mjd_mid == pytest.approx(t0 + 150.0 / 86400.0, abs=2e-9)
+    assert not [r for r in log if r[3] == "midpoint_geometric"]
+
+
+def test_midpoint_source_is_written_and_geometric_mode_matches(tmp_path):
+    # without any midpoint keyword both modes give identical velocities, and
+    # exposures.fits / blocks.fits record where each mid-time came from
+    cfg, _, _ = _world(tmp_path, n_exp=4)
+    cfg = _fast(cfg)
+    out = run(parse_run_config(cfg))
+    cfg2 = dict(cfg, output=str(tmp_path / "out_geo"))
+    cfg2["inputs"] = dict(cfg["inputs"], midpoint="geometric")
+    out2 = run(parse_run_config(cfg2))
+    for name in ("exposures.fits", "blocks.fits"):
+        a = Table.read(out / name, mask_invalid=False)
+        b = Table.read(out2 / name, mask_invalid=False)
+        assert set(a["t_source"]) == {"geometric"}
+        assert a.colnames == b.colnames
+        for c in a.colnames:
+            x, y = np.asarray(a[c]), np.asarray(b[c])
+            nan = x.dtype.kind == "f"
+            assert np.array_equal(x, y, equal_nan=nan), (name, c)

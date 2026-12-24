@@ -157,6 +157,9 @@ class FrameInfo:
     #: The gas-cell state is assumed (``header.gas_cell_state_assumed``),
     #: not measured: the frame's iodine strength is checked (:func:`iodine_check`).
     gas_assumed: bool = False
+    #: Where ``mjd_mid`` comes from: ``flux_weighted`` (the header's
+    #: flux-weighted midpoint) or ``geometric`` (shutter open + exptime / 2).
+    t_source: str = "geometric"
 
 
 def frame_site(h, instrument: Instrument) -> Site | None:
@@ -314,6 +317,34 @@ def _airmass_value(h, key):
     except (KeyError, TypeError, ValueError):
         return None
     return v if np.isfinite(v) and v >= 1.0 else None
+
+
+def flux_midpoint_s(h, hk, mjd_open: float, exptime: float) -> float | None:
+    """The frame's flux-weighted midpoint [s after shutter open], or None.
+
+    ``hk.midpoint_offset_s`` (seconds after open) is read first, then
+    ``hk.midpoint_jd_utc`` (an absolute JD, UTC); a value outside
+    [0, exptime] or not a number is ignored (DESIGN.md, "Mid-exposure
+    timing")."""
+    from specfast.converters.kiwispec_proc import header_value
+
+    top = max(exptime, 0.0)
+    if hk.midpoint_offset_s:
+        try:
+            m = float(header_value(h, hk.midpoint_offset_s))
+            if 0.0 <= m <= top:
+                return m
+        except (TypeError, ValueError):
+            pass
+    if hk.midpoint_jd_utc:
+        try:
+            jd = float(header_value(h, hk.midpoint_jd_utc))
+            m = ((jd - 2400000.5) - mjd_open) * 86400.0
+            if np.isfinite(m) and 0.0 <= m <= top:
+                return m
+        except (TypeError, ValueError):
+            pass
+    return None
 
 
 def _frame_airmass(h, chan_names) -> tuple[tuple, list]:
@@ -548,14 +579,15 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             exptime = float(header_value(h, hk.exptime or ("EXPTIME",), 0.0))
         except (TypeError, ValueError):
             exptime = 0.0
-        mid = 0.5 * exptime
-        if hk.midpoint_offset_s:
-            try:
-                m = float(header_value(h, hk.midpoint_offset_s))
-                if 0.0 <= m <= max(exptime, 0.0):
-                    mid = m
-            except (TypeError, ValueError):
-                pass
+        mid, t_source = 0.5 * exptime, "geometric"
+        if inp.midpoint == "flux_weighted":
+            fw = flux_midpoint_s(h, hk, float(t0.mjd), exptime)
+            if fw is not None:
+                mid = fw
+                # a converter that fell back to exptime / 2 (e.g. HIRES
+                # without an exposure-meter midpoint) wrote the geometric one
+                if abs(fw - 0.5 * exptime) > 1e-6:
+                    t_source = "flux_weighted"
         am, no_am = _frame_airmass(h, chan_names)
         if no_am:
             log.append((name, "", "", "no_airmass", f"{','.join(no_am)}: airmass 1.0 assumed"))
@@ -581,6 +613,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 site=site,
                 skip_channels=skip,
                 gas_assumed=gas_assumed,
+                t_source=t_source,
             )
         )
     if by_coords and not frames:
@@ -629,6 +662,18 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
             zb = provisional_z_bary(np.array([f.mjd_mid for f in fs]), tg.star, site)
             for f, z in zip(fs, zb, strict=True):
                 f.z_bary = float(z)
+    n_geo = sum(f.t_source == "geometric" for f in frames)
+    if inp.midpoint == "flux_weighted" and n_geo:
+        log.append(
+            (
+                "",
+                "",
+                "",
+                "midpoint_geometric",
+                f"{n_geo} of {len(frames)} frames have no flux-weighted midpoint "
+                "in the header: shutter open + exptime / 2",
+            )
+        )
     return frames
 
 
@@ -3505,13 +3550,17 @@ def _check_warm_illumination(cfg, shared, hyper, sizes, out, log) -> int:
 
 def run_config_hash(cfg) -> str:
     """sha256 of the run configuration's canonical JSON (dates as ISO). An
-    unset ``error_model`` and an empty ``model.exclude_nm`` are left out, so
-    configurations written before they existed keep their hash."""
+    unset ``error_model``, an empty ``model.exclude_nm`` and the default
+    ``inputs.midpoint`` are left out, so configurations written before they
+    existed keep their hash (the engine commit records that the default
+    midpoint became flux-weighted)."""
     d = dataclasses.asdict(cfg)
     if d.get("error_model", 0) is None:
         del d["error_model"]
     if not d["model"].get("exclude_nm", 1):
         del d["model"]["exclude_nm"]
+    if d["inputs"].get("midpoint") == "flux_weighted":
+        del d["inputs"]["midpoint"]
     text = json.dumps(d, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -3659,6 +3708,7 @@ def _write_outputs(
             order=o,
             sub=int(bl["sub"][j]),
             mjd_mid_utc=f.mjd_mid,
+            t_source=f.t_source,
             exptime=f.exptime,
             z_bary_prov=f.z_bary,
             v=v,
@@ -3762,6 +3812,7 @@ def _write_outputs(
             channel=ch,
             tel=chans.index(ch),
             mjd_mid_utc=f.mjd_mid,
+            t_source=f.t_source,
             z_bary_prov=f.z_bary,
             site=f.site.name if f.site is not None else "",
             site_lat_deg=f.site.latitude_deg if f.site is not None else np.nan,

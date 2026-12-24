@@ -253,6 +253,10 @@ arms:
 header:
   date_obs: [DATE-OBS]           # shutter open, UTC (also SHUTOPEN; SHUTCLSD = close)
   exptime: [EXPTIME]
+  # Flux-weighted midpoint [s after shutter open], written by
+  # specfast.converters.neid_proc from the exposure meter (L2) or the DRP's
+  # SSBJD100 (L1); products converted before it have none (EXPTIME / 2).
+  midpoint_offset_s: [X2MIDSEC]
   gas_cell_state: []
   gas_cell_in_value: null
   # Queue catalogue position (sexagesimal, J2000; QEPOCH, QPMRA, QPMDEC,

@@ -78,6 +78,13 @@ class InputsConfig:
     #: replaced by its simulated flux (blocks it lacks are dropped, logged).
     #: Same frames, orders and block layout as the simulating run.
     simulated_flux: str | None = None
+    #: Mid-exposure time of each frame (DESIGN.md, "Mid-exposure timing").
+    #: ``flux_weighted`` (default): the instrument's flux-weighted midpoint
+    #: (``header.midpoint_offset_s`` / ``header.midpoint_jd_utc``) where the
+    #: frame records one within the exposure, else the geometric midpoint
+    #: (counted in ``log.tsv``). ``geometric``: always shutter open +
+    #: exptime / 2.
+    midpoint: Literal["flux_weighted", "geometric"] = "flux_weighted"
 
 
 @dataclass(frozen=True)
