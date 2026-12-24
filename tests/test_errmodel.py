@@ -533,3 +533,32 @@ def test_load_config_rejects_duplicate_keys(tmp_path):
         EM.load_config(p)
     p.write_text("error_model:\n  clip: 4.0\n")
     assert EM.load_config(p).clip == 4.0
+
+
+@pytest.mark.parametrize(
+    "shape", [dict(nights=10, orders=10), dict(nights=12, orders=8)], ids=["40x30", "48x24"]
+)
+@pytest.mark.parametrize(
+    "n_out, amp",
+    [(1, 50.0), (1, 160.0), (1, 300.0), (1, 1000.0), (3, 160.0), (3, 300.0), (3, 1000.0)],
+)
+def test_fit_survives_gross_outliers(shape, n_out, amp):
+    """40 exposures of 30 blocks (and 48 of 24); ``n_out`` blocks of one exposure pushed
+    ``amp`` sigma off. Gross outliers used to drive the first fit to a
+    saturated corner (a cell's s^2 at e^60): the reference offset group
+    then carried no weight, the normal matrix was singular to rounding and
+    cho_factor raised, or the warm-started refits stayed in that corner and
+    clipped good rows. The fit must now clip the outliers and agree with a
+    fit that never saw them."""
+    t = simulate(seed=3, exp_per_night=4, **shape)
+    rows = np.where(t["file"] == t["file"][0])[0][:n_out]
+    v = t["v"].copy()
+    v[rows] += amp * t["v_err"][rows]
+    kw = dict(offsets=["channel", "order"], clip=5.0)
+    m = EM.fit(dict(t, v=v), ["cell"], **kw)
+    mask = np.ones(len(v), bool)
+    mask[rows] = False
+    ref = EM.fit(t, ["cell"], mask=mask, **kw)
+    assert m.stats["converged"]
+    np.testing.assert_allclose(m.theta, ref.theta, atol=0.02)
+    assert m.stats["n_clipped"] == ref.stats["n_clipped"] + n_out
