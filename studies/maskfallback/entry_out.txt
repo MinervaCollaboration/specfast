@@ -1,0 +1,5 @@
+HD26965_w16: BERV range 4.82 km/s, separability 0.322; degenerate in 18/18 orders -> ENTERS
+HD10476_w0: BERV range 4.91 km/s, separability 0.247; degenerate in 18/18 orders -> ENTERS
+HD10476_w7: BERV range 4.20 km/s, separability 0.320; degenerate in 18/18 orders -> ENTERS
+HD10476_w11: BERV range 4.46 km/s, separability 0.239; degenerate in 18/18 orders -> ENTERS
+windows entering: HD26965_w16,HD10476_w0,HD10476_w7,HD10476_w11

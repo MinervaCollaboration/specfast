@@ -26,7 +26,9 @@ rule: `HD26965_select_out.txt`, `HD10476_select_out.txt`.
   windows are in one era, the 20201216_v002 master.
 - No window exceeds 15 nights, so the cap does not bind.
 - Step 5 (the entry condition) is read from each window's method-A
-  `separability.tsv` before any velocity.
+  `separability.tsv` before any velocity. Result (`entry_out.txt`): all
+  four windows are degenerate in 18/18 orders (separability 0.24-0.32),
+  so all four enter. 35 nights, 70 frames.
 
 ## Implementation notes (pre-run)
 
