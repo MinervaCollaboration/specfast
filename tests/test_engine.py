@@ -808,6 +808,10 @@ def test_zero_blocks_names_the_build_reasons(tmp_path):
         run(parse_run_config(cfg))
     prog = (tmp_path / "out" / "progress.log").read_text()
     assert "built 0 blocks" in prog and "no_signal" in prog
+    # log.tsv survives the failure, with the skip reasons and the error
+    rows = [r.split("\t") for r in (tmp_path / "out" / "log.tsv").read_text().splitlines()[1:]]
+    assert any(r[3] == "no_signal" for r in rows)
+    assert rows[-1][3] == "run_failed" and "built 0 blocks" in rows[-1][4]
 
 
 def _assert_recomputed(out, cfg):

@@ -2913,11 +2913,37 @@ def recompute_exposure_velocities(out_dir, cfg: DopplerRunConfig) -> ExposureVel
 
 # -------------------------------------------------------------------- run
 def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
+    """Fit the run described by ``cfg``; outputs go to ``cfg.output``.
+
+    ``log.tsv`` (why frames, traces and blocks were skipped) is written even
+    when the run fails, with the error as its last row: those reasons are most
+    needed then."""
+    log: list = []
+    try:
+        return _run(cfg, config_path, log)
+    except BaseException as e:
+        log.append(("", "", "", "run_failed", f"{type(e).__name__}: {e}"))
+        try:
+            out = Path(cfg.output)
+            out.mkdir(parents=True, exist_ok=True)
+            _write_log(out, log)
+        except Exception:  # noqa: BLE001 - never mask the run's own error
+            pass
+        raise
+
+
+def _write_log(out: Path, log: list) -> None:
+    with open(out / "log.tsv", "w") as fh:
+        fh.write("frame\tchannel\torder\treason\tdetail\n")
+        for row in log:
+            fh.write("\t".join(str(x).replace("\t", " ").replace("\n", " | ") for x in row) + "\n")
+
+
+def _run(cfg: DopplerRunConfig, config_path: str | None, log: list) -> Path:
     t_start = time.time()
     out = Path(cfg.output)
     out.mkdir(parents=True, exist_ok=True)
     ins = load_instrument(cfg.instrument)
-    log: list = []
     frames = list_frames(cfg, ins, log)
     if not frames:
         raise RuntimeError("no frames to fit")
@@ -2956,7 +2982,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         + _build_log_summary(pool.build_log),
     )
     if pool.nblocks == 0:
-        pool.close()
+        log.extend(pool.close())
         raise RuntimeError("built 0 blocks" + _build_log_summary(pool.build_log))
     cal = Calibrations.load(cfg)
     frames_era = {f.name: (cal.lsf_map.era(f.mjd_mid) if cal.lsf_map else 0) for f in frames}
@@ -3229,10 +3255,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             _progress(out, _apply_error_model(cfg, ins, out, frames))
     finally:
         log.extend(pool.close())
-    with open(out / "log.tsv", "w") as fh:
-        fh.write("frame\tchannel\torder\treason\tdetail\n")
-        for row in log:
-            fh.write("\t".join(str(x).replace("\t", " ").replace("\n", " | ") for x in row) + "\n")
+    _write_log(out, log)
     conv["finished"] = datetime.datetime.now(datetime.UTC).isoformat()
     conv["seconds"] = time.time() - t_start
     with open(out / "convergence.json", "w") as fh:
