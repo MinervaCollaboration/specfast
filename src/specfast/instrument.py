@@ -29,9 +29,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Literal
 
-import yaml
-
-from specfast.config import ConfigError, build_dataclass
+from specfast.config import ConfigError, build_dataclass, strict_yaml_load
 
 Role = Literal[
     "science",
@@ -458,7 +456,10 @@ def load_instrument(name_or_path: str | Path) -> Instrument:
             )
         text = res.read_text()
         where = f"{name_or_path}.yaml"
-    data = yaml.safe_load(text)
+    try:
+        data = strict_yaml_load(text)
+    except ConfigError as e:
+        raise ConfigError(f"{where}: {e}") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{where}: top level must be a mapping")
     return build_dataclass(Instrument, data, where)

@@ -425,7 +425,7 @@ def cti_offset(model: ForwardModel, params: Mapping, ctx: ExposureContext) -> np
     flux = model.pixel_factor(params, ctx) * model.broaden_and_bin(
         model.fine_spectrum(params, ctx),
         *model.node_kernels(params, ctx),
-        model.ln_edges(params, ctx),
+        model.ln_sample(params, ctx),
     )
     return model.evaluate(params, ctx) - flux
 

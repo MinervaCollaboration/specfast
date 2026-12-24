@@ -18,9 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-import yaml
-
-from specfast.config import ConfigError, build_dataclass
+from specfast.config import ConfigError, build_dataclass, strict_yaml_load
 
 RUN_SCHEMA_VERSION = 1
 
@@ -635,7 +633,7 @@ class DopplerRunConfig:
 
 
 def load_run_config(path: str | Path) -> DopplerRunConfig:
-    data = yaml.safe_load(Path(path).read_text())
+    data = strict_yaml_load(Path(path).read_text())
     return parse_run_config(data)
 
 

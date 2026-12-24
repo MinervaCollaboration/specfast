@@ -117,7 +117,7 @@ from specfast.doppler.template import (
 )
 from specfast.instrument import Instrument, Site, load_instrument
 from specfast.products import Mask
-from specfast.provenance import Provenance
+from specfast.provenance import Provenance, sha256_file
 
 __all__ = [
     "ExposureVelocities",
@@ -306,6 +306,34 @@ def _near_match(contains: str, name: str) -> bool:
         return x.replace("_", "").replace("-", "").lower()
 
     return norm(contains) in norm(name)
+
+
+def _airmass_value(h, key):
+    try:
+        v = float(h[key])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return v if np.isfinite(v) and v >= 1.0 else None
+
+
+def _frame_airmass(h, chan_names) -> tuple[tuple, list]:
+    """Per-channel airmass ``AIRMASS<t>`` (t = channel index + 1), falling back
+    to the frame's ``AIRMASS`` (single-telescope instruments: every channel sees
+    the same sky). A channel with neither gets 1.0 and is returned in the
+    second element so the caller can log it. Always four values (the
+    ``FrameInfo.airmass`` layout)."""
+    generic = _airmass_value(h, "AIRMASS")
+    am, missing = [], []
+    for t in range(1, 5):
+        v = _airmass_value(h, f"AIRMASS{t}")
+        if v is None:
+            v = generic
+        if v is None:
+            v = 1.0
+            if t <= len(chan_names):
+                missing.append(str(chan_names[t - 1]))
+        am.append(v)
+    return tuple(am), missing
 
 
 def _header_pointings(h, hk, chan_names) -> list:
@@ -528,12 +556,9 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                     mid = m
             except (TypeError, ValueError):
                 pass
-        am = []
-        for t in range(1, 5):
-            try:
-                am.append(float(h.get(f"AIRMASS{t}", 1.0)))
-            except (TypeError, ValueError):
-                am.append(1.0)
+        am, no_am = _frame_airmass(h, chan_names)
+        if no_am:
+            log.append((name, "", "", "no_airmass", f"{','.join(no_am)}: airmass 1.0 assumed"))
         site = frame_site(h, instrument)
         if site is None:
             log.append((name, "", "", "no_site", "no header position and no instrument site"))
@@ -551,7 +576,7 @@ def list_frames(cfg: DopplerRunConfig, instrument: Instrument, log: list) -> lis
                 mjd_start=float(t0.mjd),
                 exptime=exptime,
                 mjd_mid=float(t0.mjd) + mid / 86400.0,
-                airmass=tuple(am),
+                airmass=am,
                 target=ti,
                 site=site,
                 skip_channels=skip,
@@ -2216,39 +2241,63 @@ class _Pool:
                 target=_worker_main, args=(b, cfg, ins, frames, orders, wave_era), daemon=True
             )
             pr.start()
+            # only the child may hold the child's end: then a worker that dies
+            # (killed, out of memory) reads as EOF here instead of a hang
+            b.close()
             self.procs.append(pr)
             self.conns.append(a)
         self.nblocks = 0
         #: Build-time log reasons over all workers (traces or blocks not built).
         self.build_log: Counter = Counter()
-        for c in self.conns:
-            st, res = c.recv()
+        for i in range(len(self.conns)):
+            st, res = self._recv(i)
             if st != "ok":
                 self.close()
                 raise RuntimeError(f"worker failed to build:\n{res}")
             self.nblocks += res[0]
             self.build_log.update(res[1])
 
+    def _recv(self, i):
+        """One reply from worker ``i``; a dead worker becomes an error reply."""
+        try:
+            return self.conns[i].recv()
+        except (EOFError, OSError) as e:
+            self.procs[i].join(timeout=5)
+            return (
+                "error",
+                f"worker {i} died (exit code {self.procs[i].exitcode}; "
+                f"{type(e).__name__}): killed, e.g. out of memory?",
+            )
+
     def call(self, cmd, **payload):
-        for c in self.conns:
-            c.send((cmd, payload))
-        out = []
-        for c in self.conns:
-            st, res = c.recv()
-            if st != "ok":
-                raise RuntimeError(f"worker {cmd} failed:\n{res}")
-            out.append(res)
-        return out
+        sent = []
+        for i, c in enumerate(self.conns):
+            try:
+                c.send((cmd, payload))
+                sent.append(i)
+            except OSError:
+                pass
+        # read every worker's reply before raising, so no stale reply is left
+        # in a pipe for close() (or a later call) to misread
+        replies = {i: self._recv(i) for i in sent}
+        errors = [f"worker {i}: {res}" for i, (st, res) in replies.items() if st != "ok"] + [
+            f"worker {i}: pipe closed" for i in range(len(self.conns)) if i not in replies
+        ]
+        if errors:
+            raise RuntimeError(f"worker {cmd} failed:\n" + "\n".join(errors))
+        return [replies[i][1] for i in range(len(self.conns))]
 
     def close(self):
+        """Stop the workers and return their logs. Never raises: it runs in
+        ``finally`` blocks, where an error would mask the original one."""
         logs = []
-        for c in self.conns:
+        for i, c in enumerate(self.conns):
             try:
                 c.send(("stop", {}))
-                st, res = c.recv()
-                if st == "ok":
+                st, res = self._recv(i)
+                if st == "ok" and isinstance(res, list):
                     logs.extend(res)
-            except (EOFError, OSError, BrokenPipeError):
+            except Exception:  # noqa: BLE001
                 pass
         for p in self.procs:
             p.join(timeout=30)
@@ -2864,11 +2913,37 @@ def recompute_exposure_velocities(out_dir, cfg: DopplerRunConfig) -> ExposureVel
 
 # -------------------------------------------------------------------- run
 def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
+    """Fit the run described by ``cfg``; outputs go to ``cfg.output``.
+
+    ``log.tsv`` (why frames, traces and blocks were skipped) is written even
+    when the run fails, with the error as its last row: those reasons are most
+    needed then."""
+    log: list = []
+    try:
+        return _run(cfg, config_path, log)
+    except BaseException as e:
+        log.append(("", "", "", "run_failed", f"{type(e).__name__}: {e}"))
+        try:
+            out = Path(cfg.output)
+            out.mkdir(parents=True, exist_ok=True)
+            _write_log(out, log)
+        except Exception:  # noqa: BLE001 - never mask the run's own error
+            pass
+        raise
+
+
+def _write_log(out: Path, log: list) -> None:
+    with open(out / "log.tsv", "w") as fh:
+        fh.write("frame\tchannel\torder\treason\tdetail\n")
+        for row in log:
+            fh.write("\t".join(str(x).replace("\t", " ").replace("\n", " | ") for x in row) + "\n")
+
+
+def _run(cfg: DopplerRunConfig, config_path: str | None, log: list) -> Path:
     t_start = time.time()
     out = Path(cfg.output)
     out.mkdir(parents=True, exist_ok=True)
     ins = load_instrument(cfg.instrument)
-    log: list = []
     frames = list_frames(cfg, ins, log)
     if not frames:
         raise RuntimeError("no frames to fit")
@@ -2896,10 +2971,14 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         for row in log:
             if row[3] == "era_map_few_nights":
                 _progress(out, row[4])
+    warm_sha = None
     if cfg.solver.warm_start:
+        # hashed as read: a warm start from this run's own state.pkl is
+        # overwritten as the run saves its state
+        warm_sha = sha256_file(cfg.solver.warm_start)
         with open(cfg.solver.warm_start, "rb") as fh:
             warm = pickle.load(fh)
-        drop_wave = _check_warm_wavelength(cfg, warm, out, log)
+        drop_wave = _check_warm_wavelength(cfg, warm, out, log, wave_era)
     pool = _Pool(cfg, ins, frames, sets, wave_era)
     _progress(
         out,
@@ -2907,7 +2986,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
         + _build_log_summary(pool.build_log),
     )
     if pool.nblocks == 0:
-        pool.close()
+        log.extend(pool.close())
         raise RuntimeError("built 0 blocks" + _build_log_summary(pool.build_log))
     cal = Calibrations.load(cfg)
     frames_era = {f.name: (cal.lsf_map.era(f.mjd_mid) if cal.lsf_map else 0) for f in frames}
@@ -3109,7 +3188,7 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
                 json.dump(conv, fh, indent=1, default=float)
             converged = prev is not None and rec.get("dv_p95", np.inf) < cfg.solver.tol_mps
             prev, prev_gated = vel, gated
-            _save_state(out, pool, shared, hyper, WM.wavelength_identity(cfg))
+            _save_state(out, pool, shared, hyper, WM.wavelength_identity(cfg, wave_era))
             if sweep == cfg.solver.sweeps or converged:
                 break
             if templ:
@@ -3175,15 +3254,13 @@ def run(cfg: DopplerRunConfig, config_path: str | None = None) -> Path:
             f_berv,
             config_path,
             chan=dict(formal=vel_formal, scatter=scat, gated=gated),
+            warm_sha=warm_sha,
         )
         if cfg.error_model is not None:
             _progress(out, _apply_error_model(cfg, ins, out, frames))
     finally:
         log.extend(pool.close())
-    with open(out / "log.tsv", "w") as fh:
-        fh.write("frame\tchannel\torder\treason\tdetail\n")
-        for row in log:
-            fh.write("\t".join(str(x).replace("\t", " ").replace("\n", " | ") for x in row) + "\n")
+    _write_log(out, log)
     conv["finished"] = datetime.datetime.now(datetime.UTC).isoformat()
     conv["seconds"] = time.time() - t_start
     with open(out / "convergence.json", "w") as fh:
@@ -3340,12 +3417,12 @@ def _era_map_summary(m) -> str:
     return " ".join(parts)
 
 
-def _check_warm_wavelength(cfg, warm, out, log) -> bool:
+def _check_warm_wavelength(cfg, warm, out, log, era_maps=None) -> bool:
     """Is the warm state's wavelength model this run's? Returns True when
     its per-block wavelength coefficients must be dropped (logged), raises
     under ``solver.warm_start_wavelength: error``. States saved before the
     identity was stored get one inferred from their coefficients."""
-    current = WM.wavelength_identity(cfg)
+    current = WM.wavelength_identity(cfg, era_maps)
     saved = warm.get("wavelength_model")
     how = "saved"
     if saved is None:
@@ -3542,7 +3619,20 @@ def _companion_exposures(bl, nsig=5.0):
 
 
 def _write_outputs(
-    cfg, ins, out, frames, bl, proj, vel, off, shared, temps, f_berv, config_path, chan=None
+    cfg,
+    ins,
+    out,
+    frames,
+    bl,
+    proj,
+    vel,
+    off,
+    shared,
+    temps,
+    f_berv,
+    config_path,
+    chan=None,
+    warm_sha=None,
 ):
     from astropy.table import Table
 
@@ -3725,6 +3815,14 @@ def _write_outputs(
     for t in cfg.targets:
         if t.template:
             inputs[f"template_{t.star.name}"] = t.template
+        if t.companion is not None:
+            inputs[f"companion_template_{t.star.name}"] = t.companion.template
+        if getattr(t, "frame_list", None):
+            inputs[f"frame_list_{t.star.name}"] = t.frame_list
+    if cfg.inputs.simulated_flux:
+        inputs["simulated_flux"] = cfg.inputs.simulated_flux
+    if cfg.inputs.frame_list:
+        inputs["frame_list"] = cfg.inputs.frame_list
     if cfg.model.iodine.correction_file:
         inputs["iodine_correction"] = cfg.model.iodine.correction_file
     if cfg.error_model is not None:
@@ -3742,6 +3840,10 @@ def _write_outputs(
                 config_path=config_path,
                 order_offsets={int(o): list(v) for o, v in off.items()},
                 nframes=len(frames),
+                # the input frames themselves (the config names only where
+                # they are): file name -> sha256 of its bytes
+                frames_sha256={Path(f.path).name: sha256_file(f.path) for f in frames},
+                warm_start_sha256=warm_sha,
             ),
             fh,
             indent=1,

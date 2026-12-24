@@ -178,6 +178,34 @@ def config_hash(cfg: Any) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """``yaml.SafeLoader`` that rejects a key repeated in one mapping (plain
+    YAML keeps the last, silently discarding the first block)."""
+
+
+def _no_duplicates(loader, node, deep=False):
+    seen = set()
+    for knode, _ in node.value:
+        key = loader.construct_object(knode, deep=deep)
+        try:
+            dup = key in seen
+            seen.add(key)
+        except TypeError:  # an unhashable key: yaml itself rejects it below
+            continue
+        if dup:
+            raise ConfigError(f"duplicate key {key!r} (line {knode.start_mark.line + 1})")
+    return loader.construct_mapping(node, deep=deep)
+
+
+_StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicates)
+
+
+def strict_yaml_load(text_or_stream) -> Any:
+    """Parse YAML like ``yaml.safe_load``, but a duplicate key is a
+    :class:`ConfigError`. Used for run configs and instruments."""
+    return yaml.load(text_or_stream, Loader=_StrictLoader)  # noqa: S506 - a SafeLoader subclass
+
+
 def _is_dataclass_type(tp: Any) -> bool:
     return isinstance(tp, type) and dataclasses.is_dataclass(tp)
 
@@ -208,7 +236,14 @@ def _build(tp: Any, value: Any, where: str) -> Any:
     if origin is tuple:
         if not isinstance(value, list | tuple):
             raise ConfigError(f"{where}: expected a list, got {type(value).__name__}")
-        return tuple(_build(args[0], v, f"{where}[{i}]") for i, v in enumerate(value))
+        if len(args) == 2 and args[1] is Ellipsis:
+            return tuple(_build(args[0], v, f"{where}[{i}]") for i, v in enumerate(value))
+        # fixed length: one type per position
+        if len(value) != len(args):
+            raise ConfigError(f"{where}: expected {len(args)} values, got {len(value)}")
+        return tuple(
+            _build(a, v, f"{where}[{i}]") for i, (a, v) in enumerate(zip(args, value, strict=True))
+        )
     if _is_dataclass_type(tp):
         if not isinstance(value, dict):
             raise ConfigError(f"{where}: expected a mapping, got {type(value).__name__}")
@@ -329,5 +364,5 @@ def load_config(path: str | Path) -> RunConfig:
     """Load and validate a run config YAML file."""
     path = Path(path)
     with open(path) as fh:
-        data = yaml.safe_load(fh)
+        data = strict_yaml_load(fh)
     return parse_config(data, base_dir=path.parent)

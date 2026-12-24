@@ -563,3 +563,20 @@ def test_iodine_transmission_interpolation():
     assert np.allclose(a.evaluate(ka, ln, ExposureContext()), t)
     assert np.allclose(a.evaluate(ka, x, ExposureContext()), 0.5 * (t[1:] + t[:-1]))
     assert not np.allclose(b.evaluate(ka, x, ExposureContext()), 0.5 * (t[1:] + t[:-1]))
+
+
+@pytest.mark.parametrize("sampling", ["average", "point"])
+def test_cti_offset_matches_the_model_for_both_samplings(sampling):
+    """template.cti_offset is the CTI part of the model: evaluate() minus the
+    model without CTI. With ``sampling: point`` it used pixel edges where the
+    model samples centres, so it crashed on a length mismatch (review finding)."""
+    from specfast.doppler.template import cti_offset
+
+    model, p = _rich_model(cti=True, sampling=sampling)
+    ctx = ExposureContext(z_bary=0.0, airmass=1.0)
+    off = cti_offset(model, p, ctx)
+    flux = model.pixel_factor(p, ctx) * model.broaden_and_bin(
+        model.fine_spectrum(p, ctx), *model.node_kernels(p, ctx), model.ln_sample(p, ctx)
+    )
+    np.testing.assert_allclose(off, model.evaluate(p, ctx) - flux, rtol=0, atol=1e-12)
+    assert np.abs(off).max() > 0

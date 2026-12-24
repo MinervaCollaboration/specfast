@@ -204,3 +204,29 @@ def test_night_of():
     assert WM.night_of(60000.80, w) == WM.night_of(60001.20, w)  # same night
     assert WM.night_of(60000.70, w) != WM.night_of(60000.80, w)  # across local noon
     assert WM.night_of(60000.9) == 60000
+
+
+def test_warm_start_identity_compares_era_maps_by_content():
+    """Two different era maps under the default file name are not the same
+    wavelength model (review finding: compared by file name only). A rebuilt
+    but identical map matches; a state saved before map hashes compares as
+    then, by name."""
+    from types import SimpleNamespace as NS
+
+    from specfast.doppler.wavemap import EraMaps, identity_mismatch, wavelength_identity
+
+    e = NS(keyword="K", breaks=[], drift_order=1, source="science", file="x/wavelength_era_map.npz")
+    cfg = NS(model=NS(wavelength=NS(base="era_map", degree=2, era_map=e)))
+
+    def maps(shift, built):
+        lnlam = np.log(np.linspace(5000.0, 5010.0, 16))[None, None, None] + shift
+        m = EraMaps(("e0",), ("A",), (0,), 1, lnlam, np.array([3]))
+        m.provenance = dict(built=built)
+        return m
+
+    a = wavelength_identity(cfg, maps(0.0, "t1"))
+    assert identity_mismatch(a, wavelength_identity(cfg, maps(0.0, "t2"))) == []
+    assert identity_mismatch(a, wavelength_identity(cfg, maps(1e-6, "t1"))) == ["era_map"]
+    legacy = wavelength_identity(cfg)
+    assert "map_sha256" not in legacy["era_map"]
+    assert identity_mismatch(legacy, wavelength_identity(cfg, maps(1e-6, "t1"))) == []
