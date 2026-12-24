@@ -1,0 +1,4 @@
+HD26965 window 16 {'neidMaster_HR_LFCMode20201216_v002.npy': 10} ONE ERA
+HD10476 window 0 {'neidMaster_HR_LFCMode20201216_v002.npy': 8} ONE ERA
+HD10476 window 7 {'neidMaster_HR_LFCMode20201216_v002.npy': 9} ONE ERA
+HD10476 window 11 {'neidMaster_HR_LFCMode20201216_v002.npy': 8} ONE ERA

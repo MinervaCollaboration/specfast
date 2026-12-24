@@ -22,7 +22,8 @@ rule: `HD26965_select_out.txt`, `HD10476_select_out.txt`.
   - 2023B [-10.89, -5.89) km/s: 8 nights, 16 frames.
 - **Step 4 (one DRIFTREF era per window):** DRIFTREF is not in the archive
   metadata, so it is read from the primary headers of the downloaded L2
-  files. Only DRIFTREF is read. Result: `era_test_out.txt`.
+  files. Only DRIFTREF is read. Result (`era_test_out.txt`): all four
+  windows are in one era, the 20201216_v002 master.
 - No window exceeds 15 nights, so the cap does not bind.
 - Step 5 (the entry condition) is read from each window's method-A
   `separability.tsv` before any velocity.
