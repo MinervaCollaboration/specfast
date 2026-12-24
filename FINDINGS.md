@@ -7383,3 +7383,7 @@ Script `studies/maskfallback/posthoc.py`, output `posthoc_out.txt`.
   case against B as the remedy.
 - **Core:** the engine's flux-weighted-midpoint PR matters more than the
   tau Ceti numbers suggested: up to 1.5 m/s on interrupted exposures.
+- **For the next design, not applied here:** a single SNR-10 exposure
+  drove the pooled result. A pre-declared per-exposure SNR floor
+  (core's suggestion) would have kept it out. This study keeps it, as
+  locked.
