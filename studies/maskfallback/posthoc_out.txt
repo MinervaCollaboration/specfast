@@ -1,0 +1,13 @@
+POST HOC. 1. Median per-pixel SNR per exposure (18 orders):
+  HD26965_w16: median 249, min 247 (neidL2_20231101T103412)
+  HD10476_w0: median 167, min 165 (neidL2_20220210T023828)
+  HD10476_w7: median 149, min 10 (neidL2_20230101T055639)
+  HD10476_w11: median 171, min 170 (neidL2_20231107T031844)
+
+2. Leave-one-night-out (locked statistic; nights whose removal moves either upper bound below 0 marked):
+  all nights (locked): 35 nights; s_A 1.556, s_B 1.614, s_C 1.336; D_A -0.220 [-0.379, +0.087], D_B -0.278 [-0.466, +0.073]
+  drop HD10476_w7 2022-12-31: 34 nights; s_A 0.785, s_B 0.805, s_C 0.788; D_A +0.003 [-0.123, +0.121], D_B -0.017 [-0.148, +0.109]
+
+3. Timing re-score: A and B at C's flux-weighted midpoint:
+  flux-weighted - geometric midpoint: median +0.4 s, range [-44.9, +54.3] s; velocity change rms 0.323 m/s, max |1.464| m/s
+  re-timed: 35 nights; s_A 1.415, s_B 1.474, s_C 1.336; D_A -0.079 [-0.193, +0.136], D_B -0.138 [-0.274, +0.120]

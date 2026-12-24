@@ -7341,3 +7341,45 @@ before any run (0cf3b32). Output: `studies/maskfallback/score_out.txt`.
   - a look at the 2022B window;
   - the secondary stars.
   - Any of these is labelled post hoc and cannot change the verdict.
+
+## 2026-12-24 (later): maskfallback NEID, POST HOC: one low-SNR night carries the CCF's advantage; timing asymmetry larger than estimated (branch maskfallback)
+
+All POST HOC, after the locked FAIL was seen. None of it changes the verdict.
+Script `studies/maskfallback/posthoc.py`, output `posthoc_out.txt`.
+
+- **Supplementary z flags (previous entry):** core attributes them to its
+  own mis-specification. sigma_K was taken from the WLS of injected minus
+  null, which cancels nearly all the noise. So sigma_K measures resampler
+  precision, not recovery error, and |z| > 3 is not a real failure.
+- **HD 10476 2022B:**
+  - One night explains the window: 2023-01-01 UTC, night key 2022-12-31.
+    Both exposures ran to the 541 s cap at airmass 1.49-1.55.
+  - The first exposure has a median per-pixel SNR of 10, against about
+    150 for the window. Its sigma is 9.4 m/s for C and 4.1 m/s for the
+    DRP. Every method is off by +18 to +33 m/s on it.
+  - The second exposure has sigma 2.7 / 1.8 m/s and dominates the
+    night's weighted mean. There the methods differ by 2 m/s: C +4.3, A
+    +6.0, B +6.3 m/s about the window mean.
+  - No other frame in any window is unusual: the lowest median SNR
+    elsewhere is 165. Moon angle is 58-103 deg.
+  - The 3.69 m/s C - DRP rms in this window comes from the same low-SNR
+    exposure. It is not a module or DRP fault.
+- **Leave-one-night-out:**
+  - Dropping that night: s_A 0.785, s_B 0.805, s_C 0.788 m/s.
+  - D_A +0.003 [-0.123, +0.121], D_B -0.017 [-0.148, +0.109].
+  - No single dropped night moves both upper bounds below 0.
+  - On the 34 good nights the three methods are equal to within 0.02 m/s.
+- **Timing re-score** (A and B moved to C's flux-weighted midpoint):
+  - D_A -0.079 [-0.193, +0.136], D_B -0.138 [-0.274, +0.120]. s_A falls
+    from 1.556 to 1.415 m/s.
+  - Here the flux-weighted minus geometric offsets reach -45 to +54 s.
+    That is far beyond tau Ceti's -5 to +9 s, which I had used for the
+    "small" estimate. The velocity change is 0.32 m/s rms, 1.46 m/s max.
+  - The +54 s offset is the bad night's dominant exposure. Most of C's
+    pooled advantage was this timing asymmetry and that one night.
+- **Reading:** on these degenerate windows a solar-line mask CCF and the
+  engine's two options give the same night-to-night scatter, about
+  0.8 m/s. There is no case for adopting the CCF as the fallback, and no
+  case against B as the remedy.
+- **Core:** the engine's flux-weighted-midpoint PR matters more than the
+  tau Ceti numbers suggested: up to 1.5 m/s on interrupted exposures.
