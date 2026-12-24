@@ -2270,25 +2270,34 @@ class _Pool:
             )
 
     def call(self, cmd, **payload):
-        for c in self.conns:
-            c.send((cmd, payload))
-        out = []
-        for c in self.conns:
-            st, res = c.recv()
-            if st != "ok":
-                raise RuntimeError(f"worker {cmd} failed:\n{res}")
-            out.append(res)
-        return out
+        sent = []
+        for i, c in enumerate(self.conns):
+            try:
+                c.send((cmd, payload))
+                sent.append(i)
+            except OSError:
+                pass
+        # read every worker's reply before raising, so no stale reply is left
+        # in a pipe for close() (or a later call) to misread
+        replies = {i: self._recv(i) for i in sent}
+        errors = [f"worker {i}: {res}" for i, (st, res) in replies.items() if st != "ok"] + [
+            f"worker {i}: pipe closed" for i in range(len(self.conns)) if i not in replies
+        ]
+        if errors:
+            raise RuntimeError(f"worker {cmd} failed:\n" + "\n".join(errors))
+        return [replies[i][1] for i in range(len(self.conns))]
 
     def close(self):
+        """Stop the workers and return their logs. Never raises: it runs in
+        ``finally`` blocks, where an error would mask the original one."""
         logs = []
-        for c in self.conns:
+        for i, c in enumerate(self.conns):
             try:
                 c.send(("stop", {}))
-                st, res = c.recv()
-                if st == "ok":
+                st, res = self._recv(i)
+                if st == "ok" and isinstance(res, list):
                     logs.extend(res)
-            except (EOFError, OSError, BrokenPipeError):
+            except Exception:  # noqa: BLE001
                 pass
         for p in self.procs:
             p.join(timeout=30)
