@@ -2241,18 +2241,33 @@ class _Pool:
                 target=_worker_main, args=(b, cfg, ins, frames, orders, wave_era), daemon=True
             )
             pr.start()
+            # only the child may hold the child's end: then a worker that dies
+            # (killed, out of memory) reads as EOF here instead of a hang
+            b.close()
             self.procs.append(pr)
             self.conns.append(a)
         self.nblocks = 0
         #: Build-time log reasons over all workers (traces or blocks not built).
         self.build_log: Counter = Counter()
-        for c in self.conns:
-            st, res = c.recv()
+        for i in range(len(self.conns)):
+            st, res = self._recv(i)
             if st != "ok":
                 self.close()
                 raise RuntimeError(f"worker failed to build:\n{res}")
             self.nblocks += res[0]
             self.build_log.update(res[1])
+
+    def _recv(self, i):
+        """One reply from worker ``i``; a dead worker becomes an error reply."""
+        try:
+            return self.conns[i].recv()
+        except (EOFError, OSError) as e:
+            self.procs[i].join(timeout=5)
+            return (
+                "error",
+                f"worker {i} died (exit code {self.procs[i].exitcode}; "
+                f"{type(e).__name__}): killed, e.g. out of memory?",
+            )
 
     def call(self, cmd, **payload):
         for c in self.conns:
