@@ -234,6 +234,10 @@ class HeaderKeywords:
     #: Time of the exposure's (flux-weighted) midpoint after shutter open
     #: [s], e.g. from an exposure meter; empty or missing: exptime / 2.
     midpoint_offset_s: tuple[str, ...] = ()
+    #: The same midpoint as an absolute Julian Date (UTC), for instruments
+    #: that record it that way (KiwiSpec's FLUXMID). Read when no
+    #: ``midpoint_offset_s`` keyword gives a value within the exposure.
+    midpoint_jd_utc: tuple[str, ...] = ()
     gas_cell_state: tuple[str, ...] = ()
     #: Keywords giving the gas-cell state when it is assumed rather than
     #: measured (e.g. a cell stage that is no longer driven); read only when

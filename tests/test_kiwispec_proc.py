@@ -33,3 +33,22 @@ def test_read_proc_refuses_an_order_count_the_instrument_does_not_have(tmp_path)
     _write(q, len(a.channels), len(a.orders))
     spec = read_proc(q, ins)
     assert spec.arms[0].orders == tuple(a.orders)
+
+
+def test_kiwispec_fluxmid_is_the_midpoint():
+    # robofast frames: FLUXMID (JD, UTC) where a flux record exists, UNKNOWN
+    # otherwise; older frames have no FLUXMID
+    from astropy.time import Time
+
+    from specfast.doppler.engine import flux_midpoint_s
+
+    hk = load_instrument("kiwispec").header
+    assert hk.midpoint_jd_utc == ("FLUXMID",)
+    t0 = Time("2026-12-11T12:56:50.898", scale="utc")
+    h = fits.Header({"DATE-OBS": t0.isot, "EXPTIME": 1800.0, "FLUXSRC": "fau"})
+    h["FLUXMID"] = float(t0.jd) + 876.0 / 86400.0
+    assert flux_midpoint_s(h, hk, float(t0.mjd), 1800.0) == pytest.approx(876.0, abs=0.01)
+    h["FLUXMID"] = "UNKNOWN"
+    assert flux_midpoint_s(h, hk, float(t0.mjd), 1800.0) is None
+    del h["FLUXMID"]
+    assert flux_midpoint_s(h, hk, float(t0.mjd), 1800.0) is None

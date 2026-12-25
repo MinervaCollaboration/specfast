@@ -61,6 +61,7 @@ __all__ = [
     "N_ORDERS",
     "NeidAudit",
     "echelle_order",
+    "flux_weighted_midpoint",
     "read_neid",
 ]
 
@@ -160,6 +161,79 @@ def _sexagesimal(value, unit: str) -> float | None:
         return float(Angle(s, unit=unit).deg)
     except (ValueError, TypeError):
         return None
+
+
+#: Exposure-meter science fibre per observing mode (``OBS-MODE``).
+_EM_SCI = {"HR": "HRSCI", "HE": "HESCI"}
+
+
+def _expmeter_midpoint(hl: fits.HDUList, t_open: float) -> float | None:
+    """Flux-weighted mean time of the exposure meter's science-fibre record
+    [s after shutter open, ``t_open`` an MJD (UTC)], summed over wavelength;
+    None without an ``EXPMETER`` extension (L1 files) or a usable record."""
+    if "EXPMETER" not in hl:
+        return None
+    eh, em = hl["EXPMETER"].header, hl["EXPMETER"].data
+    sci = _EM_SCI.get(str(_get(hl[0].header, "OBS-MODE", "")).upper())
+    frames = {str(_get(eh, f"DATA{k + 1}", "")).upper(): k for k in range(eh.get("NAXIS3", 0))}
+    jdref = _float(eh, "JDREF")
+    if em is None or sci not in frames or "TIME" not in frames or jdref is None:
+        return None
+    t = np.asarray(em[frames["TIME"]], np.float64)
+    f = np.asarray(em[frames[sci]], np.float64)
+    w = np.where(np.isfinite(f) & np.isfinite(t) & (f > 0), f, 0.0)
+    if not w.sum() > 0:
+        return None
+    mean_t = float((w * np.where(w > 0, t, 0.0)).sum() / w.sum())
+    return mean_t + ((jdref - 2400000.5) - t_open) * 86400.0
+
+
+def _ssbjd_midpoint(prim: fits.Header, t_open: float, exptime: float) -> float | None:
+    """The DRP's flux-weighted midpoint of echelle order 100 (``SSBJD100``,
+    BJD_TDB) moved back to UTC [s after shutter open]: the geometric midpoint
+    plus SSBJD100 - BJD_TDB(geometric midpoint), the latter from astropy's
+    light-travel time to the queue position. None without SSBJD100, a queue
+    position (e.g. the solar feed) or the observatory position."""
+    import astropy.units as u
+    from astropy.coordinates import EarthLocation, SkyCoord
+    from astropy.time import Time
+
+    bjd = _float(prim, "SSBJD100")
+    ra = _sexagesimal(_get(prim, "QRA"), "hourangle")
+    dec = _sexagesimal(_get(prim, "QDEC"), "deg")
+    lat, lon, alt = (_float(prim, k) for k in ("OBSLAT", "OBSLON", "OBSALT"))
+    if None in (bjd, ra, dec, lat, lon, alt):
+        return None
+    loc = EarthLocation.from_geodetic(lon * u.deg, lat * u.deg, alt * u.m)
+    tm = Time(t_open, format="mjd", scale="utc") + 0.5 * exptime * u.s
+    star = SkyCoord(ra * u.deg, dec * u.deg)
+    geo = (tm.tdb + tm.light_travel_time(star, location=loc)).jd
+    return 0.5 * exptime + (bjd - geo) * 86400.0
+
+
+def flux_weighted_midpoint(hl: fits.HDUList) -> tuple[float | None, str]:
+    """NEID's flux-weighted midpoint [s after shutter open, ``DATE-OBS``]
+    and its source: ``EXPMETER`` (L2: the exposure meter's science-fibre
+    record for the observing mode), else ``SSBJD100`` (the DRP's barycentric
+    midpoint of order 100 moved back to UTC; agrees with the exposure meter
+    to 0.03 s rms on 132 HR frames), else ``(None, "none")``. A value outside
+    [0, EXPTIME] is not used."""
+    from astropy.time import Time
+
+    prim = hl[0].header
+    exptime = _float(prim, "EXPTIME")
+    dobs = _get(prim, "DATE-OBS")
+    if exptime is None or dobs is None:
+        return None, "none"
+    t_open = float(Time(str(dobs), format="isot", scale="utc").mjd)
+    for src, fn in (
+        ("EXPMETER", lambda: _expmeter_midpoint(hl, t_open)),
+        ("SSBJD100", lambda: _ssbjd_midpoint(prim, t_open, exptime)),
+    ):
+        m = fn()
+        if m is not None and np.isfinite(m) and 0.0 <= m <= exptime:
+            return m, src
+    return None, "none"
 
 
 def _wavelength_source(prim: fits.Header, wave_hdr: fits.Header) -> str:

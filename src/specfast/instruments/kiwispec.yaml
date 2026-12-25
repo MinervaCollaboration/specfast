@@ -163,6 +163,10 @@ arms:
 header:
   date_obs: [DATE-OBS]           # shutter-open UTC; present in every era
   exptime: [EXPTIME]             # see notes for frames without it
+  # robofast frames (2026-11 on): flux-weighted midpoint, JD (UTC), weighted
+  # by the record FLUXSRC names (fau or expmeter); UNKNOWN when there is none.
+  # Older frames have no midpoint keyword: shutter open + EXPTIME / 2.
+  midpoint_jd_utc: [FLUXMID]
   gas_cell_state: [I2POSAS]      # values: in, out, flat
   # robofast frames: I2POSAS is UNKNOWN (stage not driven) and I2FIXED gives
   # the assumed position; such frames are checked against their own iodine
@@ -198,8 +202,8 @@ header:
     TARGRA{t} / TARGDEC{t} in decimal degrees and PMRA{t} / PMDEC{t}, but
     not the bench thermometers TEMPA1..TEMPD1 / TEMPE02; I2POSAS is UNKNOWN
     with I2FIXED = in (cell stage not driven), and the CCD set point is
-    -80 C (legacy -90 C). Their FLUXMID is FAU-flux weighted (FLUXSRC) and
-    still unused. Diagnostic frames have IMAGETYP = test.
+    -80 C (legacy -90 C). Their FLUXMID is flux weighted (record named by
+    FLUXSRC) and is the engine's mid-exposure time. Diagnostic frames have IMAGETYP = test.
     CCD-TEMP reads about +23 C (warm; frames saturated) on 2023-03-27..04-04,
     2023-06-13..06-24 and 2023-09-06..2024-03-13 (see excluded).
 

@@ -12,7 +12,10 @@ Flux and variance are :func:`~specfast.converters.neid.read_neid`'s (DRP
 electrons), so the file says ``X2GAIN = 1``. The NEID primary header is
 copied, so header keywords such as ``DRIFTREF`` (the calibration master,
 the era key of ``wavelength.base: era_map``) reach the engine; ``AIRMASS``
-is also written as ``AIRMASS1`` (the engine reads it per channel). Orders
+is also written as ``AIRMASS1`` (the engine reads it per channel), and the
+flux-weighted midpoint as ``X2MIDSEC`` [s after shutter open] with its
+source ``X2MIDSRC`` (:func:`~specfast.converters.neid.flux_weighted_midpoint`;
+absent when NEID records none, e.g. an L1 solar-feed file). Orders
 the DRP leaves without wavelengths keep wavelength 0 and mask 0.
 
 ``blaze=True`` (L2 files: ``SCIBLAZE``, ``SKYBLAZE``, ``CALBLAZE``) divides
@@ -30,12 +33,23 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
-from specfast.converters.neid import read_neid
+from specfast.converters.neid import flux_weighted_midpoint, read_neid
 
 __all__ = ["write_neid_proc"]
 
 #: Primary-header cards not copied (structure, or rewritten here).
-_SKIP = ("SIMPLE", "BITPIX", "NAXIS", "EXTEND", "BSCALE", "BZERO", "X2GAIN", "AIRMASS1")
+_SKIP = (
+    "SIMPLE",
+    "BITPIX",
+    "NAXIS",
+    "EXTEND",
+    "BSCALE",
+    "BZERO",
+    "X2GAIN",
+    "AIRMASS1",
+    "X2MIDSEC",
+    "X2MIDSRC",
+)
 
 
 def write_neid_proc(
@@ -80,6 +94,11 @@ def write_neid_proc(
         hdr["AIRMASS1"] = (float(am), "AIRMASS of the SCI fibre")
     except (TypeError, ValueError):
         pass
+    with fits.open(src, memmap=False) as hl:
+        mid, msrc = flux_weighted_midpoint(hl)
+    if mid is not None:
+        hdr["X2MIDSEC"] = (mid, "flux-weighted midpoint [s after shutter open]")
+        hdr["X2MIDSRC"] = (msrc, "source of X2MIDSEC")
     hdr["X2BLAZE"] = (
         f"DRP blaze divided, floor {blaze_floor}" if blaze else "none",
         "blaze handling (specfast neid_proc)",

@@ -848,6 +848,40 @@ What that requires of specfast:
 - Optionally, for audit only: the provisional barycentric velocity and
   the star model it used, and a corrected velocity for quick looks.
 
+### Mid-exposure timing (2026-12-24)
+
+Each frame's `mjd_mid` places it in the star frame (the provisional
+barycentric correction) and is released as `mjd_mid_utc`. Run option
+`inputs.midpoint`:
+- `flux_weighted` (default): the flux-weighted midpoint the instrument
+  records, read through `header.midpoint_offset_s` (seconds after shutter
+  open) or `header.midpoint_jd_utc` (JD, UTC); a value outside
+  [0, EXPTIME] is ignored. A frame without one falls back to the geometric
+  midpoint, and `log.tsv` counts the fallbacks (`midpoint_geometric`).
+- `geometric`: shutter open + EXPTIME / 2 for every frame.
+
+`exposures.fits` and `blocks.fits` record the source per exposure
+(`t_source`). Per instrument:
+- **HIRES**: KOA's exposure-meter midpoint `EXM0FWMP`, written by the
+  converter as `X2MIDSEC` (EXPTIME / 2 when absent).
+- **NEID**: `neid_proc` writes `X2MIDSEC` from the exposure meter's
+  science-fibre record for the observing mode (L2 `EXPMETER`), else from the
+  DRP's `SSBJD100` moved back to UTC through the light-travel time to the
+  queue position. On tau Ceti's 132 HR frames the two agree to 0.03 s rms;
+  the flux-weighted midpoint differs from the geometric one by a median
+  +0.4 s and up to -28 / +30 s, which moves the provisional correction by up
+  to 0.94 m/s (0.13 m/s rms). Products converted before this have no
+  `X2MIDSEC` and stay geometric until reconverted.
+- **KiwiSpec**: robofast frames (2026-11 on) carry `FLUXMID` (JD, UTC,
+  weighted by the FAU or exposure-meter record named by `FLUXSRC`;
+  `UNKNOWN` without one). Older frames have no midpoint keyword; their
+  exposure-meter and FAU records (2016-20) are outside the headers.
+- **NRES**: BANZAI-NRES records no flux-weighted time (its `TCORR` is the
+  geometric midpoint): geometric.
+
+One time per frame: the chromatic, per-order weighting above is not
+modelled yet.
+
 What stays in EXOZIPPy: the sampler integration, priors, ties to the
 SED, isochrones and orbits, how a Korg grid is interpolated inside a
 PyTensor graph, and which spectra to include.

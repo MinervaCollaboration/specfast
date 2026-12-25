@@ -172,3 +172,85 @@ def test_rejects_missing_wavelength(tmp_path):
     # the other fibres still convert
     sp, _ = read_neid(tmp_path / "nowave.fits", channels=("SKY", "CAL"), hash_input=False)
     assert sp.arm("main").channels == ("SKY", "CAL")
+
+
+def _with_expmeter(path, mode="HR", centre_s=40.0):
+    """Add an L2-style EXPMETER cube (TIME, WAVE, HRCAL, HESCI, HRSCI, HESKY,
+    HRSKY) whose science flux for ``mode`` is symmetric about ``centre_s``
+    after open; the other fibre's record peaks elsewhere."""
+    from astropy.time import Time
+
+    with fits.open(path, mode="update") as hl:
+        t = np.linspace(0.5, 95.0, 66)
+        cube = np.zeros((7, 4, t.size))
+        cube[0] = t
+        cube[1] = 5000.0
+        sci, other = (4, 3) if mode == "HR" else (3, 4)
+        cube[sci] = np.exp(-0.5 * ((t - centre_s) / 4.0) ** 2) * (t <= 90.0)
+        cube[sci, :, -3:] = -5.0  # after shutter close: negative noise, ignored
+        cube[other] = np.exp(-0.5 * ((t - 70.0) / 10.0) ** 2)
+        e = fits.ImageHDU(cube, name="EXPMETER")
+        for k, n in enumerate(("TIME", "WAVE", "HRCAL", "HESCI", "HRSCI", "HESKY", "HRSKY")):
+            e.header[f"DATA{k + 1}"] = n
+        e.header["JDREF"] = float(Time(hl[0].header["DATE-OBS"], scale="utc").jd)
+        hl[0].header["OBS-MODE"] = mode
+        hl.append(e)
+    return path
+
+
+def test_flux_weighted_midpoint_from_the_exposure_meter(tmp_path):
+    from specfast.converters.neid import flux_weighted_midpoint
+
+    for mode in ("HR", "HE"):
+        p = _with_expmeter(make_neid_file(tmp_path / f"neidL2_{mode}.fits", level=2), mode)
+        with fits.open(p) as hl:
+            m, src = flux_weighted_midpoint(hl)
+        assert src == "EXPMETER"
+        assert m == pytest.approx(40.0, abs=0.05)
+
+
+def test_flux_weighted_midpoint_from_ssbjd_and_none(tmp_path):
+    # L1 (no exposure meter): SSBJD100 moved back to UTC through the light
+    # travel time to the queue position; without the observatory position (or
+    # the queue position, e.g. the solar feed) there is none
+    import astropy.units as u
+    from astropy.coordinates import EarthLocation, SkyCoord
+    from astropy.time import Time
+
+    from specfast.converters.neid import flux_weighted_midpoint
+
+    p = make_neid_file(tmp_path / "neidL1_a.fits")
+    with fits.open(p) as hl:
+        assert flux_weighted_midpoint(hl) == (None, "none")
+    with fits.open(p, mode="update") as hl:
+        h = hl[0].header
+        h.update(OBSLAT=31.958, OBSLON=-111.6, OBSALT=2091.0)
+        loc = EarthLocation.from_geodetic(-111.6 * u.deg, 31.958 * u.deg, 2091.0 * u.m)
+        star = SkyCoord(h["QRA"], h["QDEC"], unit=(u.hourangle, u.deg))
+        t = Time(h["DATE-OBS"], scale="utc") + 52.5 * u.s
+        h["SSBJD100"] = (t.tdb + t.light_travel_time(star, location=loc)).jd
+    with fits.open(p) as hl:
+        m, src = flux_weighted_midpoint(hl)
+    assert src == "SSBJD100" and m == pytest.approx(52.5, abs=2e-3)
+    with fits.open(p, mode="update") as hl:
+        hl[0].header["QRA"] = ""
+    with fits.open(p) as hl:
+        assert flux_weighted_midpoint(hl) == (None, "none")
+
+
+def test_neid_proc_writes_the_midpoint_the_engine_reads(tmp_path):
+    from specfast.converters.kiwispec_proc import header_value
+    from specfast.converters.neid_proc import write_neid_proc
+    from specfast.doppler.engine import flux_midpoint_s
+
+    ins = load_instrument("neid")
+    src = _with_expmeter(make_neid_file(tmp_path / "neidL2_x.fits", level=2), "HR", 30.0)
+    dest = write_neid_proc(src, tmp_path / "x.proc.fits")
+    h = fits.getheader(dest)
+    assert h["X2MIDSRC"] == "EXPMETER"
+    assert flux_midpoint_s(h, ins.header, 0.0, 90.0) == pytest.approx(30.0, abs=0.05)
+    assert header_value(h, ins.header.midpoint_offset_s) == h["X2MIDSEC"]
+    # no midpoint recorded: no card, so the engine falls back to EXPTIME / 2
+    dest = write_neid_proc(make_neid_file(tmp_path / "neidL1_y.fits"), tmp_path / "y.proc.fits")
+    assert "X2MIDSEC" not in fits.getheader(dest)
+    assert flux_midpoint_s(fits.getheader(dest), ins.header, 0.0, 90.0) is None
