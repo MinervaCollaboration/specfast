@@ -122,6 +122,9 @@ Where the PREREG leaves a detail open, it is fixed here.
    - It is reported with the measured offsets per window, plus a
      sensitivity re-score with A and B moved to the flux-weighted time.
    - Labelled post hoc, not used for the verdict.
+   - Since then, specfast main 65852ca (PR #63) has made the flux-weighted
+     mid-exposure the engine default. This study stays pinned at engine
+     5fe2e7b, so its verdict uses geometric timing for A, B and R.
 
 ## Result (2026-12-24; `score_out.txt`)
 
